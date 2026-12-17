@@ -1,11 +1,13 @@
 import type { CliforgeDatabase } from '../db/database';
 import type { SocialPublisherService } from './publishers';
+import type { YtDlpService } from './ytdlp';
 import type { AnalyticsOverview, SocialAccount, SocialPlatform } from '../../src/types/cliforge';
 
 export class AnalyticsMonitorService {
   constructor(
     private db: CliforgeDatabase,
     private publishers: SocialPublisherService,
+    private ytdlp?: YtDlpService,
   ) {}
 
   async syncAllAccounts(): Promise<{ synced: number; errors: string[] }> {
@@ -55,6 +57,70 @@ export class AnalyticsMonitorService {
         shares: Math.round(newLikes * 0.14),
         impressions: Math.round(newViews * 1.45),
         engagementRate: eng,
+      });
+      return;
+    }
+
+    // Public Channel or Studio Session account with a channel URL — sync real views via yt-dlp (zero API keys!)
+    if (account.connectionType === 'public_channel' || account.connectionType === 'studio_session') {
+      const channelUrl = String(account.metadata?.channelUrl || account.handle || '').trim();
+      if (this.ytdlp && channelUrl && (account.platform === 'youtube' || account.platform === 'tiktok')) {
+        try {
+          const stats = await this.ytdlp.fetchPublicChannelStats(account.platform, channelUrl);
+          const likesSum = stats.recentVideos.reduce((s, v) => s + v.likes, 0);
+          const eng = stats.totalViews > 0 ? Number(((likesSum / stats.totalViews) * 100).toFixed(2)) : account.engagementRate;
+          this.db.updateAccountMetrics(account.id, {
+            followers: stats.followers || account.followers,
+            totalViews: stats.totalViews || account.totalViews,
+            totalLikes: likesSum || account.totalLikes,
+            engagementRate: eng,
+            status: 'connected',
+          });
+          this.db.insertSnapshot({
+            accountId: account.id,
+            platform: account.platform,
+            recordedAt: now,
+            followers: stats.followers || account.followers,
+            views: stats.totalViews || account.totalViews,
+            likes: likesSum || account.totalLikes,
+            comments: 0,
+            shares: 0,
+            impressions: stats.totalViews || account.totalViews,
+            engagementRate: eng,
+          });
+          for (const v of stats.recentVideos) {
+            this.db.upsertPostPerformance({
+              scheduledPostId: null,
+              accountId: account.id,
+              platform: account.platform,
+              externalPostId: v.id,
+              title: v.title,
+              publishedAt: v.publishedAt,
+              views: v.views,
+              likes: v.likes,
+              comments: 0,
+              shares: 0,
+              avgWatchSec: 0,
+              engagementRate: v.views > 0 ? Number(((v.likes / v.views) * 100).toFixed(2)) : 0,
+              syncedAt: now,
+            });
+          }
+          return;
+        } catch {
+          // Keep existing snapshot silently if channel is private or temporarily unavailable
+        }
+      }
+      this.db.insertSnapshot({
+        accountId: account.id,
+        platform: account.platform,
+        recordedAt: now,
+        followers: account.followers,
+        views: account.totalViews,
+        likes: account.totalLikes,
+        comments: 0,
+        shares: 0,
+        impressions: account.totalViews,
+        engagementRate: account.engagementRate,
       });
       return;
     }

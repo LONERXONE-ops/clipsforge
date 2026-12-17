@@ -1,16 +1,18 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CalendarPlus,
   CheckCircle2,
   Film,
   FolderOpen,
   Loader2,
+  Minus,
   Play,
+  Plus,
   Scissors,
   Send,
   Sliders,
-  Sparkles,
   Trash2,
+  X,
 } from 'lucide-react';
 import type {
   CaptionStyle,
@@ -21,6 +23,7 @@ import type {
   SourceVideo,
 } from '../types/cliforge';
 import { formatDuration, PlatformIcon } from '../components/PlatformIcon';
+import { EmptyPlaceholder } from '../components/FeedbackUI';
 
 interface ClipStudioProps {
   clips: ClipItem[];
@@ -39,36 +42,32 @@ interface ClipStudioProps {
     privacyLevel: ScheduledPost['privacyLevel'];
     scheduledFor?: string;
   }) => Promise<void>;
+  onGoToIngest: () => void;
 }
 
 const CAPTION_PREVIEW_STYLE: Record<CaptionStyle, { label: string; css: string; sample: string }> = {
-  forge_signature: {
-    label: 'Forge Signature',
-    css: 'text-[#64DBE8] font-black uppercase tracking-tight drop-shadow-[0_3px_10px_rgba(255,109,4,0.9)]',
-    sample: 'CLIFORGE VIRAL HOOK',
-  },
-  vixen_pop: {
-    label: 'Ember Pop',
-    css: 'text-white font-black tracking-tight drop-shadow-[0_3px_10px_rgba(255,109,4,0.9)]',
+  royal_solid: {
+    label: 'Royal Solid',
+    css: 'text-white font-black uppercase bg-[#1d4ed8] px-2.5 py-1 rounded-md',
     sample: 'THIS HOOK GOES VIRAL',
+  },
+  monochrome_bold: {
+    label: 'Monochrome Bold',
+    css: 'text-white font-black uppercase bg-black px-2.5 py-1 rounded-md border border-white/25',
+    sample: 'STOP SCROLLING NOW',
   },
   hormozi_gold: {
     label: 'Hormozi Gold',
-    css: 'text-amber-300 font-black uppercase tracking-wide drop-shadow-[0_4px_4px_rgba(0,0,0,0.95)]',
-    sample: 'STOP SCROLLING NOW',
-  },
-  neon_cyber: {
-    label: 'Neon Cyber',
-    css: 'text-cyan-300 font-extrabold uppercase drop-shadow-[0_0_12px_rgba(217,70,239,0.95)]',
+    css: 'text-[#ffd60a] font-black uppercase bg-black/80 px-2 py-0.5 rounded',
     sample: 'AUTOMATED PIPELINE',
   },
   clean_minimal: {
     label: 'Clean Minimal',
-    css: 'text-white font-semibold bg-black/75 px-3 py-1 rounded-lg',
+    css: 'text-white font-semibold bg-black/80 px-3 py-1 rounded-lg',
     sample: 'Clean subtitle preview',
   },
   none: {
-    label: 'No Captions',
+    label: 'Off',
     css: 'hidden',
     sample: '',
   },
@@ -82,18 +81,22 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
   onRenderClip,
   onDeleteClip,
   onScheduleClip,
+  onGoToIngest,
 }) => {
   const [selectedId, setSelectedId] = useState<string | null>(clips[0]?.id ?? null);
   const [filterSource, setFilterSource] = useState<string>('all');
   const [renderingId, setRenderingId] = useState<string | null>(null);
   const [showScheduleModal, setShowScheduleModal] = useState(false);
 
-  // Schedule modal state
   const [targetAccIds, setTargetAccIds] = useState<string[]>([]);
   const [privacyLevel, setPrivacyLevel] = useState<ScheduledPost['privacyLevel']>('PUBLIC');
   const [scheduleMode, setScheduleMode] = useState<'auto_slot' | 'custom'>('auto_slot');
   const [customDateTime, setCustomDateTime] = useState('');
   const [scheduling, setScheduling] = useState(false);
+
+  // Controlled trim inputs to prevent jumpy editing on partial keystrokes
+  const [startDraft, setStartDraft] = useState('0');
+  const [endDraft, setEndDraft] = useState('30');
 
   const filteredClips = useMemo(() => {
     return clips.filter((c) => filterSource === 'all' || c.sourceId === filterSource);
@@ -102,6 +105,14 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
   const activeClip = useMemo(() => {
     return filteredClips.find((c) => c.id === selectedId) ?? filteredClips[0] ?? null;
   }, [filteredClips, selectedId]);
+
+  useEffect(() => {
+    if (activeClip) {
+      setSelectedId(activeClip.id);
+      setStartDraft(String(activeClip.startSec));
+      setEndDraft(String(activeClip.endSec));
+    }
+  }, [activeClip?.id, activeClip?.startSec, activeClip?.endSec]);
 
   const activeSource = useMemo(() => {
     if (!activeClip) return null;
@@ -118,6 +129,15 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
     }
     return null;
   }, [activeClip, activeSource]);
+
+  const commitTrim = (nextStartRaw: string, nextEndRaw: string) => {
+    if (!activeClip) return;
+    const s = Math.max(0, Number(nextStartRaw) || 0);
+    const e = Math.max(s + 2, Number(nextEndRaw) || s + 10);
+    setStartDraft(String(Number(s.toFixed(1))));
+    setEndDraft(String(Number(e.toFixed(1))));
+    void onUpdateClip(activeClip.id, { startSec: Number(s.toFixed(1)), endSec: Number(e.toFixed(1)) });
+  };
 
   const handleRender = async (clipId: string) => {
     setRenderingId(clipId);
@@ -157,21 +177,24 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
     }
   };
 
+  const activeCaptionStyle: CaptionStyle =
+    activeClip && activeClip.captionStyle in CAPTION_PREVIEW_STYLE ? activeClip.captionStyle : 'royal_solid';
+
   return (
-    <div className="h-full flex flex-col gap-4 pb-4">
+    <div className="animate-cf-page h-full flex flex-col gap-4 pb-4">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div>
-          <h1 className="font-display text-2xl font-bold text-white">Clip Studio</h1>
-          <p className="text-xs text-zinc-400">
-            Fine-tune viral moments, pick 9:16 framing & animated captions, render via FFmpeg, and send to your social queue.
+          <h1 className="font-display text-2xl font-bold text-[var(--cf-text)]">Clip Studio</h1>
+          <p className="text-xs text-[var(--cf-text-muted)]">
+            Trim moments, select 9:16 framing & burned-in captions, render MP4s via FFmpeg, and send to your queue.
           </p>
         </div>
 
         <select
           value={filterSource}
           onChange={(e) => setFilterSource(e.target.value)}
-          className="px-3.5 py-2 rounded-xl bg-[#071D2B] border border-[#64DBE8]/20 text-xs text-zinc-200 focus:outline-none"
+          className="cf-input px-3.5 py-2 rounded-xl text-xs"
         >
           <option value="all">All Sources ({clips.length} clips)</option>
           {sources.map((s) => (
@@ -183,86 +206,106 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
       </div>
 
       {filteredClips.length === 0 ? (
-        <div className="vixen-card rounded-2xl p-12 flex flex-col items-center justify-center text-center flex-1">
-          <Film className="w-10 h-10 text-zinc-600 mb-3" />
-          <h2 className="font-display text-lg font-semibold text-white">No Clips Detected Yet</h2>
-          <p className="text-xs text-zinc-400 max-w-md mt-1">
-            Paste a YouTube or Twitch link in the top bar or import a local video file. Cliforge will automatically locate high-retention viral segments and load them here.
-          </p>
+        <div className="flex-1 flex items-center justify-center">
+          <div className="w-full max-w-xl">
+            <EmptyPlaceholder
+              icon={Film}
+              title="No clips in Studio yet"
+              description="Ingest a YouTube URL, Twitch stream, or local video first. Cliforge will detect the highest-retention segments and load them here automatically."
+              steps={['Paste URL in Top Bar', 'Wait for viral scan', 'Render 9:16 & publish']}
+              primaryLabel="Go to Ingest & Watchlist"
+              onPrimary={onGoToIngest}
+            />
+          </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 flex-1 min-h-0">
-          {/* Left: Clip Cards List */}
-          <div className="xl:col-span-5 space-y-3 overflow-y-auto pr-1">
+          {/* Left: Viral Clips Rail */}
+          <div className="xl:col-span-5 space-y-2.5 overflow-y-auto pr-1">
             {filteredClips.map((clip) => {
               const selected = activeClip?.id === clip.id;
               return (
                 <div
                   key={clip.id}
                   onClick={() => setSelectedId(clip.id)}
-                  className={`rounded-2xl p-4 cursor-pointer transition-all border ${
+                  className={`rounded-2xl p-4 cursor-pointer transition-colors border ${
                     selected
-                      ? 'bg-[var(--vx-accent-soft)] border-[var(--vx-accent)]/60 shadow-lg'
-                      : 'vixen-card hover:border-white/20'
+                      ? 'bg-[#172554] border-[#1d4ed8] text-white'
+                      : 'cf-card-interactive'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 mb-1">
-                        <span className="text-[10px] font-mono-code uppercase px-1.5 py-0.5 rounded bg-white/10 text-zinc-300">
+                        <span
+                          className={`text-[10px] font-mono-code uppercase font-semibold px-1.5 py-0.5 rounded ${
+                            selected ? 'bg-[#1d4ed8] text-white' : 'bg-[var(--cf-surface-2)] text-[var(--cf-text-muted)]'
+                          }`}
+                        >
                           {clip.engineUsed.replace('_', ' ')}
                         </span>
-                        <span className="text-[10px] font-mono-code text-zinc-400">
+                        <span className={`text-[10px] font-mono-code ${selected ? 'text-[#bfdbfe]' : 'text-[var(--cf-text-muted)]'}`}>
                           {formatDuration(clip.startSec)} – {formatDuration(clip.endSec)} ({Math.round(clip.durationSec)}s)
                         </span>
                       </div>
-                      <h3 className="text-sm font-semibold text-white line-clamp-2">{clip.title}</h3>
+                      <h3 className={`text-sm font-bold line-clamp-2 ${selected ? 'text-white' : 'text-[var(--cf-text)]'}`}>
+                        {clip.title}
+                      </h3>
                     </div>
 
-                    <div className="shrink-0 flex flex-col items-center justify-center w-12 h-12 rounded-xl bg-black/40 border border-[var(--vx-accent)]/40">
-                      <span className="font-display font-bold text-base text-[var(--vx-accent)] leading-none">
-                        {clip.viralScore}
-                      </span>
-                      <span className="text-[9px] text-zinc-400 uppercase mt-0.5">Viral</span>
+                    <div
+                      className={`shrink-0 flex flex-col items-center justify-center w-11 h-11 rounded-xl font-display font-bold ${
+                        selected ? 'bg-white text-black' : 'bg-[#172554] text-white'
+                      }`}
+                    >
+                      <span className="text-sm leading-none">{clip.viralScore}</span>
+                      <span className="text-[8px] uppercase mt-0.5 opacity-75">Score</span>
                     </div>
                   </div>
 
-                  <p className="text-[11px] text-zinc-400 mt-2 line-clamp-2">{clip.reason}</p>
+                  <p className={`text-[11px] mt-1.5 line-clamp-1 ${selected ? 'text-[#dbeafe]' : 'text-[var(--cf-text-muted)]'}`}>
+                    {clip.reason}
+                  </p>
 
-                  {/* 4-axis mini bars */}
-                  <div className="grid grid-cols-4 gap-2 mt-3 text-[10px] text-zinc-400">
+                  {/* Solid 4-axis breakdown */}
+                  <div className="grid grid-cols-4 gap-2 mt-3 text-[10px]">
                     {(['hook', 'energy', 'pacing', 'quotability'] as const).map((k) => (
                       <div key={k}>
-                        <div className="flex justify-between capitalize">
+                        <div className={`flex justify-between capitalize ${selected ? 'text-[#bfdbfe]' : 'text-[var(--cf-text-muted)]'}`}>
                           <span>{k}</span>
-                          <span className="font-mono-code text-zinc-200">{clip.scoreBreakdown[k]}</span>
+                          <span className={`font-mono-code font-semibold ${selected ? 'text-white' : 'text-[var(--cf-text)]'}`}>
+                            {clip.scoreBreakdown[k]}
+                          </span>
                         </div>
-                        <div className="h-1 bg-white/10 rounded-full mt-1 overflow-hidden">
+                        <div className={`h-1.5 rounded-full mt-1 overflow-hidden ${selected ? 'bg-black/40' : 'bg-[var(--cf-surface-2)]'}`}>
                           <div
-                            className="h-full rounded-full"
-                            style={{
-                              width: `${clip.scoreBreakdown[k]}%`,
-                              background: 'linear-gradient(90deg, var(--vx-accent), var(--vx-accent-2))',
-                            }}
+                            className={`h-full rounded-full ${selected ? 'bg-white' : 'bg-[#1d4ed8]'}`}
+                            style={{ width: `${clip.scoreBreakdown[k]}%` }}
                           />
                         </div>
                       </div>
                     ))}
                   </div>
 
-                  <div className="mt-3 pt-2.5 border-t border-white/[0.06] flex items-center justify-between text-[11px]">
-                    <span className="text-zinc-400 capitalize">
+                  <div
+                    className={`mt-3 pt-2 border-t flex items-center justify-between text-[11px] ${
+                      selected ? 'border-white/15 text-[#dbeafe]' : 'border-[var(--cf-border)] text-[var(--cf-text-muted)]'
+                    }`}
+                  >
+                    <span className="capitalize">
                       {clip.framingMode.replace('_', ' ')} • {clip.captionStyle.replace('_', ' ')}
                     </span>
                     <span
-                      className={`px-2 py-0.5 rounded-full font-medium capitalize ${
+                      className={`px-2 py-0.5 rounded-md font-semibold capitalize text-[10px] ${
                         clip.status === 'rendered' || clip.status === 'published'
-                          ? 'bg-emerald-500/15 text-emerald-400'
+                          ? 'bg-[#16a34a] text-white'
                           : clip.status === 'rendering'
-                            ? 'bg-amber-500/20 text-amber-300'
+                            ? 'bg-[#d97706] text-white'
                             : clip.status === 'scheduled'
-                              ? 'bg-cyan-500/15 text-cyan-300'
-                              : 'bg-white/10 text-zinc-300'
+                              ? 'bg-[#1d4ed8] text-white'
+                              : selected
+                                ? 'bg-black/40 text-white'
+                                : 'bg-[var(--cf-surface-2)] text-[var(--cf-text-2)]'
                       }`}
                     >
                       {clip.status === 'rendering' ? `Rendering ${clip.renderProgress}%` : clip.status}
@@ -273,37 +316,30 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
             })}
           </div>
 
-          {/* Right: Interactive Studio Inspector & Preview */}
+          {/* Right: Interactive Inspector */}
           {activeClip && (
-            <div className="xl:col-span-7 vixen-card rounded-2xl p-5 overflow-y-auto space-y-5">
-              {/* Top Video Preview + Controls */}
+            <div className="xl:col-span-7 cf-card rounded-2xl p-5 overflow-y-auto space-y-5">
               <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
                 {/* Video Preview Canvas */}
                 <div className="md:col-span-5 flex flex-col items-center">
                   <div
-                    className={`relative rounded-2xl overflow-hidden bg-black border border-white/15 shadow-2xl w-full ${
-                      activeClip.framingMode === 'original' ? 'aspect-video' : 'aspect-[9/16] max-w-[235px]'
+                    className={`relative rounded-xl overflow-hidden bg-black border border-[var(--cf-border-strong)] w-full ${
+                      activeClip.framingMode === 'original' ? 'aspect-video' : 'aspect-[9/16] max-w-[230px]'
                     }`}
                   >
                     {videoPreviewUrl ? (
-                      <video
-                        key={videoPreviewUrl}
-                        src={videoPreviewUrl}
-                        controls
-                        className="w-full h-full object-cover"
-                      />
+                      <video key={videoPreviewUrl} src={videoPreviewUrl} controls className="w-full h-full object-cover" />
                     ) : (
-                      <div className="w-full h-full flex flex-col items-center justify-center text-zinc-600 p-4 text-center">
+                      <div className="w-full h-full flex flex-col items-center justify-center text-[#6b7280] p-4 text-center">
                         <Play className="w-8 h-8 mb-2" />
-                        <span className="text-xs">Preview available once downloaded</span>
+                        <span className="text-xs">Preview loads after ingest completes</span>
                       </div>
                     )}
 
-                    {/* Live Caption Style Preview Overlay (shown before render) */}
-                    {!activeClip.outputPath && activeClip.captionStyle !== 'none' && (
+                    {!activeClip.outputPath && activeCaptionStyle !== 'none' && (
                       <div className="pointer-events-none absolute inset-x-3 bottom-12 text-center">
-                        <span className={`text-sm leading-tight inline-block ${CAPTION_PREVIEW_STYLE[activeClip.captionStyle].css}`}>
-                          {CAPTION_PREVIEW_STYLE[activeClip.captionStyle].sample}
+                        <span className={`text-xs leading-tight inline-block ${CAPTION_PREVIEW_STYLE[activeCaptionStyle].css}`}>
+                          {CAPTION_PREVIEW_STYLE[activeCaptionStyle].sample}
                         </span>
                       </div>
                     )}
@@ -312,67 +348,92 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                   {activeClip.outputPath && (
                     <button
                       onClick={() => void window.cliforge.shell.openPath(activeClip.outputPath!)}
-                      className="mt-2.5 text-[11px] text-zinc-400 hover:text-white flex items-center gap-1 cursor-pointer"
+                      className="mt-2.5 text-xs font-semibold text-[#2563eb] hover:underline flex items-center gap-1.5 cursor-pointer"
                     >
-                      <FolderOpen className="w-3.5 h-3.5 text-[var(--vx-accent)]" />
-                      Show Rendered MP4 in Explorer
+                      <FolderOpen className="w-3.5 h-3.5" />
+                      Show Rendered MP4
                     </button>
                   )}
                 </div>
 
-                {/* Framing, Trim & Caption Controls */}
+                {/* Controls */}
                 <div className="md:col-span-7 space-y-4">
                   <div>
-                    <label className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">
+                    <label className="text-[11px] uppercase tracking-wider text-[var(--cf-text-muted)] font-semibold">
                       Clip Title
                     </label>
                     <input
                       value={activeClip.title}
                       onChange={(e) => void onUpdateClip(activeClip.id, { title: e.target.value })}
-                      className="mt-1 w-full px-3.5 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-sm text-white focus:outline-none focus:border-[var(--vx-accent)]/70"
+                      className="cf-input mt-1 w-full px-3.5 py-2 rounded-xl text-sm"
                     />
                   </div>
 
-                  {/* Trim Start / End */}
+                  {/* Trim Start / End with Nudge Controls */}
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="text-[11px] text-zinc-400 flex items-center gap-1">
-                        <Scissors className="w-3 h-3 text-[var(--vx-accent)]" /> Start (sec)
+                      <label className="text-[11px] text-[var(--cf-text-muted)] flex items-center gap-1">
+                        <Scissors className="w-3 h-3 text-[#2563eb]" /> Start (sec)
                       </label>
-                      <input
-                        type="number"
-                        step="0.5"
-                        min={0}
-                        value={activeClip.startSec}
-                        onChange={(e) =>
-                          void onUpdateClip(activeClip.id, {
-                            startSec: Math.max(0, Number(e.target.value)),
-                          })
-                        }
-                        className="mt-1 w-full px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/10 text-xs font-mono-code text-white"
-                      />
+                      <div className="mt-1 flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => commitTrim(String(Math.max(0, Number(startDraft) - 1)), endDraft)}
+                          className="cf-btn-secondary p-1.5 rounded-lg cursor-pointer"
+                        >
+                          <Minus className="w-3 h-3" />
+                        </button>
+                        <input
+                          type="number"
+                          step="0.5"
+                          value={startDraft}
+                          onChange={(e) => setStartDraft(e.target.value)}
+                          onBlur={() => commitTrim(startDraft, endDraft)}
+                          className="cf-input w-full px-2.5 py-1.5 rounded-lg text-xs font-mono-code text-center"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => commitTrim(String(Number(startDraft) + 1), endDraft)}
+                          className="cf-btn-secondary p-1.5 rounded-lg cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3" />
+                        </button>
+                      </div>
                     </div>
+
                     <div>
-                      <label className="text-[11px] text-zinc-400">End (sec)</label>
-                      <input
-                        type="number"
-                        step="0.5"
-                        min={activeClip.startSec + 2}
-                        value={activeClip.endSec}
-                        onChange={(e) =>
-                          void onUpdateClip(activeClip.id, {
-                            endSec: Math.max(activeClip.startSec + 2, Number(e.target.value)),
-                          })
-                        }
-                        className="mt-1 w-full px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/10 text-xs font-mono-code text-white"
-                      />
+                      <label className="text-[11px] text-[var(--cf-text-muted)]">End (sec)</label>
+                      <div className="mt-1 flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => commitTrim(startDraft, String(Math.max(Number(startDraft) + 2, Number(endDraft) - 1)))}
+                          className="cf-btn-secondary p-1.5 rounded-lg cursor-pointer"
+                        >
+                          <Minus className="w-3 h-3" />
+                        </button>
+                        <input
+                          type="number"
+                          step="0.5"
+                          value={endDraft}
+                          onChange={(e) => setEndDraft(e.target.value)}
+                          onBlur={() => commitTrim(startDraft, endDraft)}
+                          className="cf-input w-full px-2.5 py-1.5 rounded-lg text-xs font-mono-code text-center"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => commitTrim(startDraft, String(Number(endDraft) + 1))}
+                          className="cf-btn-secondary p-1.5 rounded-lg cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3" />
+                        </button>
+                      </div>
                     </div>
                   </div>
 
-                  {/* 9:16 Framing Mode */}
+                  {/* Framing Mode */}
                   <div>
-                    <label className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold flex items-center gap-1.5">
-                      <Sliders className="w-3.5 h-3.5 text-[var(--vx-accent)]" />
+                    <label className="text-[11px] uppercase tracking-wider text-[var(--cf-text-muted)] font-semibold flex items-center gap-1.5">
+                      <Sliders className="w-3.5 h-3.5 text-[#2563eb]" />
                       9:16 Framing Layout
                     </label>
                     <div className="grid grid-cols-2 gap-2 mt-1.5">
@@ -387,10 +448,10 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                         <button
                           key={mode}
                           onClick={() => void onUpdateClip(activeClip.id, { framingMode: mode })}
-                          className={`px-3 py-2 rounded-xl text-xs font-medium border text-left cursor-pointer transition-all ${
+                          className={`px-3 py-2 rounded-xl text-xs font-semibold border text-left cursor-pointer transition-colors ${
                             activeClip.framingMode === mode
-                              ? 'bg-[var(--vx-accent-soft)] border-[var(--vx-accent)] text-white'
-                              : 'bg-white/[0.03] border-white/[0.08] text-zinc-400 hover:text-zinc-200'
+                              ? 'bg-[#1d4ed8] border-[#1d4ed8] text-white'
+                              : 'cf-btn-secondary'
                           }`}
                         >
                           {label}
@@ -399,12 +460,11 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                     </div>
                   </div>
 
-                  {/* Horizontal Crop Pan Bias */}
                   {(activeClip.framingMode === 'smart_vertical' || activeClip.framingMode === 'split_gaming') && (
                     <div>
-                      <div className="flex justify-between text-[11px] text-zinc-400">
-                        <span>Active Speaker Horizontal Crop Pan</span>
-                        <span className="font-mono-code text-zinc-200">
+                      <div className="flex justify-between text-[11px] text-[var(--cf-text-muted)]">
+                        <span>Horizontal Crop Pan</span>
+                        <span className="font-mono-code text-[var(--cf-text)] font-semibold">
                           {Math.round(activeClip.cropOffsetX * 100)}%
                         </span>
                       </div>
@@ -414,28 +474,26 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                         max={1}
                         step={0.05}
                         value={activeClip.cropOffsetX}
-                        onChange={(e) =>
-                          void onUpdateClip(activeClip.id, { cropOffsetX: Number(e.target.value) })
-                        }
-                        className="w-full accent-[var(--vx-accent)] mt-1"
+                        onChange={(e) => void onUpdateClip(activeClip.id, { cropOffsetX: Number(e.target.value) })}
+                        className="w-full accent-[#1d4ed8] mt-1"
                       />
                     </div>
                   )}
 
                   {/* Caption Style */}
                   <div>
-                    <label className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">
-                      Animated Caption Style
+                    <label className="text-[11px] uppercase tracking-wider text-[var(--cf-text-muted)] font-semibold">
+                      Burned-In Captions
                     </label>
                     <div className="flex flex-wrap gap-1.5 mt-1.5">
                       {(Object.keys(CAPTION_PREVIEW_STYLE) as CaptionStyle[]).map((styleKey) => (
                         <button
                           key={styleKey}
                           onClick={() => void onUpdateClip(activeClip.id, { captionStyle: styleKey })}
-                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium border cursor-pointer ${
-                            activeClip.captionStyle === styleKey
-                              ? 'bg-[var(--vx-accent-soft)] border-[var(--vx-accent)] text-white'
-                              : 'bg-white/[0.03] border-white/[0.08] text-zinc-400'
+                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border cursor-pointer ${
+                            activeCaptionStyle === styleKey
+                              ? 'bg-[#1d4ed8] border-[#1d4ed8] text-white'
+                              : 'cf-btn-secondary'
                           }`}
                         >
                           {CAPTION_PREVIEW_STYLE[styleKey].label}
@@ -447,37 +505,37 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
               </div>
 
               {/* Caption Copy & Hashtags */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-white/[0.06]">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-3 border-t border-[var(--cf-border)]">
                 <div>
-                  <label className="text-[11px] text-zinc-400">Post Caption / Description</label>
+                  <label className="text-[11px] text-[var(--cf-text-muted)] font-medium">Post Description</label>
                   <textarea
                     rows={3}
                     value={activeClip.captionText}
                     onChange={(e) => void onUpdateClip(activeClip.id, { captionText: e.target.value })}
-                    className="mt-1 w-full px-3 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-xs text-zinc-200 focus:outline-none"
+                    className="cf-input mt-1 w-full px-3 py-2 rounded-xl text-xs"
                   />
                 </div>
                 <div className="space-y-2">
                   <div>
-                    <label className="text-[11px] text-zinc-400">Hashtags</label>
+                    <label className="text-[11px] text-[var(--cf-text-muted)] font-medium">Hashtags</label>
                     <input
                       value={activeClip.hashtags}
                       onChange={(e) => void onUpdateClip(activeClip.id, { hashtags: e.target.value })}
-                      className="mt-1 w-full px-3 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-xs text-cyan-300 font-mono-code"
+                      className="cf-input mt-1 w-full px-3 py-2 rounded-xl text-xs font-mono-code"
                     />
                   </div>
-                  <div className="rounded-xl bg-white/[0.02] border border-white/[0.06] p-2.5 text-[11px] text-zinc-400 max-h-16 overflow-y-auto">
-                    <span className="text-zinc-500 font-semibold">Transcript: </span>
+                  <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-2.5 text-[11px] text-[var(--cf-text-muted)] max-h-16 overflow-y-auto">
+                    <strong className="text-[var(--cf-text-2)]">Transcript: </strong>
                     {activeClip.transcriptExcerpt}
                   </div>
                 </div>
               </div>
 
               {/* Action Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/[0.06]">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[var(--cf-border)]">
                 <button
                   onClick={() => void onDeleteClip(activeClip.id)}
-                  className="px-3 py-2 rounded-xl text-xs text-zinc-400 hover:text-red-400 hover:bg-red-500/10 flex items-center gap-1.5 cursor-pointer"
+                  className="px-3 py-2 rounded-xl text-xs font-medium text-[var(--cf-text-muted)] hover:bg-[#dc2626] hover:text-white flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
                   <Trash2 className="w-4 h-4" />
                   Delete
@@ -487,23 +545,20 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                   <button
                     onClick={() => void handleRender(activeClip.id)}
                     disabled={renderingId === activeClip.id || activeClip.status === 'rendering'}
-                    className="px-4 py-2.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-xs font-semibold text-white flex items-center gap-2 cursor-pointer"
+                    className="cf-btn-contrast px-4 py-2.5 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
                   >
                     {renderingId === activeClip.id || activeClip.status === 'rendering' ? (
                       <>
-                        <Loader2 className="w-4 h-4 animate-spin text-[var(--vx-accent)]" />
+                        <Loader2 className="w-4 h-4 animate-spin" />
                         Rendering {activeClip.renderProgress}%
                       </>
                     ) : activeClip.outputPath ? (
                       <>
-                        <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                        <CheckCircle2 className="w-4 h-4 text-[#16a34a]" />
                         Re-Render MP4
                       </>
                     ) : (
-                      <>
-                        <Sparkles className="w-4 h-4 text-[var(--vx-accent)]" />
-                        Render 9:16 Clip
-                      </>
+                      <>Render 9:16 Clip</>
                     )}
                   </button>
 
@@ -513,8 +568,8 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                       setShowScheduleModal(true);
                     }}
                     disabled={!activeClip.outputPath}
-                    title={!activeClip.outputPath ? 'Render the clip first before scheduling' : 'Schedule or publish to YouTube, TikTok & X'}
-                    className="vixen-btn-primary px-5 py-2.5 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
+                    title={!activeClip.outputPath ? 'Render the clip first before scheduling' : 'Schedule or publish'}
+                    className="cf-btn-primary px-5 py-2.5 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
                   >
                     <CalendarPlus className="w-4 h-4" />
                     Schedule / Publish
@@ -526,83 +581,89 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
         </div>
       )}
 
-      {/* Schedule / Publish Modal */}
+      {/* Schedule Modal */}
       {showScheduleModal && activeClip && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
           <form
             onSubmit={handleScheduleSubmit}
-            className="vixen-card rounded-2xl w-full max-w-lg p-6 border border-[var(--vx-accent)]/40 space-y-4"
+            className="animate-cf-modal cf-card rounded-2xl w-full max-w-lg p-6 border border-[var(--cf-border-strong)] space-y-4"
           >
-            <h2 className="font-display text-lg font-bold text-white flex items-center gap-2">
-              <Send className="w-4 h-4 text-[var(--vx-accent)]" />
-              Schedule Across Social Accounts
-            </h2>
-            <p className="text-xs text-zinc-400">
-              Clip: <span className="text-white font-medium">{activeClip.title}</span>
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-lg font-bold text-[var(--cf-text)] flex items-center gap-2">
+                <Send className="w-4 h-4 text-[#2563eb]" />
+                Schedule Across Accounts
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowScheduleModal(false)}
+                className="p-1 rounded-lg text-[var(--cf-text-muted)] hover:text-[var(--cf-text)] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-[var(--cf-text-muted)]">
+              Clip: <strong className="text-[var(--cf-text)]">{activeClip.title}</strong>
             </p>
 
             {accounts.length === 0 ? (
-              <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 p-3 text-xs text-amber-200">
-                No connected social accounts found. Connect YouTube, TikTok, X, Postiz, or load Demo Accounts in the <strong>Social Connectors</strong> tab first.
+              <div className="rounded-xl bg-[var(--cf-warn-bg)] border border-[#d97706] p-3 text-xs text-[var(--cf-text)]">
+                Connect at least one account in <strong>Social Accounts</strong> before scheduling.
               </div>
             ) : (
-              <div className="space-y-2">
-                <label className="text-xs text-zinc-400">Select Target Accounts</label>
-                <div className="grid grid-cols-1 gap-2 max-h-40 overflow-y-auto">
-                  {accounts.map((acc) => {
-                    const checked = targetAccIds.includes(acc.id);
-                    return (
-                      <label
-                        key={acc.id}
-                        className={`flex items-center justify-between px-3 py-2 rounded-xl border cursor-pointer ${
-                          checked
-                            ? 'bg-[var(--vx-accent-soft)] border-[var(--vx-accent)]/60 text-white'
-                            : 'bg-white/[0.03] border-white/10 text-zinc-300'
-                        }`}
-                      >
-                        <span className="flex items-center gap-2.5 text-xs font-medium">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() =>
-                              setTargetAccIds((prev) =>
-                                prev.includes(acc.id) ? prev.filter((x) => x !== acc.id) : [...prev, acc.id],
-                              )
-                            }
-                            className="accent-[var(--vx-accent)]"
-                          />
-                          <PlatformIcon platform={acc.platform} className="w-4 h-4" />
-                          {acc.displayName} ({acc.handle})
-                        </span>
-                        <span className="text-[10px] font-mono-code uppercase text-zinc-400">
-                          {acc.connectionType.replace('_', ' ')}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
+              <div className="space-y-2 max-h-40 overflow-y-auto">
+                {accounts.map((acc) => {
+                  const checked = targetAccIds.includes(acc.id);
+                  return (
+                    <label
+                      key={acc.id}
+                      className={`flex items-center justify-between px-3 py-2.5 rounded-xl border cursor-pointer ${
+                        checked
+                          ? 'bg-[#172554] border-[#1d4ed8] text-white'
+                          : 'bg-[var(--cf-surface-2)] border-[var(--cf-border)] text-[var(--cf-text)]'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5 text-xs font-semibold">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setTargetAccIds((prev) =>
+                              prev.includes(acc.id) ? prev.filter((x) => x !== acc.id) : [...prev, acc.id],
+                            )
+                          }
+                          className="accent-[#1d4ed8]"
+                        />
+                        <PlatformIcon platform={acc.platform} className="w-4 h-4" />
+                        {acc.displayName} ({acc.handle})
+                      </span>
+                      <span className="text-[10px] font-mono-code uppercase opacity-75">
+                        {acc.connectionType.replace('_', ' ')}
+                      </span>
+                    </label>
+                  );
+                })}
               </div>
             )}
 
             <div className="grid grid-cols-2 gap-3 text-xs">
               <label className="space-y-1">
-                <span className="text-zinc-400">Timing</span>
+                <span className="text-[var(--cf-text-muted)]">Timing</span>
                 <select
                   value={scheduleMode}
                   onChange={(e) => setScheduleMode(e.target.value as 'auto_slot' | 'custom')}
-                  className="w-full px-3 py-2 rounded-xl bg-[#071D2B] border border-[#64DBE8]/20 text-white"
+                  className="cf-input w-full px-3 py-2 rounded-xl"
                 >
-                  <option value="auto_slot">Next Smart Peak Slot</option>
+                  <option value="auto_slot">Next Peak Auto-Slot</option>
                   <option value="custom">Custom Date & Time</option>
                 </select>
               </label>
 
               <label className="space-y-1">
-                <span className="text-zinc-400">Privacy / Visibility</span>
+                <span className="text-[var(--cf-text-muted)]">Visibility</span>
                 <select
                   value={privacyLevel}
                   onChange={(e) => setPrivacyLevel(e.target.value as ScheduledPost['privacyLevel'])}
-                  className="w-full px-3 py-2 rounded-xl bg-[#071D2B] border border-[#64DBE8]/20 text-white"
+                  className="cf-input w-full px-3 py-2 rounded-xl"
                 >
                   <option value="PUBLIC">Public</option>
                   <option value="UNLISTED">Unlisted / Friends</option>
@@ -616,7 +677,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                 type="datetime-local"
                 value={customDateTime}
                 onChange={(e) => setCustomDateTime(e.target.value)}
-                className="w-full px-3.5 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-xs text-white"
+                className="cf-input w-full px-3.5 py-2 rounded-xl text-xs"
                 required
               />
             )}
@@ -625,14 +686,14 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
               <button
                 type="button"
                 onClick={() => setShowScheduleModal(false)}
-                className="px-4 py-2 rounded-xl text-xs bg-white/[0.06] text-zinc-300 cursor-pointer"
+                className="cf-btn-secondary px-4 py-2 rounded-xl text-xs cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={scheduling || targetAccIds.length === 0}
-                className="vixen-btn-primary px-5 py-2 rounded-xl text-xs cursor-pointer"
+                className="cf-btn-primary px-5 py-2 rounded-xl text-xs cursor-pointer"
               >
                 {scheduling ? 'Queueing...' : `Queue to ${targetAccIds.length} Account(s)`}
               </button>

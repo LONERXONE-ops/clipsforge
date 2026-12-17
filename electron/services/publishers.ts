@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { shell } from 'electron';
 import type { CliforgeDatabase } from '../db/database';
 import type { SecretVault } from './vault';
 import type { ScheduledPost } from '../../src/types/cliforge';
@@ -148,6 +149,24 @@ export class SocialPublisherService {
         externalPostId: fakeId,
         externalPostUrl: baseUrls[post.platform] ?? '',
         status: 'published',
+      };
+    }
+
+    // Studio Session / Public Channel assisted publish: open official upload studio + highlight rendered MP4!
+    if (account.connectionType === 'studio_session' || account.connectionType === 'public_channel') {
+      const studioUrls: Record<string, string> = {
+        youtube: 'https://studio.youtube.com',
+        tiktok: 'https://www.tiktok.com/tiktokstudio/upload',
+        x: 'https://x.com/compose/post',
+        postiz: 'https://postiz.com',
+      };
+      const targetUrl = studioUrls[account.platform] ?? 'https://studio.youtube.com';
+      shell.showItemInFolder(clip.outputPath);
+      await shell.openExternal(targetUrl);
+      return {
+        externalPostId: `studio_${Date.now().toString(36)}`,
+        externalPostUrl: targetUrl,
+        status: 'draft_inbox',
       };
     }
 

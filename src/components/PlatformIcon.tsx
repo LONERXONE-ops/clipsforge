@@ -53,17 +53,17 @@ export const PlatformIcon: React.FC<Props> = ({ platform, className = 'w-4 h-4' 
 export function platformBadgeClass(platform: SocialPlatform | SourcePlatform): string {
   switch (platform) {
     case 'youtube':
-      return 'bg-red-500/15 text-red-400 border-red-500/30';
+      return 'bg-[#dc2626] text-white border-[#dc2626]';
     case 'tiktok':
-      return 'bg-cyan-400/15 text-cyan-300 border-cyan-400/30';
+      return 'bg-[#000000] text-white border-[#2e364d]';
     case 'x':
-      return 'bg-zinc-200/10 text-zinc-100 border-zinc-400/30';
+      return 'bg-[#11131a] text-white border-[#2e364d]';
     case 'twitch':
-      return 'bg-purple-500/15 text-purple-300 border-purple-500/30';
+      return 'bg-[#4c1d95] text-white border-[#6d28d9]';
     case 'postiz':
-      return 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/30';
+      return 'bg-[#1d4ed8] text-white border-[#1d4ed8]';
     default:
-      return 'bg-white/10 text-zinc-300 border-white/15';
+      return 'bg-[#172554] text-white border-[#1d4ed8]';
   }
 }
 

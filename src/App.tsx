@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Sidebar, type NavTab } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
+import { BottomDock } from './components/BottomDock';
+import { ToastStack, type ToastItem } from './components/FeedbackUI';
 import { Dashboard } from './pages/Dashboard';
 import { IngestWatchlist } from './pages/IngestWatchlist';
 import { ClipStudio } from './pages/ClipStudio';
@@ -9,6 +11,7 @@ import { AccountsHub } from './pages/AccountsHub';
 import { AnalyticsMonitor } from './pages/AnalyticsMonitor';
 import { UpdatesPage } from './pages/UpdatesPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { cleanErrorMessage } from './utils/errors';
 import type {
   AnalyticsOverview,
   AppSettings,
@@ -22,12 +25,6 @@ import type {
   UpdateCheckResult,
   WatchlistChannel,
 } from './types/cliforge';
-
-interface ToastMessage {
-  id: number;
-  text: string;
-  tone: 'info' | 'success' | 'error';
-}
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
@@ -46,15 +43,41 @@ export default function App() {
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
   const [checkingUpdates, setCheckingUpdates] = useState(false);
   const [updateDownloadPct, setUpdateDownloadPct] = useState<number | null>(null);
-  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
 
-  const pushToast = useCallback((text: string, tone: ToastMessage['tone'] = 'info') => {
-    const id = Date.now() + Math.random();
-    setToasts((prev) => [...prev.slice(-3), { id, text, tone }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4500);
+  const dismissToast = useCallback((id: number) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
+
+  const pushToast = useCallback(
+    (
+      title: string,
+      opts?: {
+        detail?: string;
+        tone?: ToastItem['tone'];
+        actionLabel?: string;
+        onAction?: () => void;
+      },
+    ) => {
+      const id = Date.now() + Math.random();
+      const tone = opts?.tone ?? 'info';
+      setToasts((prev) => [
+        ...prev.slice(-2),
+        {
+          id,
+          title,
+          detail: opts?.detail,
+          tone,
+          actionLabel: opts?.actionLabel,
+          onAction: opts?.onAction,
+        },
+      ]);
+      setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, tone === 'error' ? 7000 : 4500);
+    },
+    [],
+  );
 
   const refreshAll = useCallback(async () => {
     const [srcList, clipList, watchList, accList, postList, ov, st, bin] = await Promise.all([
@@ -85,11 +108,17 @@ export default function App() {
         const res = await window.cliforge.updates.check();
         setUpdateInfo(res);
         if (!silent) {
-          if (res.error) pushToast(res.error, 'info');
-          else if (res.updateAvailable && res.latestRelease) {
-            pushToast(`Update ${res.latestRelease.tagName} is available in the Updates tab!`, 'success');
+          if (res.error) {
+            pushToast('Update check failed', { detail: cleanErrorMessage(res.error), tone: 'error' });
+          } else if (res.updateAvailable && res.latestRelease) {
+            pushToast(`Cliforge ${res.latestRelease.tagName} is available`, {
+              detail: 'Open Updates to download and install the new release.',
+              tone: 'success',
+              actionLabel: 'Open Updates',
+              onAction: () => setActiveTab('updates'),
+            });
           } else {
-            pushToast(`Cliforge v${res.currentVersion} is up to date.`, 'success');
+            pushToast(`You're up to date (v${res.currentVersion})`, { tone: 'success' });
           }
         }
       } finally {
@@ -133,19 +162,29 @@ export default function App() {
   }, [refreshAll, handleCheckUpdates]);
 
   useEffect(() => {
-    if (settings?.themePreset) {
-      document.documentElement.setAttribute('data-theme', settings.themePreset);
-    }
-  }, [settings?.themePreset]);
+    if (!settings) return;
+    document.documentElement.setAttribute('data-theme', settings.themeMode);
+    document.documentElement.setAttribute('data-density', settings.layoutDensity);
+    document.documentElement.setAttribute('data-motion', settings.reducedMotion ? 'reduced' : 'normal');
+  }, [settings]);
+
+  const handleSaveSettings = async (patch: Partial<AppSettings>, showToast = false) => {
+    const st = await window.cliforge.settings.save(patch);
+    setSettings(st);
+    if (showToast) pushToast('Settings saved', { tone: 'success' });
+  };
 
   const handleIngestUrl = async (params: Parameters<typeof window.cliforge.sources.ingestUrl>[0]) => {
     try {
       await window.cliforge.sources.ingestUrl(params);
       setSources(await window.cliforge.sources.list());
-      pushToast('Started ingesting video via yt-dlp & viral detector!', 'success');
+      pushToast('Video ingest started', {
+        detail: 'Downloading via yt-dlp and scanning for viral hooks.',
+        tone: 'success',
+      });
       setActiveTab('ingest');
-    } catch (err: any) {
-      pushToast(err.message || 'Failed to start ingest', 'error');
+    } catch (err) {
+      pushToast('Could not ingest URL', { detail: cleanErrorMessage(err), tone: 'error' });
     }
   };
 
@@ -155,10 +194,10 @@ export default function App() {
     try {
       await window.cliforge.sources.ingestLocal(file, autoMode);
       setSources(await window.cliforge.sources.list());
-      pushToast('Imported local video — analyzing viral highlights!', 'success');
+      pushToast('Local MP4 imported', { detail: 'Scanning video for viral moments...', tone: 'success' });
       setActiveTab('ingest');
-    } catch (err: any) {
-      pushToast(err.message || 'Failed importing video', 'error');
+    } catch (err) {
+      pushToast('Import failed', { detail: cleanErrorMessage(err), tone: 'error' });
     }
   };
 
@@ -168,12 +207,15 @@ export default function App() {
       const res = await window.cliforge.analytics.syncAll();
       await refreshAll();
       if (res.errors.length > 0) {
-        pushToast(`Synced ${res.synced} account(s). Warning: ${res.errors[0]}`, 'info');
+        pushToast(`Synced ${res.synced} account(s) with notices`, {
+          detail: cleanErrorMessage(res.errors[0]),
+          tone: 'info',
+        });
       } else {
-        pushToast(`Synced live analytics across ${res.synced} account(s).`, 'success');
+        pushToast(`Synced ${res.synced} social account(s)`, { tone: 'success' });
       }
-    } catch (err: any) {
-      pushToast(err.message || 'Analytics sync failed', 'error');
+    } catch (err) {
+      pushToast('Sync failed', { detail: cleanErrorMessage(err), tone: 'error' });
     } finally {
       setSyncing(false);
     }
@@ -184,9 +226,9 @@ export default function App() {
     try {
       const status = await window.cliforge.binaries.installYtDlp();
       setBinaries(status);
-      pushToast(`yt-dlp ${status.ytDlpVersion || ''} installed and ready!`, 'success');
-    } catch (err: any) {
-      pushToast(err.message || 'Failed to download yt-dlp', 'error');
+      pushToast(`yt-dlp ${status.ytDlpVersion || ''} installed`, { tone: 'success' });
+    } catch (err) {
+      pushToast('yt-dlp install failed', { detail: cleanErrorMessage(err), tone: 'error' });
     } finally {
       setInstallingYtDlp(false);
     }
@@ -195,283 +237,299 @@ export default function App() {
   const handleSeedDemo = async () => {
     await window.cliforge.accounts.seedDemo();
     await refreshAll();
-    pushToast('Loaded YouTube, TikTok & X Demo Sandbox accounts with 14-day analytics!', 'success');
+    pushToast('Demo sandbox accounts loaded', {
+      detail: 'Sample YouTube, TikTok, and X metrics are ready in Analytics.',
+      tone: 'success',
+    });
   };
 
   const handleClearDemo = async () => {
     await window.cliforge.accounts.clearDemo();
     await refreshAll();
-    pushToast('Removed Sandbox Demo accounts.', 'info');
+    pushToast('Demo accounts removed', { tone: 'info' });
   };
 
   const activeJobsCount = sources.filter((s) => s.status === 'downloading' || s.status === 'analyzing').length;
   const scheduledCount = posts.filter((p) => p.status === 'scheduled').length;
 
   return (
-    <div className="h-screen w-screen flex overflow-hidden vixen-ambient text-[#ecf9fb]">
+    /* Outer Pure Solid Black Bezel (Arc / Learnify Architectural Shell) */
+    <div className="h-screen w-screen flex bg-black overflow-hidden">
       <Sidebar
         activeTab={activeTab}
         onSelect={setActiveTab}
+        sidebarMode={settings?.sidebarMode ?? 'expanded'}
+        onToggleSidebarMode={() =>
+          void handleSaveSettings({
+            sidebarMode: settings?.sidebarMode === 'rail' ? 'expanded' : 'rail',
+          })
+        }
         counts={{
           activeJobs: activeJobsCount,
           clipsReady: clips.length,
           scheduled: scheduledCount,
           accounts: accounts.length,
         }}
-        binaries={binaries}
-        autopilotEnabled={settings?.autopilotEnabled ?? true}
         updateAvailable={Boolean(updateInfo?.updateAvailable)}
-        currentVersion={updateInfo?.currentVersion ?? '1.1.0'}
+        currentVersion={updateInfo?.currentVersion ?? '2.0.0'}
       />
 
-      <div className="flex-1 flex flex-col min-w-0 h-full">
-        <TopBar
-          onQuickIngest={(url, autoMode) => handleIngestUrl({ url, autoMode })}
-          onSyncAnalytics={handleSyncAnalytics}
-          syncing={syncing}
-        />
+      {/* Inset Rounded Solid Main Canvas */}
+      <div className="flex-1 min-w-0 h-full py-2 pr-2 pl-0 flex">
+        <div className="flex-1 min-w-0 h-full rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-canvas)] flex flex-col overflow-hidden">
+          <TopBar
+            settings={settings}
+            onUpdateLayout={(patch) => handleSaveSettings(patch, false)}
+            onQuickIngest={(url, autoMode) => handleIngestUrl({ url, autoMode })}
+            onSyncAnalytics={handleSyncAnalytics}
+            syncing={syncing}
+          />
 
-        <main className="flex-1 overflow-y-auto px-6 pt-5 min-h-0">
-          {activeTab === 'dashboard' && (
-            <Dashboard
-              sources={sources}
-              clips={clips}
-              posts={posts}
-              accounts={accounts}
-              overview={overview}
-              logs={logs}
-              binaries={binaries}
-              onNavigate={setActiveTab}
-              onPickLocalVideo={() => handlePickLocalVideo(false)}
-              onInstallYtDlp={handleInstallYtDlp}
-              onSeedDemo={handleSeedDemo}
-              installingYtDlp={installingYtDlp}
-            />
-          )}
+          <main className="flex-1 overflow-y-auto px-6 pt-5 min-h-0">
+            {activeTab === 'dashboard' && (
+              <Dashboard
+                sources={sources}
+                clips={clips}
+                posts={posts}
+                accounts={accounts}
+                overview={overview}
+                logs={logs}
+                binaries={binaries}
+                onNavigate={setActiveTab}
+                onPickLocalVideo={() => handlePickLocalVideo(false)}
+                onInstallYtDlp={handleInstallYtDlp}
+                onSeedDemo={handleSeedDemo}
+                installingYtDlp={installingYtDlp}
+              />
+            )}
 
-          {activeTab === 'ingest' && (
-            <IngestWatchlist
-              sources={sources}
-              watchlist={watchlist}
-              accounts={accounts}
-              onIngestUrl={handleIngestUrl}
-              onPickLocalVideo={handlePickLocalVideo}
-              onReanalyzeSource={async (id) => {
-                try {
-                  await window.cliforge.sources.reanalyze(id);
+            {activeTab === 'ingest' && (
+              <IngestWatchlist
+                sources={sources}
+                watchlist={watchlist}
+                accounts={accounts}
+                onIngestUrl={handleIngestUrl}
+                onPickLocalVideo={handlePickLocalVideo}
+                onReanalyzeSource={async (id) => {
+                  try {
+                    await window.cliforge.sources.reanalyze(id);
+                    await refreshAll();
+                    pushToast('Re-analyzed video for clips', { tone: 'success' });
+                  } catch (err) {
+                    pushToast('Re-analysis failed', { detail: cleanErrorMessage(err), tone: 'error' });
+                  }
+                }}
+                onDeleteSource={async (id) => {
+                  await window.cliforge.sources.delete(id);
                   await refreshAll();
-                  pushToast('Re-analyzed video for fresh viral highlights.', 'success');
-                } catch (err: any) {
-                  pushToast(err.message, 'error');
-                }
-              }}
-              onDeleteSource={async (id) => {
-                await window.cliforge.sources.delete(id);
-                await refreshAll();
-              }}
-              onCreateWatchlist={async (input) => {
-                await window.cliforge.watchlist.create(input);
-                setWatchlist(await window.cliforge.watchlist.list());
-                pushToast(`Added ${input.name} to Autopilot Watchlist!`, 'success');
-              }}
-              onToggleWatchlist={async (id, enabled) => {
-                await window.cliforge.watchlist.update(id, { enabled });
-                setWatchlist(await window.cliforge.watchlist.list());
-              }}
-              onCheckWatchlistNow={async (id) => {
-                try {
-                  const res = await window.cliforge.watchlist.checkNow(id);
-                  await refreshAll();
-                  pushToast(
-                    res.foundNew ? `Found new upload: "${res.videoTitle}"!` : 'Channel checked — no new uploads yet.',
-                    res.foundNew ? 'success' : 'info',
-                  );
-                } catch (err: any) {
-                  pushToast(err.message || 'Watchlist check failed', 'error');
-                }
-              }}
-              onDeleteWatchlist={async (id) => {
-                await window.cliforge.watchlist.delete(id);
-                setWatchlist(await window.cliforge.watchlist.list());
-              }}
-            />
-          )}
+                }}
+                onCreateWatchlist={async (input) => {
+                  await window.cliforge.watchlist.create(input);
+                  setWatchlist(await window.cliforge.watchlist.list());
+                  pushToast(`Added ${input.name} to Watchlist`, { tone: 'success' });
+                }}
+                onToggleWatchlist={async (id, enabled) => {
+                  await window.cliforge.watchlist.update(id, { enabled });
+                  setWatchlist(await window.cliforge.watchlist.list());
+                }}
+                onCheckWatchlistNow={async (id) => {
+                  try {
+                    const res = await window.cliforge.watchlist.checkNow(id);
+                    await refreshAll();
+                    pushToast(
+                      res.foundNew ? `Found new upload: ${res.videoTitle}` : 'Channel checked — no new uploads',
+                      { tone: res.foundNew ? 'success' : 'info' },
+                    );
+                  } catch (err) {
+                    pushToast('Watchlist check failed', { detail: cleanErrorMessage(err), tone: 'error' });
+                  }
+                }}
+                onDeleteWatchlist={async (id) => {
+                  await window.cliforge.watchlist.delete(id);
+                  setWatchlist(await window.cliforge.watchlist.list());
+                }}
+              />
+            )}
 
-          {activeTab === 'studio' && (
-            <ClipStudio
-              clips={clips}
-              sources={sources}
-              accounts={accounts}
-              onUpdateClip={async (id, patch) => {
-                const updated = await window.cliforge.clips.update(id, patch);
-                if (updated) {
-                  setClips((prev) => prev.map((c) => (c.id === id ? updated : c)));
-                }
-              }}
-              onRenderClip={async (id) => {
-                try {
-                  await window.cliforge.clips.render(id);
-                  setClips(await window.cliforge.clips.list());
-                  pushToast('Clip rendered cleanly to MP4!', 'success');
-                } catch (err: any) {
-                  pushToast(err.message || 'Render failed', 'error');
-                }
-              }}
-              onDeleteClip={async (id) => {
-                await window.cliforge.clips.delete(id);
-                await refreshAll();
-              }}
-              onScheduleClip={async (input) => {
-                await window.cliforge.schedule.create(input);
-                await refreshAll();
-                pushToast('Clip added to publishing queue!', 'success');
-              }}
-            />
-          )}
-
-          {activeTab === 'calendar' && (
-            <SchedulerCalendar
-              posts={posts}
-              autoSlots={settings?.autoScheduleSlots ?? ['09:00', '14:00', '19:30']}
-              onPublishNow={async (id) => {
-                try {
-                  await window.cliforge.schedule.publishNow(id);
+            {activeTab === 'studio' && (
+              <ClipStudio
+                clips={clips}
+                sources={sources}
+                accounts={accounts}
+                onUpdateClip={async (id, patch) => {
+                  const updated = await window.cliforge.clips.update(id, patch);
+                  if (updated) setClips((prev) => prev.map((c) => (c.id === id ? updated : c)));
+                }}
+                onRenderClip={async (id) => {
+                  try {
+                    await window.cliforge.clips.render(id);
+                    setClips(await window.cliforge.clips.list());
+                    pushToast('Clip rendered cleanly to MP4', { tone: 'success' });
+                  } catch (err) {
+                    pushToast('Render failed', { detail: cleanErrorMessage(err), tone: 'error' });
+                  }
+                }}
+                onDeleteClip={async (id) => {
+                  await window.cliforge.clips.delete(id);
                   await refreshAll();
-                  pushToast('Clip published successfully!', 'success');
-                } catch (err: any) {
+                }}
+                onScheduleClip={async (input) => {
+                  await window.cliforge.schedule.create(input);
                   await refreshAll();
-                  pushToast(err.message || 'Publish failed', 'error');
-                }
-              }}
-              onDeletePost={async (id) => {
-                await window.cliforge.schedule.delete(id);
-                await refreshAll();
-              }}
-            />
-          )}
+                  pushToast('Clip added to scheduler queue', { tone: 'success' });
+                }}
+                onGoToIngest={() => setActiveTab('ingest')}
+              />
+            )}
 
-          {activeTab === 'accounts' && (
-            <AccountsHub
-              accounts={accounts}
-              settings={settings}
-              onConnectOAuth={async (platform) => {
-                try {
+            {activeTab === 'calendar' && (
+              <SchedulerCalendar
+                posts={posts}
+                autoSlots={settings?.autoScheduleSlots ?? ['09:00', '14:00', '19:30']}
+                onPublishNow={async (id) => {
+                  try {
+                    await window.cliforge.schedule.publishNow(id);
+                    await refreshAll();
+                    pushToast('Publish action completed', { tone: 'success' });
+                  } catch (err) {
+                    await refreshAll();
+                    pushToast('Publish failed', { detail: cleanErrorMessage(err), tone: 'error' });
+                  }
+                }}
+                onDeletePost={async (id) => {
+                  await window.cliforge.schedule.delete(id);
+                  await refreshAll();
+                }}
+                onOpenStudio={() => setActiveTab('studio')}
+              />
+            )}
+
+            {activeTab === 'accounts' && (
+              <AccountsHub
+                accounts={accounts}
+                settings={settings}
+                onConnectOAuth={async (platform) => {
                   const acc = await window.cliforge.accounts.connectOAuth(platform);
                   await refreshAll();
-                  pushToast(`Connected ${acc.displayName} (${acc.handle})!`, 'success');
-                } catch (err: any) {
-                  pushToast(err.message || `Failed to connect ${platform}`, 'error');
-                }
-              }}
-              onConnectPostiz={async (apiKey, baseUrl) => {
-                try {
+                  pushToast(`Connected ${acc.displayName}`, { detail: acc.handle, tone: 'success' });
+                }}
+                onConnectPublicChannel={async (platform, handleOrUrl) => {
+                  const acc = await window.cliforge.accounts.connectPublicChannel(platform, handleOrUrl);
+                  await refreshAll();
+                  pushToast(`Linked ${acc.displayName}`, {
+                    detail: `${acc.handle} is now monitored in Analytics.`,
+                    tone: 'success',
+                  });
+                }}
+                onOpenStudioLogin={async (platform, handle) => {
+                  const acc = await window.cliforge.accounts.openStudioLogin(platform, handle);
+                  await refreshAll();
+                  pushToast(`Opened ${platform.toUpperCase()} Studio Sign-In`, {
+                    detail: `Sign in inside the window — ${acc.handle} is saved in your accounts.`,
+                    tone: 'success',
+                  });
+                }}
+                onConnectPostiz={async (apiKey, baseUrl) => {
                   const imported = await window.cliforge.accounts.connectPostiz(apiKey, baseUrl);
                   await refreshAll();
-                  pushToast(`Connected Postiz Bridge — imported ${imported.length} channel(s)!`, 'success');
-                } catch (err: any) {
-                  pushToast(err.message || 'Postiz connection failed', 'error');
-                }
-              }}
-              onDeleteAccount={async (id) => {
-                await window.cliforge.accounts.delete(id);
-                await refreshAll();
-                pushToast('Disconnected social account.', 'info');
-              }}
-              onSaveSecrets={async (payload) => {
-                const st = await window.cliforge.settings.saveSecrets(payload);
-                setSettings(st);
-                pushToast('Credentials encrypted & saved securely!', 'success');
-              }}
-              onSaveSettings={async (patch) => {
-                const st = await window.cliforge.settings.save(patch);
-                setSettings(st);
-              }}
-              onSeedDemo={handleSeedDemo}
-              onClearDemo={handleClearDemo}
-            />
-          )}
+                  pushToast(`Postiz connected`, {
+                    detail: `Imported ${imported.length} channel(s).`,
+                    tone: 'success',
+                  });
+                }}
+                onDeleteAccount={async (id) => {
+                  await window.cliforge.accounts.delete(id);
+                  await refreshAll();
+                  pushToast('Account disconnected', { tone: 'info' });
+                }}
+                onSaveSecrets={async (payload) => {
+                  const st = await window.cliforge.settings.saveSecrets(payload);
+                  setSettings(st);
+                }}
+                onSaveSettings={(patch) => handleSaveSettings(patch, false)}
+                onSeedDemo={handleSeedDemo}
+                onClearDemo={handleClearDemo}
+              />
+            )}
 
-          {activeTab === 'analytics' && (
-            <AnalyticsMonitor
-              accounts={accounts}
-              onSyncAll={handleSyncAnalytics}
-              onSeedDemo={handleSeedDemo}
-              syncing={syncing}
-              refreshToken={analyticsTick}
-            />
-          )}
+            {activeTab === 'analytics' && (
+              <AnalyticsMonitor
+                accounts={accounts}
+                isLight={settings?.themeMode === 'solid_light'}
+                onSyncAll={handleSyncAnalytics}
+                onSeedDemo={handleSeedDemo}
+                onGoToAccounts={() => setActiveTab('accounts')}
+                syncing={syncing}
+                refreshToken={analyticsTick}
+              />
+            )}
 
-          {activeTab === 'updates' && (
-            <UpdatesPage
-              updateInfo={updateInfo}
-              checking={checkingUpdates}
-              downloadProgress={updateDownloadPct}
-              onCheckUpdates={() => handleCheckUpdates(false)}
-              onDownloadAsset={async (asset: ReleaseAsset) => {
-                setUpdateDownloadPct(0);
-                try {
-                  const savedPath = await window.cliforge.updates.download(asset.downloadUrl, asset.name);
-                  setUpdateDownloadPct(100);
-                  pushToast(`Downloaded ${asset.name} — ready to install!`, 'success');
-                  return savedPath;
-                } catch (err: any) {
-                  setUpdateDownloadPct(null);
-                  pushToast(err.message || 'Failed downloading update', 'error');
-                  return null;
-                }
-              }}
-              onInstallDownloaded={async (filePath: string) => {
-                try {
-                  await window.cliforge.updates.install(filePath);
-                } catch (err: any) {
-                  pushToast(err.message || 'Could not launch installer', 'error');
-                }
-              }}
-            />
-          )}
+            {activeTab === 'updates' && (
+              <UpdatesPage
+                updateInfo={updateInfo}
+                checking={checkingUpdates}
+                downloadProgress={updateDownloadPct}
+                onCheckUpdates={() => handleCheckUpdates(false)}
+                onDownloadAsset={async (asset: ReleaseAsset) => {
+                  setUpdateDownloadPct(0);
+                  try {
+                    const savedPath = await window.cliforge.updates.download(asset.downloadUrl, asset.name);
+                    setUpdateDownloadPct(100);
+                    pushToast('Update downloaded', { detail: `${asset.name} is ready to install.`, tone: 'success' });
+                    return savedPath;
+                  } catch (err) {
+                    setUpdateDownloadPct(null);
+                    pushToast('Update download failed', { detail: cleanErrorMessage(err), tone: 'error' });
+                    return null;
+                  }
+                }}
+                onInstallDownloaded={async (filePath: string) => {
+                  try {
+                    await window.cliforge.updates.install(filePath);
+                  } catch (err) {
+                    pushToast('Could not launch installer', { detail: cleanErrorMessage(err), tone: 'error' });
+                  }
+                }}
+              />
+            )}
 
-          {activeTab === 'settings' && (
-            <SettingsPage
-              settings={settings}
+            {activeTab === 'settings' && (
+              <SettingsPage
+                settings={settings}
+                binaries={binaries}
+                onSaveSettings={(patch) => handleSaveSettings(patch, true)}
+                onSaveSecrets={async (payload) => {
+                  const st = await window.cliforge.settings.saveSecrets(payload);
+                  setSettings(st);
+                  pushToast('Encrypted credentials saved', { tone: 'success' });
+                }}
+                onInstallYtDlp={handleInstallYtDlp}
+                onRefreshBinaries={async () => {
+                  setBinaries(await window.cliforge.binaries.status());
+                  pushToast('Re-scanned local binaries', { tone: 'info' });
+                }}
+                installingYtDlp={installingYtDlp}
+              />
+            )}
+          </main>
+
+          {/* Voxie-Inspired Persistent Bottom Status Dock */}
+          {(settings?.showBottomDock ?? true) && (
+            <BottomDock
+              sources={sources}
+              clips={clips}
               binaries={binaries}
-              onSaveSettings={async (patch) => {
-                const st = await window.cliforge.settings.save(patch);
-                setSettings(st);
-                pushToast('Studio settings saved!', 'success');
-              }}
-              onSaveSecrets={async (payload) => {
-                const st = await window.cliforge.settings.saveSecrets(payload);
-                setSettings(st);
-                pushToast('Secret keys encrypted & saved!', 'success');
-              }}
-              onInstallYtDlp={handleInstallYtDlp}
-              onRefreshBinaries={async () => {
-                setBinaries(await window.cliforge.binaries.status());
-                pushToast('Re-scanned local binaries & Python environment.', 'info');
-              }}
-              installingYtDlp={installingYtDlp}
+              autopilotEnabled={settings?.autopilotEnabled ?? true}
+              onToggleAutopilot={() =>
+                handleSaveSettings({ autopilotEnabled: !(settings?.autopilotEnabled ?? true) }, false)
+              }
+              onNavigate={setActiveTab}
             />
           )}
-        </main>
+        </div>
       </div>
 
-      {/* Toast Stack */}
-      <div className="fixed bottom-4 right-4 z-50 space-y-2 max-w-sm">
-        {toasts.map((t) => (
-          <div
-            key={t.id}
-            className={`px-4 py-3 rounded-xl text-xs font-medium shadow-2xl border backdrop-blur-xl ${
-              t.tone === 'error'
-                ? 'bg-red-950/90 border-red-500/40 text-red-100'
-                : t.tone === 'success'
-                  ? 'bg-[#071D2B]/95 border-[#64DBE8]/45 text-[#ecf9fb]'
-                  : 'bg-[#071D2B]/95 border-[#FF6D04]/45 text-[#ecf9fb]'
-            }`}
-          >
-            {t.text}
-          </div>
-        ))}
-      </div>
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }

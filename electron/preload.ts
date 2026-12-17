@@ -78,6 +78,10 @@ const cliforgeApi = {
     list: (): Promise<SocialAccount[]> => ipcRenderer.invoke('accounts:list'),
     connectOAuth: (platform: 'youtube' | 'tiktok' | 'x'): Promise<SocialAccount> =>
       ipcRenderer.invoke('accounts:connectOAuth', platform),
+    connectPublicChannel: (platform: 'youtube' | 'tiktok' | 'x', handleOrUrl: string): Promise<SocialAccount> =>
+      ipcRenderer.invoke('accounts:connectPublicChannel', platform, handleOrUrl),
+    openStudioLogin: (platform: 'youtube' | 'tiktok' | 'x', handle?: string): Promise<SocialAccount> =>
+      ipcRenderer.invoke('accounts:openStudioLogin', platform, handle),
     connectPostiz: (apiKey: string, baseUrl: string): Promise<SocialAccount[]> =>
       ipcRenderer.invoke('accounts:connectPostiz', apiKey, baseUrl),
     delete: (id: string): Promise<boolean> => ipcRenderer.invoke('accounts:delete', id),

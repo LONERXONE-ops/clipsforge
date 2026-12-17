@@ -1,46 +1,64 @@
 @import "tailwindcss";
 
+/* =========================================================================
+   CLIFORGE v2.0 — STRICT SOLID ARCHITECTURAL DESIGN SYSTEM
+   Palette: Pure Black (#000000), Royal Dark Blue (#172554 / #1D4ED8),
+            Crisp Pure White (#FFFFFF). ZERO glows. ZERO gradients.
+   ========================================================================= */
+
 :root,
-[data-theme="black_pearl"] {
-  --vx-bg: #04141E;
-  --vx-surface: #071D2B;
-  --vx-surface-2: #0C283B;
-  --vx-border: rgba(100, 219, 232, 0.14);
-  --vx-accent: #FF6D04;
-  --vx-accent-2: #64DBE8;
-  --vx-accent-soft: rgba(255, 109, 4, 0.16);
-  --vx-sea: #64DBE8;
-  --vx-sea-soft: rgba(100, 219, 232, 0.14);
-  --vx-glow: rgba(255, 109, 4, 0.34);
-  --vx-sea-glow: rgba(100, 219, 232, 0.25);
+[data-theme="solid_dark"] {
+  --cf-bezel: #000000;
+  --cf-canvas: #0b0c10;
+  --cf-surface: #11131a;
+  --cf-surface-2: #171a24;
+  --cf-surface-hover: #1c202d;
+  --cf-border: #1f2433;
+  --cf-border-strong: #2e364d;
+  --cf-text: #ffffff;
+  --cf-text-2: #cbd5e1;
+  --cf-text-muted: #7b849b;
+  --cf-royal: #1d4ed8;
+  --cf-royal-hover: #2563eb;
+  --cf-royal-deep: #172554;
+  --cf-royal-ink: #dbeafe;
+  --cf-invert-bg: #ffffff;
+  --cf-invert-ink: #000000;
+  --cf-input-bg: #08090d;
+  --cf-danger: #dc2626;
+  --cf-danger-bg: #2a0a0c;
+  --cf-danger-border: #7f1d1d;
+  --cf-success: #16a34a;
+  --cf-success-bg: #082315;
+  --cf-warn: #d97706;
+  --cf-warn-bg: #291806;
 }
 
-[data-theme="turquoise_surge"] {
-  --vx-bg: #04141E;
-  --vx-surface: #061C29;
-  --vx-surface-2: #0A2B3D;
-  --vx-border: rgba(100, 219, 232, 0.2);
-  --vx-accent: #64DBE8;
-  --vx-accent-2: #FF6D04;
-  --vx-accent-soft: rgba(100, 219, 232, 0.16);
-  --vx-sea: #64DBE8;
-  --vx-sea-soft: rgba(100, 219, 232, 0.18);
-  --vx-glow: rgba(100, 219, 232, 0.32);
-  --vx-sea-glow: rgba(255, 109, 4, 0.25);
-}
-
-[data-theme="obsidian_ember"] {
-  --vx-bg: #030E16;
-  --vx-surface: #071925;
-  --vx-surface-2: #0D2536;
-  --vx-border: rgba(255, 109, 4, 0.18);
-  --vx-accent: #FF6D04;
-  --vx-accent-2: #FF9442;
-  --vx-accent-soft: rgba(255, 109, 4, 0.18);
-  --vx-sea: #64DBE8;
-  --vx-sea-soft: rgba(100, 219, 232, 0.12);
-  --vx-glow: rgba(255, 109, 4, 0.38);
-  --vx-sea-glow: rgba(100, 219, 232, 0.2);
+[data-theme="solid_light"] {
+  --cf-bezel: #000000;
+  --cf-canvas: #ffffff;
+  --cf-surface: #f8fafc;
+  --cf-surface-2: #f1f5f9;
+  --cf-surface-hover: #e2e8f0;
+  --cf-border: #e2e8f0;
+  --cf-border-strong: #cbd5e1;
+  --cf-text: #09090b;
+  --cf-text-2: #334155;
+  --cf-text-muted: #64748b;
+  --cf-royal: #1d4ed8;
+  --cf-royal-hover: #1e40af;
+  --cf-royal-deep: #172554;
+  --cf-royal-ink: #ffffff;
+  --cf-invert-bg: #09090b;
+  --cf-invert-ink: #ffffff;
+  --cf-input-bg: #ffffff;
+  --cf-danger: #dc2626;
+  --cf-danger-bg: #fef2f2;
+  --cf-danger-border: #fecaca;
+  --cf-success: #15803d;
+  --cf-success-bg: #f0fdf4;
+  --cf-warn: #b45309;
+  --cf-warn-bg: #fffbeb;
 }
 
 * {
@@ -49,8 +67,8 @@
 
 body {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  background-color: var(--vx-bg);
-  color: #ecf9fb;
+  background-color: var(--cf-bezel);
+  color: var(--cf-text);
   margin: 0;
   padding: 0;
   user-select: none;
@@ -58,7 +76,7 @@ body {
 
 h1, h2, h3, .font-display {
   font-family: 'Space Grotesk', 'Inter', sans-serif;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
 }
 
 .font-mono-code {
@@ -73,75 +91,177 @@ h1, h2, h3, .font-display {
   -webkit-app-region: no-drag;
 }
 
-.vixen-card {
-  background: linear-gradient(180deg, rgba(11, 38, 56, 0.82) 0%, rgba(5, 22, 33, 0.94) 100%);
-  border: 1px solid var(--vx-border);
-  box-shadow: 0 12px 32px rgba(0, 6, 12, 0.45), inset 0 1px 0 rgba(100, 219, 232, 0.06);
+/* ---- Solid Flat Surfaces & Controls (ZERO glow, ZERO gradient) ---- */
+
+.cf-card {
+  background-color: var(--cf-surface);
+  border: 1px solid var(--cf-border);
 }
 
-.vixen-card-hover {
-  transition: border-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
+.cf-card-interactive {
+  background-color: var(--cf-surface);
+  border: 1px solid var(--cf-border);
+  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
 }
-.vixen-card-hover:hover {
-  border-color: color-mix(in srgb, var(--vx-sea) 45%, transparent);
-  box-shadow: 0 16px 40px rgba(0, 8, 15, 0.55), 0 0 26px -10px var(--vx-sea-glow);
+.cf-card-interactive:hover {
+  background-color: var(--cf-surface-hover);
+  border-color: var(--cf-border-strong);
 }
 
-.vixen-btn-primary {
-  background: linear-gradient(135deg, #FF6D04 0%, #FF8B2E 100%);
-  color: #04141E;
-  font-weight: 700;
-  box-shadow: 0 8px 24px -6px rgba(255, 109, 4, 0.45);
-  transition: filter 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+.cf-card-royal {
+  background-color: var(--cf-royal-deep);
+  border: 1px solid var(--cf-royal);
+  color: #ffffff;
 }
-.vixen-btn-primary:hover {
-  filter: brightness(1.08);
-  transform: translateY(-1px);
-  box-shadow: 0 12px 28px -4px rgba(255, 109, 4, 0.55);
+
+.cf-btn-primary {
+  background-color: var(--cf-royal);
+  color: #ffffff;
+  font-weight: 600;
+  border: 1px solid var(--cf-royal);
+  transition: background-color 130ms ease, border-color 130ms ease, transform 110ms ease;
 }
-.vixen-btn-primary:active {
-  transform: translateY(0);
+.cf-btn-primary:hover {
+  background-color: var(--cf-royal-hover);
+  border-color: var(--cf-royal-hover);
 }
-.vixen-btn-primary:disabled {
+.cf-btn-primary:active {
+  transform: scale(0.98);
+}
+.cf-btn-primary:disabled {
   opacity: 0.45;
   cursor: not-allowed;
   transform: none;
 }
 
-.vixen-btn-sea {
-  background: rgba(100, 219, 232, 0.14);
-  border: 1px solid rgba(100, 219, 232, 0.35);
-  color: #64DBE8;
+.cf-btn-contrast {
+  background-color: var(--cf-invert-bg);
+  color: var(--cf-invert-ink);
   font-weight: 600;
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+  border: 1px solid var(--cf-invert-bg);
+  transition: opacity 130ms ease, transform 110ms ease;
 }
-.vixen-btn-sea:hover {
-  background: rgba(100, 219, 232, 0.22);
-  border-color: rgba(100, 219, 232, 0.6);
-  color: #ffffff;
+.cf-btn-contrast:hover {
+  opacity: 0.88;
+}
+.cf-btn-contrast:active {
+  transform: scale(0.98);
+}
+.cf-btn-contrast:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  transform: none;
 }
 
-.vixen-ambient {
-  background:
-    radial-gradient(ellipse 680px 360px at 14% -8%, rgba(100, 219, 232, 0.13), transparent 65%),
-    radial-gradient(ellipse 560px 320px at 88% 4%, rgba(255, 109, 4, 0.12), transparent 65%),
-    var(--vx-bg);
+.cf-btn-secondary {
+  background-color: var(--cf-surface-2);
+  color: var(--cf-text);
+  font-weight: 500;
+  border: 1px solid var(--cf-border);
+  transition: background-color 130ms ease, border-color 130ms ease, transform 110ms ease;
+}
+.cf-btn-secondary:hover {
+  background-color: var(--cf-surface-hover);
+  border-color: var(--cf-border-strong);
+}
+.cf-btn-secondary:active {
+  transform: scale(0.98);
+}
+.cf-btn-secondary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
-/* Crisp thin dark scrollbars */
+.cf-input {
+  background-color: var(--cf-input-bg);
+  border: 1px solid var(--cf-border);
+  color: var(--cf-text);
+  transition: border-color 140ms ease;
+}
+.cf-input::placeholder {
+  color: var(--cf-text-muted);
+}
+.cf-input:focus {
+  outline: none;
+  border-color: var(--cf-royal);
+}
+
+/* ---- Crisp Architectural Micro-Animations ---- */
+
+@keyframes cfPageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cfModalEnter {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes cfToastEnter {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-cf-page {
+  animation: cfPageEnter 170ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-cf-modal {
+  animation: cfModalEnter 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-cf-toast {
+  animation: cfToastEnter 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+[data-motion="reduced"] .animate-cf-page,
+[data-motion="reduced"] .animate-cf-modal,
+[data-motion="reduced"] .animate-cf-toast {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* Density adjustments */
+[data-density="compact"] .cf-section-gap {
+  gap: 1rem;
+}
+[data-density="comfortable"] .cf-section-gap {
+  gap: 1.5rem;
+}
+
+/* Clean flat scrollbar */
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(100, 219, 232, 0.18);
-  border-radius: 999px;
+  background: var(--cf-border-strong);
+  border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 109, 4, 0.65);
+  background: var(--cf-royal);
 }
 
 input, textarea, select {

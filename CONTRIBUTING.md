@@ -32,10 +32,10 @@ Outputs are generated in `release/`:
 - `Cliforge-Portable-<version>.exe`
 
 ## Brand Guidelines
-Cliforge uses three core colors:
-- **Black Pearl:** `#04141E`
-- **Turquoise Sea:** `#64DBE8`
-- **Flush Orange:** `#FF6D04`
+Cliforge uses strictly solid colors with zero glows or gradients:
+- **Pure Black:** `#000000` / `#0B0C10`
+- **Royal Dark Blue:** `#172554` / `#1D4ED8`
+- **Crisp White:** `#FFFFFF`
 
 ## Pull Request Checklist
 - Run `npm run typecheck` and `npm run build` cleanly.

@@ -22,19 +22,18 @@ function base64Url(buf: Buffer): string {
 }
 
 function renderCallbackPage(title: string, subtitle: string, ok: boolean): string {
-  const accent = ok ? '#FF6D04' : '#ef4444';
-  const sea = '#64DBE8';
+  const badgeBg = ok ? '#1D4ED8' : '#DC2626';
   return `<!doctype html>
 <html>
 <head>
   <meta charset="utf-8" />
   <title>Cliforge — ${title}</title>
   <style>
-    body { margin:0; background:#04141E; color:#ecf9fb; font-family:Inter,Segoe UI,sans-serif; display:grid; place-items:center; height:100vh; }
-    .card { width:420px; padding:32px; border-radius:20px; background:#081F2E; border:1px solid rgba(100,219,232,.28); box-shadow:0 24px 80px rgba(0,0,0,.65); text-align:center; }
-    .badge { display:inline-block; padding:6px 14px; border-radius:999px; background:${accent}24; color:${accent}; border:1px solid ${accent}55; font-weight:700; font-size:12px; letter-spacing:.08em; text-transform:uppercase; margin-bottom:14px; }
-    h1 { margin:0 0 10px; font-size:22px; color:#ffffff; }
-    p { margin:0; color:${sea}; opacity:.85; font-size:14px; line-height:1.5; }
+    body { margin:0; background:#000000; color:#ffffff; font-family:Inter,Segoe UI,sans-serif; display:grid; place-items:center; height:100vh; }
+    .card { width:420px; padding:32px; border-radius:16px; background:#0B0C10; border:1px solid #1F2433; text-align:center; }
+    .badge { display:inline-block; padding:6px 14px; border-radius:8px; background:${badgeBg}; color:#ffffff; font-weight:700; font-size:11px; letter-spacing:.08em; text-transform:uppercase; margin-bottom:14px; }
+    h1 { margin:0 0 10px; font-size:21px; color:#ffffff; }
+    p { margin:0; color:#9CA3AF; font-size:14px; line-height:1.5; }
   </style>
 </head>
 <body>

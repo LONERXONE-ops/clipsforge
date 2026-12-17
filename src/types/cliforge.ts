@@ -3,13 +3,15 @@ export type SourcePlatform = 'youtube' | 'twitch' | 'local';
 export type SourceStatus = 'queued' | 'downloading' | 'analyzing' | 'ready' | 'error';
 export type ClipStatus = 'detected' | 'rendering' | 'rendered' | 'scheduled' | 'published' | 'error';
 export type FramingMode = 'smart_vertical' | 'split_gaming' | 'blur_pad' | 'original';
-export type CaptionStyle = 'forge_signature' | 'vixen_pop' | 'hormozi_gold' | 'neon_cyber' | 'clean_minimal' | 'none';
+export type CaptionStyle = 'royal_solid' | 'monochrome_bold' | 'hormozi_gold' | 'clean_minimal' | 'none';
 export type ClipEngineMode = 'local_fast' | 'clipsai_python' | 'hybrid_cloud';
-export type VixenThemePreset = 'black_pearl' | 'turquoise_surge' | 'obsidian_ember';
+export type ThemeMode = 'solid_dark' | 'solid_light';
+export type SidebarMode = 'rail' | 'expanded';
+export type LayoutDensity = 'comfortable' | 'compact';
 
 export interface TranscriptCue {
-  start: number; // seconds
-  end: number;   // seconds
+  start: number;
+  end: number;
   text: string;
 }
 
@@ -52,7 +54,7 @@ export interface ClipItem {
   reason: string;
   engineUsed: string;
   framingMode: FramingMode;
-  cropOffsetX: number; // -1.0 to 1.0 horizontal pan bias
+  cropOffsetX: number;
   captionStyle: CaptionStyle;
   transcriptExcerpt: string;
   cues: TranscriptCue[];
@@ -89,7 +91,7 @@ export interface SocialAccount {
   handle: string;
   avatarUrl: string;
   externalAccountId: string;
-  connectionType: 'oauth_direct' | 'postiz_bridge' | 'demo_sandbox';
+  connectionType: 'oauth_direct' | 'studio_session' | 'public_channel' | 'postiz_bridge' | 'demo_sandbox';
   status: 'connected' | 'expired' | 'error' | 'demo';
   followers: number;
   totalViews: number;
@@ -114,7 +116,7 @@ export interface ScheduledPost {
   description: string;
   hashtags: string;
   privacyLevel: 'PUBLIC' | 'UNLISTED' | 'PRIVATE' | 'SELF_ONLY';
-  scheduledFor: string; // ISO datetime
+  scheduledFor: string;
   publishedAt: string | null;
   externalPostId: string | null;
   externalPostUrl: string | null;
@@ -189,7 +191,11 @@ export interface AnalyticsOverview {
 }
 
 export interface AppSettings {
-  themePreset: VixenThemePreset;
+  themeMode: ThemeMode;
+  sidebarMode: SidebarMode;
+  layoutDensity: LayoutDensity;
+  showBottomDock: boolean;
+  reducedMotion: boolean;
   clipEngine: ClipEngineMode;
   cloudAiProvider: 'none' | 'groq' | 'openai' | 'gemini';
   cloudAiModel: string;
@@ -206,7 +212,7 @@ export interface AppSettings {
   minClipSec: number;
   maxClipSec: number;
   maxClipsPerVideo: number;
-  autoScheduleSlots: string[]; // e.g. ["09:00", "14:00", "19:30"]
+  autoScheduleSlots: string[];
   autopilotEnabled: boolean;
   analyticsPollIntervalMin: number;
   minimizeToTray: boolean;

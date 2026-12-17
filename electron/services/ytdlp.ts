@@ -196,4 +196,77 @@ export class YtDlpService {
       }))
       .filter((e) => Boolean(e.url));
   }
+
+  /**
+   * Fetches real public channel metadata & recent video view counts using yt-dlp (zero API keys required).
+   */
+  async fetchPublicChannelStats(platform: 'youtube' | 'tiktok' | 'x', handleOrUrl: string): Promise<{
+    displayName: string;
+    handle: string;
+    channelUrl: string;
+    followers: number;
+    totalViews: number;
+    recentVideos: Array<{
+      id: string;
+      title: string;
+      views: number;
+      likes: number;
+      publishedAt: string;
+    }>;
+  }> {
+    const clean = handleOrUrl.trim();
+    const handleOnly = clean.startsWith('@') ? clean : `@${clean.replace(/^https?:\/\/[^/]+\/@?/i, '').split(/[/?]/)[0]}`;
+    let targetUrl = clean;
+
+    if (!/^https?:\/\//i.test(clean)) {
+      if (platform === 'youtube') targetUrl = `https://www.youtube.com/${handleOnly}/shorts`;
+      else if (platform === 'tiktok') targetUrl = `https://www.tiktok.com/${handleOnly}`;
+      else targetUrl = `https://x.com/${handleOnly.replace(/^@/, '')}`;
+    } else if (platform === 'youtube' && !clean.endsWith('/videos') && !clean.endsWith('/shorts')) {
+      targetUrl = `${clean.replace(/\/$/, '')}/videos`;
+    }
+
+    // For X or if yt-dlp cannot fetch public profile stats, gracefully register handle cleanly
+    if (platform === 'x') {
+      return {
+        displayName: handleOnly.replace(/^@/, ''),
+        handle: handleOnly,
+        channelUrl: targetUrl,
+        followers: 0,
+        totalViews: 0,
+        recentVideos: [],
+      };
+    }
+
+    const bin = await this.ensureBinary();
+    const { stdout } = await execFileAsync(
+      bin,
+      ['--flat-playlist', '--dump-single-json', '--playlist-end', '12', '--no-warnings', targetUrl],
+      { timeout: 40_000, maxBuffer: 20 * 1024 * 1024 },
+    );
+
+    const parsed = JSON.parse(stdout);
+    const entries: any[] = Array.isArray(parsed.entries) ? parsed.entries : [];
+    const recentVideos = entries
+      .filter((e) => e && e.id)
+      .map((e) => ({
+        id: String(e.id),
+        title: String(e.title || 'Clip'),
+        views: Number(e.view_count ?? 0),
+        likes: Number(e.like_count ?? 0),
+        publishedAt: e.upload_date
+          ? `${String(e.upload_date).slice(0, 4)}-${String(e.upload_date).slice(4, 6)}-${String(e.upload_date).slice(6, 8)}T12:00:00Z`
+          : new Date().toISOString(),
+      }));
+
+    const totalViews = recentVideos.reduce((s, v) => s + v.views, 0);
+    return {
+      displayName: String(parsed.channel || parsed.uploader || parsed.title || handleOnly).replace(/ - (Videos|Shorts)$/i, ''),
+      handle: String(parsed.uploader_id || handleOnly),
+      channelUrl: targetUrl,
+      followers: Number(parsed.channel_follower_count ?? 0),
+      totalViews,
+      recentVideos,
+    };
+  }
 }

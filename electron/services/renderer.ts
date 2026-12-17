@@ -44,54 +44,47 @@ export class VideoRendererService {
       Exclude<CaptionStyle, 'none'>,
       { font: string; primary: string; highlight: string; outline: string; back: string; borderStyle: number; outlineW: number }
     > = {
-      forge_signature: {
-        font: 'Arial Black',
-        primary: '&H00E8DB64', // #64DBE8 Turquoise Sea in BGR
-        highlight: '&H00046DFF', // #FF6D04 Flush Orange in BGR
-        outline: '&H001E1404', // #04141E Black Pearl in BGR
-        back: '&H8504141E',
-        borderStyle: 1,
-        outlineW: 7,
-      },
-      vixen_pop: {
+      royal_solid: {
         font: 'Arial Black',
         primary: '&H00FFFFFF',
-        highlight: '&H00046DFF', // #FF6D04 Flush Orange
-        outline: '&H001E1404',
-        back: '&H80000000',
-        borderStyle: 1,
-        outlineW: 6,
-      },
-      hormozi_gold: {
-        font: 'Impact',
-        primary: '&H000AD6FF', // #FFD60A gold in BGR
-        highlight: '&H005EFF7A', // bright green pop
+        highlight: '&H00D84E1D', // #1D4ED8 Royal Blue in BGR
         outline: '&H00000000',
         back: '&H90000000',
         borderStyle: 1,
         outlineW: 7,
       },
-      neon_cyber: {
+      monochrome_bold: {
         font: 'Arial Black',
-        primary: '&H00FFF000', // #00F0FF cyan in BGR
-        highlight: '&H00EF46D9', // #D946EF magenta in BGR
-        outline: '&H0018091E',
-        back: '&H70000000',
+        primary: '&H00FFFFFF',
+        highlight: '&H00E5E7EB',
+        outline: '&H00000000',
+        back: '&HD8000000',
+        borderStyle: 3,
+        outlineW: 12,
+      },
+      hormozi_gold: {
+        font: 'Impact',
+        primary: '&H000AD6FF',
+        highlight: '&H00FFFFFF',
+        outline: '&H00000000',
+        back: '&H90000000',
         borderStyle: 1,
-        outlineW: 6,
+        outlineW: 7,
       },
       clean_minimal: {
         font: 'Segoe UI Semibold',
         primary: '&H00FFFFFF',
         highlight: '&H00FFFFFF',
         outline: '&H00000000',
-        back: '&H960A0A10',
+        back: '&HA6000000',
         borderStyle: 3,
-        outlineW: 12,
+        outlineW: 10,
       },
     };
 
-    const spec = styleSpecs[style === 'none' ? 'forge_signature' : style];
+    const resolvedKey: Exclude<CaptionStyle, 'none'> =
+      style === 'none' || !(style in styleSpecs) ? 'royal_solid' : style;
+    const spec = styleSpecs[resolvedKey];
 
     const header = [
       '[Script Info]',

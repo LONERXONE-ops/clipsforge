@@ -59,9 +59,10 @@ jobs:
             - **`Cliforge-Portable-*.exe`** — Single-file portable app you can run or share immediately.
 
             ### Highlights
-            - Official **Black Pearl (`#04141E`) • Turquoise Sea (`#64DBE8`) • Flush Orange (`#FF6D04`)** brand theme & custom Cliforge logo
-            - Built-in **Updates** tab connected directly to GitHub Releases for 1-click future upgrades
-            - Automated **`yt-dlp` → Fast Local / ClipsAI → FFmpeg 9:16 + Animated Captions → Social Connectors & Analytics Monitor** workflow
+            - Crisp solid **Pure Black (`#000000`) • Royal Dark Blue (`#172554` / `#1D4ED8`) • Pure White (`#FFFFFF`)** redesign with zero glows and 1-click Dark/Light canvas switching
+            - Collapsible **Slim Icon Rail / Expanded Sidebar**, top **Layout Controls**, persistent **Bottom Status Dock**, and upgraded solid Cliforge logo
+            - Zero-key **Instant Channel Monitor & Built-In Studio Sign-In** alongside Direct OAuth 2.0 and Postiz Bridge
+            - Built-in **Updates** section connected directly to GitHub Releases for 1-click future upgrades
           files: |
             release/Cliforge-Setup-*.exe
             release/Cliforge-Portable-*.exe

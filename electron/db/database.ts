@@ -100,7 +100,7 @@ export class CliforgeDatabase {
         engine_used TEXT NOT NULL DEFAULT 'local_fast',
         framing_mode TEXT NOT NULL DEFAULT 'smart_vertical',
         crop_offset_x REAL NOT NULL DEFAULT 0,
-        caption_style TEXT NOT NULL DEFAULT 'vixen_pop',
+        caption_style TEXT NOT NULL DEFAULT 'royal_solid',
         transcript_excerpt TEXT NOT NULL DEFAULT '',
         cues_json TEXT NOT NULL DEFAULT '[]',
         output_path TEXT,
@@ -121,7 +121,7 @@ export class CliforgeDatabase {
         min_viral_score INTEGER NOT NULL DEFAULT 75,
         max_clips_per_video INTEGER NOT NULL DEFAULT 4,
         default_framing TEXT NOT NULL DEFAULT 'smart_vertical',
-        default_caption_style TEXT NOT NULL DEFAULT 'vixen_pop',
+        default_caption_style TEXT NOT NULL DEFAULT 'royal_solid',
         auto_schedule INTEGER NOT NULL DEFAULT 1,
         target_account_ids_json TEXT NOT NULL DEFAULT '[]',
         last_checked_at TEXT,
@@ -246,13 +246,22 @@ export class CliforgeDatabase {
   getSettings(defaultOutputDir: string): AppSettings {
     const raw = this.getKv('app_settings');
     const parsed = raw ? (JSON.parse(raw) as Partial<AppSettings>) : {};
-    const validThemes = new Set(['black_pearl', 'turquoise_surge', 'obsidian_ember']);
-    const resolvedTheme =
-      parsed.themePreset && validThemes.has(parsed.themePreset)
-        ? parsed.themePreset
-        : 'black_pearl';
+    const validModes = new Set(['solid_dark', 'solid_light']);
+    const themeMode = parsed.themeMode && validModes.has(parsed.themeMode) ? parsed.themeMode : 'solid_dark';
+    const sidebarMode = parsed.sidebarMode === 'rail' || parsed.sidebarMode === 'expanded' ? parsed.sidebarMode : 'expanded';
+    const layoutDensity = parsed.layoutDensity === 'compact' || parsed.layoutDensity === 'comfortable' ? parsed.layoutDensity : 'comfortable';
+    const validCaptions = new Set(['royal_solid', 'monochrome_bold', 'hormozi_gold', 'clean_minimal', 'none']);
+    const defaultCaptionStyle =
+      parsed.defaultCaptionStyle && validCaptions.has(parsed.defaultCaptionStyle)
+        ? parsed.defaultCaptionStyle
+        : 'royal_solid';
+
     return {
-      themePreset: resolvedTheme,
+      themeMode,
+      sidebarMode,
+      layoutDensity,
+      showBottomDock: parsed.showBottomDock ?? true,
+      reducedMotion: parsed.reducedMotion ?? false,
       clipEngine: parsed.clipEngine ?? 'local_fast',
       cloudAiProvider: parsed.cloudAiProvider ?? 'none',
       cloudAiModel: parsed.cloudAiModel ?? 'llama-3.3-70b-versatile',
@@ -265,7 +274,7 @@ export class CliforgeDatabase {
       hasTiktokClientCreds: Boolean(this.getKv('secret_tiktok_client_key') && this.getKv('secret_tiktok_client_secret')),
       hasXClientCreds: Boolean(this.getKv('secret_x_client_id')),
       defaultFraming: parsed.defaultFraming ?? 'smart_vertical',
-      defaultCaptionStyle: parsed.defaultCaptionStyle ?? 'forge_signature',
+      defaultCaptionStyle,
       minClipSec: parsed.minClipSec ?? 22,
       maxClipSec: parsed.maxClipSec ?? 58,
       maxClipsPerVideo: parsed.maxClipsPerVideo ?? 5,
@@ -522,7 +531,10 @@ export class CliforgeDatabase {
       engineUsed: r.engine_used ?? 'local_fast',
       framingMode: r.framing_mode ?? 'smart_vertical',
       cropOffsetX: Number(r.crop_offset_x ?? 0),
-      captionStyle: r.caption_style ?? 'vixen_pop',
+      captionStyle:
+        r.caption_style === 'forge_signature' || r.caption_style === 'vixen_pop' || r.caption_style === 'neon_cyber'
+          ? 'royal_solid'
+          : (r.caption_style ?? 'royal_solid'),
       transcriptExcerpt: r.transcript_excerpt ?? '',
       cues,
       outputPath: r.output_path ?? null,
@@ -620,7 +632,10 @@ export class CliforgeDatabase {
       minViralScore: Number(r.min_viral_score ?? 75),
       maxClipsPerVideo: Number(r.max_clips_per_video ?? 4),
       defaultFraming: r.default_framing ?? 'smart_vertical',
-      defaultCaptionStyle: r.default_caption_style ?? 'vixen_pop',
+      defaultCaptionStyle:
+        r.default_caption_style === 'vixen_pop' || r.default_caption_style === 'forge_signature' || r.default_caption_style === 'neon_cyber'
+          ? 'royal_solid'
+          : (r.default_caption_style ?? 'royal_solid'),
       autoSchedule: Boolean(r.auto_schedule),
       targetAccountIds: targets,
       lastCheckedAt: r.last_checked_at ?? null,

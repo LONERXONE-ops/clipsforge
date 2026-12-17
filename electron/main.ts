@@ -118,7 +118,7 @@ function createWindow(): void {
     height: 880,
     minWidth: 1120,
     minHeight: 700,
-    backgroundColor: '#04141E',
+    backgroundColor: '#000000',
     title: 'Cliforge — Automated Clipping Studio',
     icon: fs.existsSync(iconPng) ? iconPng : undefined,
     frame: false,
@@ -294,6 +294,128 @@ function registerIpcHandlers(): void {
   ipcMain.handle('accounts:connectOAuth', (_e, platform: 'youtube' | 'tiktok' | 'x') =>
     oauth.startOAuthConnect(platform),
   );
+  ipcMain.handle('accounts:connectPublicChannel', async (_e, platform: 'youtube' | 'tiktok' | 'x', handleOrUrl: string) => {
+    const clean = handleOrUrl.trim();
+    if (!clean) throw new Error('Enter a channel @handle or URL.');
+    let displayName = clean;
+    let handle = clean.startsWith('@') ? clean : `@${clean.replace(/^https?:\/\/[^/]+\/@?/i, '').split(/[/?]/)[0]}`;
+    let channelUrl = clean;
+    let followers = 0;
+    let totalViews = 0;
+    let recentVideos: Array<{ id: string; title: string; views: number; likes: number; publishedAt: string }> = [];
+
+    try {
+      const stats = await ytdlp.fetchPublicChannelStats(platform, clean);
+      displayName = stats.displayName;
+      handle = stats.handle;
+      channelUrl = stats.channelUrl;
+      followers = stats.followers;
+      totalViews = stats.totalViews;
+      recentVideos = stats.recentVideos;
+    } catch {
+      // Still register channel handle cleanly so user can monitor or open Studio even if yt-dlp isn't installed yet
+      if (!/^https?:\/\//i.test(clean)) {
+        channelUrl =
+          platform === 'youtube'
+            ? `https://www.youtube.com/${handle}`
+            : platform === 'tiktok'
+              ? `https://www.tiktok.com/${handle}`
+              : `https://x.com/${handle.replace(/^@/, '')}`;
+      }
+      displayName = handle.replace(/^@/, '');
+    }
+
+    const totalLikes = recentVideos.reduce((s, v) => s + v.likes, 0);
+    const eng = totalViews > 0 ? Number(((totalLikes / totalViews) * 100).toFixed(2)) : 0;
+
+    const acc = db.upsertAccount({
+      platform,
+      displayName,
+      handle,
+      externalAccountId: `pub_${platform}_${handle.toLowerCase()}`,
+      connectionType: 'public_channel',
+      status: 'connected',
+      followers,
+      totalViews,
+      totalLikes,
+      engagementRate: eng,
+      metadata: { channelUrl },
+    });
+
+    const now = new Date().toISOString();
+    db.insertSnapshot({
+      accountId: acc.id,
+      platform,
+      recordedAt: now,
+      followers,
+      views: totalViews,
+      likes: totalLikes,
+      comments: 0,
+      shares: 0,
+      impressions: totalViews,
+      engagementRate: eng,
+    });
+    for (const v of recentVideos) {
+      db.upsertPostPerformance({
+        scheduledPostId: null,
+        accountId: acc.id,
+        platform,
+        externalPostId: v.id,
+        title: v.title,
+        publishedAt: v.publishedAt,
+        views: v.views,
+        likes: v.likes,
+        comments: 0,
+        shares: 0,
+        avgWatchSec: 0,
+        engagementRate: v.views > 0 ? Number(((v.likes / v.views) * 100).toFixed(2)) : 0,
+        syncedAt: now,
+      });
+    }
+    emitToRenderer({ type: 'analytics_update', timestamp: now });
+    return acc;
+  });
+  ipcMain.handle('accounts:openStudioLogin', async (_e, platform: 'youtube' | 'tiktok' | 'x', handle?: string) => {
+    const urls: Record<'youtube' | 'tiktok' | 'x', string> = {
+      youtube: 'https://studio.youtube.com',
+      tiktok: 'https://www.tiktok.com/tiktokstudio',
+      x: 'https://x.com/home',
+    };
+    const studioWin = new BrowserWindow({
+      width: 1120,
+      height: 760,
+      backgroundColor: '#000000',
+      title: `Cliforge Studio Sign-In — ${platform.toUpperCase()}`,
+      autoHideMenuBar: true,
+      webPreferences: {
+        partition: `persist:cliforge-studio-${platform}`,
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    });
+    void studioWin.loadURL(urls[platform]);
+
+    const cleanHandle = (handle || `@${platform}_studio`).trim();
+    const formattedHandle = cleanHandle.startsWith('@') ? cleanHandle : `@${cleanHandle}`;
+    const acc = db.upsertAccount({
+      platform,
+      displayName: `${platform === 'youtube' ? 'YouTube Studio' : platform === 'tiktok' ? 'TikTok Studio' : 'X Studio'} (${formattedHandle})`,
+      handle: formattedHandle,
+      externalAccountId: `studio_${platform}_${formattedHandle.toLowerCase()}`,
+      connectionType: 'studio_session',
+      status: 'connected',
+      metadata: {
+        studioUrl: urls[platform],
+        channelUrl:
+          platform === 'youtube'
+            ? `https://www.youtube.com/${formattedHandle}`
+            : platform === 'tiktok'
+              ? `https://www.tiktok.com/${formattedHandle}`
+              : `https://x.com/${formattedHandle.replace(/^@/, '')}`,
+      },
+    });
+    return acc;
+  });
   ipcMain.handle('accounts:connectPostiz', (_e, apiKey: string, baseUrl: string) =>
     oauth.connectPostizBridge(apiKey, baseUrl),
   );
@@ -376,7 +498,7 @@ app.whenReady().then(async () => {
   vault = new SecretVault();
   oauth = new OAuthConnectorService(db, vault, defaultOutputDir);
   publishers = new SocialPublisherService(db, vault, defaultOutputDir);
-  analytics = new AnalyticsMonitorService(db, publishers);
+  analytics = new AnalyticsMonitorService(db, publishers, ytdlp);
   pipeline = new PipelineOrchestrator(db, ytdlp, detector, renderer, vault, defaultOutputDir, emitToRenderer);
   scheduler = new BackgroundScheduler(db, publishers, analytics, ytdlp, pipeline, defaultOutputDir, emitToRenderer);
   updater = new AppUpdaterService(userDataDir);
