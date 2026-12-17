@@ -1,0 +1,124 @@
+import { contextBridge, ipcRenderer } from 'electron';
+import type {
+  AnalyticsOverview,
+  AppSettings,
+  BinaryStatus,
+  CaptionStyle,
+  ClipItem,
+  FramingMode,
+  PipelineEvent,
+  ScheduledPost,
+  SocialAccount,
+  SocialPlatform,
+  SourceVideo,
+  UpdateCheckResult,
+  WatchlistChannel,
+} from '../src/types/cliforge';
+
+const cliforgeApi = {
+  window: {
+    minimize: () => ipcRenderer.invoke('window:minimize'),
+    maximize: () => ipcRenderer.invoke('window:maximize'),
+    close: () => ipcRenderer.invoke('window:close'),
+  },
+  dialog: {
+    pickVideo: (): Promise<string | null> => ipcRenderer.invoke('dialog:pickVideo'),
+    pickFolder: (): Promise<string | null> => ipcRenderer.invoke('dialog:pickFolder'),
+  },
+  shell: {
+    openPath: (filePath: string) => ipcRenderer.invoke('shell:openPath', filePath),
+    openExternal: (url: string) => ipcRenderer.invoke('shell:openExternal', url),
+  },
+  binaries: {
+    status: (): Promise<BinaryStatus> => ipcRenderer.invoke('binaries:status'),
+    installYtDlp: (): Promise<BinaryStatus> => ipcRenderer.invoke('binaries:installYtDlp'),
+  },
+  settings: {
+    get: (): Promise<AppSettings> => ipcRenderer.invoke('settings:get'),
+    save: (patch: Partial<AppSettings>): Promise<AppSettings> => ipcRenderer.invoke('settings:save', patch),
+    saveSecrets: (payload: Record<string, string>): Promise<AppSettings> => ipcRenderer.invoke('secrets:save', payload),
+    getRedirectUris: (): Promise<{ youtube: string; tiktok: string; x: string }> =>
+      ipcRenderer.invoke('oauth:redirectUris'),
+  },
+  sources: {
+    list: (): Promise<SourceVideo[]> => ipcRenderer.invoke('sources:list'),
+    ingestUrl: (params: {
+      url: string;
+      autoMode?: boolean;
+      framingMode?: FramingMode;
+      captionStyle?: CaptionStyle;
+      minViralScore?: number;
+      maxClips?: number;
+      targetAccountIds?: string[];
+    }): Promise<SourceVideo> => ipcRenderer.invoke('sources:ingestUrl', params),
+    ingestLocal: (filePath: string, autoMode?: boolean): Promise<SourceVideo> =>
+      ipcRenderer.invoke('sources:ingestLocal', filePath, autoMode),
+    reanalyze: (sourceId: string): Promise<ClipItem[]> => ipcRenderer.invoke('sources:reanalyze', sourceId),
+    delete: (sourceId: string): Promise<boolean> => ipcRenderer.invoke('sources:delete', sourceId),
+  },
+  clips: {
+    list: (sourceId?: string): Promise<ClipItem[]> => ipcRenderer.invoke('clips:list', sourceId),
+    update: (id: string, patch: Partial<ClipItem>): Promise<ClipItem | null> =>
+      ipcRenderer.invoke('clips:update', id, patch),
+    render: (clipId: string): Promise<ClipItem> => ipcRenderer.invoke('clips:render', clipId),
+    delete: (clipId: string): Promise<boolean> => ipcRenderer.invoke('clips:delete', clipId),
+  },
+  watchlist: {
+    list: (): Promise<WatchlistChannel[]> => ipcRenderer.invoke('watchlist:list'),
+    create: (
+      input: Omit<WatchlistChannel, 'id' | 'createdAt' | 'lastCheckedAt' | 'lastVideoId'>,
+    ): Promise<WatchlistChannel> => ipcRenderer.invoke('watchlist:create', input),
+    update: (id: string, patch: Partial<WatchlistChannel>): Promise<WatchlistChannel | null> =>
+      ipcRenderer.invoke('watchlist:update', id, patch),
+    delete: (id: string): Promise<boolean> => ipcRenderer.invoke('watchlist:delete', id),
+    checkNow: (id: string): Promise<{ foundNew: boolean; videoTitle?: string }> =>
+      ipcRenderer.invoke('watchlist:checkNow', id),
+  },
+  accounts: {
+    list: (): Promise<SocialAccount[]> => ipcRenderer.invoke('accounts:list'),
+    connectOAuth: (platform: 'youtube' | 'tiktok' | 'x'): Promise<SocialAccount> =>
+      ipcRenderer.invoke('accounts:connectOAuth', platform),
+    connectPostiz: (apiKey: string, baseUrl: string): Promise<SocialAccount[]> =>
+      ipcRenderer.invoke('accounts:connectPostiz', apiKey, baseUrl),
+    delete: (id: string): Promise<boolean> => ipcRenderer.invoke('accounts:delete', id),
+    seedDemo: (): Promise<SocialAccount[]> => ipcRenderer.invoke('accounts:seedDemo'),
+    clearDemo: (): Promise<boolean> => ipcRenderer.invoke('accounts:clearDemo'),
+  },
+  schedule: {
+    list: (): Promise<ScheduledPost[]> => ipcRenderer.invoke('schedule:list'),
+    create: (input: {
+      clipId: string;
+      accountId: string;
+      platform: SocialPlatform;
+      title: string;
+      description: string;
+      hashtags: string;
+      privacyLevel: ScheduledPost['privacyLevel'];
+      scheduledFor?: string;
+    }): Promise<ScheduledPost> => ipcRenderer.invoke('schedule:create', input),
+    update: (id: string, patch: Partial<ScheduledPost>): Promise<ScheduledPost | null> =>
+      ipcRenderer.invoke('schedule:update', id, patch),
+    delete: (id: string): Promise<boolean> => ipcRenderer.invoke('schedule:delete', id),
+    publishNow: (id: string): Promise<void> => ipcRenderer.invoke('schedule:publishNow', id),
+  },
+  analytics: {
+    overview: (accountId?: string, days?: number): Promise<AnalyticsOverview> =>
+      ipcRenderer.invoke('analytics:overview', accountId, days),
+    syncAll: (): Promise<{ synced: number; errors: string[] }> => ipcRenderer.invoke('analytics:syncAll'),
+  },
+  updates: {
+    check: (): Promise<UpdateCheckResult> => ipcRenderer.invoke('updates:check'),
+    download: (downloadUrl: string, fileName: string): Promise<string> =>
+      ipcRenderer.invoke('updates:download', downloadUrl, fileName),
+    install: (filePath: string): Promise<boolean> => ipcRenderer.invoke('updates:install', filePath),
+  },
+  onEvent: (cb: (event: PipelineEvent) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, data: PipelineEvent) => cb(data);
+    ipcRenderer.on('cliforge:event', handler);
+    return () => ipcRenderer.removeListener('cliforge:event', handler);
+  },
+};
+
+contextBridge.exposeInMainWorld('cliforge', cliforgeApi);
+
+export type CliforgeBridge = typeof cliforgeApi;

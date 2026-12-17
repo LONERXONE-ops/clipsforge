@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+
+# Build & packaging outputs (published as GitHub Release assets, not tracked in git)
+dist/
+dist-electron/
+release/
+out/
+
+# Local databases, media caches & user secrets
+*.sqlite
+*.sqlite-journal
+*.sqlite.tmp
+*.db
+.env
+.env.*
+!.env.example
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Temporary scratch / IDE files
+.vscode/
+.idea/
+*.part
+*.download

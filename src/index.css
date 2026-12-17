@@ -1,0 +1,149 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="black_pearl"] {
+  --vx-bg: #04141E;
+  --vx-surface: #071D2B;
+  --vx-surface-2: #0C283B;
+  --vx-border: rgba(100, 219, 232, 0.14);
+  --vx-accent: #FF6D04;
+  --vx-accent-2: #64DBE8;
+  --vx-accent-soft: rgba(255, 109, 4, 0.16);
+  --vx-sea: #64DBE8;
+  --vx-sea-soft: rgba(100, 219, 232, 0.14);
+  --vx-glow: rgba(255, 109, 4, 0.34);
+  --vx-sea-glow: rgba(100, 219, 232, 0.25);
+}
+
+[data-theme="turquoise_surge"] {
+  --vx-bg: #04141E;
+  --vx-surface: #061C29;
+  --vx-surface-2: #0A2B3D;
+  --vx-border: rgba(100, 219, 232, 0.2);
+  --vx-accent: #64DBE8;
+  --vx-accent-2: #FF6D04;
+  --vx-accent-soft: rgba(100, 219, 232, 0.16);
+  --vx-sea: #64DBE8;
+  --vx-sea-soft: rgba(100, 219, 232, 0.18);
+  --vx-glow: rgba(100, 219, 232, 0.32);
+  --vx-sea-glow: rgba(255, 109, 4, 0.25);
+}
+
+[data-theme="obsidian_ember"] {
+  --vx-bg: #030E16;
+  --vx-surface: #071925;
+  --vx-surface-2: #0D2536;
+  --vx-border: rgba(255, 109, 4, 0.18);
+  --vx-accent: #FF6D04;
+  --vx-accent-2: #FF9442;
+  --vx-accent-soft: rgba(255, 109, 4, 0.18);
+  --vx-sea: #64DBE8;
+  --vx-sea-soft: rgba(100, 219, 232, 0.12);
+  --vx-glow: rgba(255, 109, 4, 0.38);
+  --vx-sea-glow: rgba(100, 219, 232, 0.2);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background-color: var(--vx-bg);
+  color: #ecf9fb;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+}
+
+h1, h2, h3, .font-display {
+  font-family: 'Space Grotesk', 'Inter', sans-serif;
+  letter-spacing: -0.02em;
+}
+
+.font-mono-code {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+.drag-region {
+  -webkit-app-region: drag;
+}
+
+.no-drag {
+  -webkit-app-region: no-drag;
+}
+
+.vixen-card {
+  background: linear-gradient(180deg, rgba(11, 38, 56, 0.82) 0%, rgba(5, 22, 33, 0.94) 100%);
+  border: 1px solid var(--vx-border);
+  box-shadow: 0 12px 32px rgba(0, 6, 12, 0.45), inset 0 1px 0 rgba(100, 219, 232, 0.06);
+}
+
+.vixen-card-hover {
+  transition: border-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
+}
+.vixen-card-hover:hover {
+  border-color: color-mix(in srgb, var(--vx-sea) 45%, transparent);
+  box-shadow: 0 16px 40px rgba(0, 8, 15, 0.55), 0 0 26px -10px var(--vx-sea-glow);
+}
+
+.vixen-btn-primary {
+  background: linear-gradient(135deg, #FF6D04 0%, #FF8B2E 100%);
+  color: #04141E;
+  font-weight: 700;
+  box-shadow: 0 8px 24px -6px rgba(255, 109, 4, 0.45);
+  transition: filter 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+}
+.vixen-btn-primary:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+  box-shadow: 0 12px 28px -4px rgba(255, 109, 4, 0.55);
+}
+.vixen-btn-primary:active {
+  transform: translateY(0);
+}
+.vixen-btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.vixen-btn-sea {
+  background: rgba(100, 219, 232, 0.14);
+  border: 1px solid rgba(100, 219, 232, 0.35);
+  color: #64DBE8;
+  font-weight: 600;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+.vixen-btn-sea:hover {
+  background: rgba(100, 219, 232, 0.22);
+  border-color: rgba(100, 219, 232, 0.6);
+  color: #ffffff;
+}
+
+.vixen-ambient {
+  background:
+    radial-gradient(ellipse 680px 360px at 14% -8%, rgba(100, 219, 232, 0.13), transparent 65%),
+    radial-gradient(ellipse 560px 320px at 88% 4%, rgba(255, 109, 4, 0.12), transparent 65%),
+    var(--vx-bg);
+}
+
+/* Crisp thin dark scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 219, 232, 0.18);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 109, 4, 0.65);
+}
+
+input, textarea, select {
+  user-select: text;
+}

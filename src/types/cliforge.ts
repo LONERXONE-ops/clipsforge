@@ -1,0 +1,265 @@
+export type SocialPlatform = 'youtube' | 'tiktok' | 'x' | 'postiz';
+export type SourcePlatform = 'youtube' | 'twitch' | 'local';
+export type SourceStatus = 'queued' | 'downloading' | 'analyzing' | 'ready' | 'error';
+export type ClipStatus = 'detected' | 'rendering' | 'rendered' | 'scheduled' | 'published' | 'error';
+export type FramingMode = 'smart_vertical' | 'split_gaming' | 'blur_pad' | 'original';
+export type CaptionStyle = 'forge_signature' | 'vixen_pop' | 'hormozi_gold' | 'neon_cyber' | 'clean_minimal' | 'none';
+export type ClipEngineMode = 'local_fast' | 'clipsai_python' | 'hybrid_cloud';
+export type VixenThemePreset = 'black_pearl' | 'turquoise_surge' | 'obsidian_ember';
+
+export interface TranscriptCue {
+  start: number; // seconds
+  end: number;   // seconds
+  text: string;
+}
+
+export interface SourceVideo {
+  id: string;
+  url: string;
+  platform: SourcePlatform;
+  title: string;
+  channelName: string;
+  channelUrl: string;
+  durationSec: number;
+  thumbnailUrl: string;
+  localVideoPath: string | null;
+  transcriptPath: string | null;
+  status: SourceStatus;
+  progress: number;
+  errorMessage: string | null;
+  autoMode: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ClipItem {
+  id: string;
+  sourceId: string;
+  sourceTitle?: string;
+  title: string;
+  captionText: string;
+  hashtags: string;
+  startSec: number;
+  endSec: number;
+  durationSec: number;
+  viralScore: number;
+  scoreBreakdown: {
+    hook: number;
+    energy: number;
+    pacing: number;
+    quotability: number;
+  };
+  reason: string;
+  engineUsed: string;
+  framingMode: FramingMode;
+  cropOffsetX: number; // -1.0 to 1.0 horizontal pan bias
+  captionStyle: CaptionStyle;
+  transcriptExcerpt: string;
+  cues: TranscriptCue[];
+  outputPath: string | null;
+  thumbnailPath: string | null;
+  status: ClipStatus;
+  renderProgress: number;
+  errorMessage: string | null;
+  createdAt: string;
+}
+
+export interface WatchlistChannel {
+  id: string;
+  name: string;
+  platform: 'youtube' | 'twitch';
+  channelUrl: string;
+  enabled: boolean;
+  pollIntervalMin: number;
+  minViralScore: number;
+  maxClipsPerVideo: number;
+  defaultFraming: FramingMode;
+  defaultCaptionStyle: CaptionStyle;
+  autoSchedule: boolean;
+  targetAccountIds: string[];
+  lastCheckedAt: string | null;
+  lastVideoId: string | null;
+  createdAt: string;
+}
+
+export interface SocialAccount {
+  id: string;
+  platform: SocialPlatform;
+  displayName: string;
+  handle: string;
+  avatarUrl: string;
+  externalAccountId: string;
+  connectionType: 'oauth_direct' | 'postiz_bridge' | 'demo_sandbox';
+  status: 'connected' | 'expired' | 'error' | 'demo';
+  followers: number;
+  totalViews: number;
+  totalLikes: number;
+  engagementRate: number;
+  lastSyncedAt: string | null;
+  tokenExpiresAt: string | null;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface ScheduledPost {
+  id: string;
+  clipId: string;
+  clipTitle?: string;
+  clipThumbnailPath?: string | null;
+  clipOutputPath?: string | null;
+  accountId: string;
+  accountHandle?: string;
+  platform: SocialPlatform;
+  title: string;
+  description: string;
+  hashtags: string;
+  privacyLevel: 'PUBLIC' | 'UNLISTED' | 'PRIVATE' | 'SELF_ONLY';
+  scheduledFor: string; // ISO datetime
+  publishedAt: string | null;
+  externalPostId: string | null;
+  externalPostUrl: string | null;
+  status: 'scheduled' | 'publishing' | 'published' | 'failed' | 'draft_inbox';
+  retryCount: number;
+  errorMessage: string | null;
+  createdAt: string;
+}
+
+export interface AnalyticsSnapshot {
+  id: string;
+  accountId: string;
+  platform: SocialPlatform;
+  recordedAt: string;
+  followers: number;
+  views: number;
+  likes: number;
+  comments: number;
+  shares: number;
+  impressions: number;
+  engagementRate: number;
+}
+
+export interface PostPerformance {
+  id: string;
+  scheduledPostId: string | null;
+  accountId: string;
+  platform: SocialPlatform;
+  externalPostId: string;
+  title: string;
+  publishedAt: string;
+  views: number;
+  likes: number;
+  comments: number;
+  shares: number;
+  avgWatchSec: number;
+  engagementRate: number;
+  syncedAt: string;
+}
+
+export interface AnalyticsOverview {
+  totalViews: number;
+  totalFollowers: number;
+  totalLikes: number;
+  totalComments: number;
+  totalShares: number;
+  avgEngagementRate: number;
+  viewsDeltaPct: number;
+  followersDeltaPct: number;
+  byPlatform: Array<{
+    platform: SocialPlatform;
+    accounts: number;
+    followers: number;
+    views: number;
+    likes: number;
+    engagementRate: number;
+  }>;
+  timeSeries: Array<{
+    date: string;
+    youtube: number;
+    tiktok: number;
+    x: number;
+    totalViews: number;
+    followers: number;
+  }>;
+  topPosts: PostPerformance[];
+  hourlyPerformance: Array<{
+    hour: string;
+    avgViews: number;
+    posts: number;
+  }>;
+}
+
+export interface AppSettings {
+  themePreset: VixenThemePreset;
+  clipEngine: ClipEngineMode;
+  cloudAiProvider: 'none' | 'groq' | 'openai' | 'gemini';
+  cloudAiModel: string;
+  hasCloudApiKey: boolean;
+  hasHuggingFaceToken: boolean;
+  hasPostizApiKey: boolean;
+  postizBaseUrl: string;
+  oauthRelayUrl: string;
+  hasYoutubeClientCreds: boolean;
+  hasTiktokClientCreds: boolean;
+  hasXClientCreds: boolean;
+  defaultFraming: FramingMode;
+  defaultCaptionStyle: CaptionStyle;
+  minClipSec: number;
+  maxClipSec: number;
+  maxClipsPerVideo: number;
+  autoScheduleSlots: string[]; // e.g. ["09:00", "14:00", "19:30"]
+  autopilotEnabled: boolean;
+  analyticsPollIntervalMin: number;
+  minimizeToTray: boolean;
+  outputDirectory: string;
+}
+
+export interface BinaryStatus {
+  ytDlpInstalled: boolean;
+  ytDlpVersion: string | null;
+  ytDlpPath: string;
+  ffmpegInstalled: boolean;
+  ffmpegPath: string;
+  ffprobeInstalled: boolean;
+  ffprobePath: string;
+  pythonInstalled: boolean;
+  pythonVersion: string | null;
+  clipsAiInstalled: boolean;
+  hasNvidiaGpu: boolean;
+}
+
+export interface ReleaseAsset {
+  name: string;
+  sizeBytes: number;
+  downloadUrl: string;
+  kind: 'installer' | 'portable' | 'other';
+}
+
+export interface ReleaseInfo {
+  tagName: string;
+  version: string;
+  name: string;
+  body: string;
+  publishedAt: string;
+  htmlUrl: string;
+  prerelease: boolean;
+  assets: ReleaseAsset[];
+}
+
+export interface UpdateCheckResult {
+  currentVersion: string;
+  repoUrl: string;
+  checkedAt: string;
+  updateAvailable: boolean;
+  latestRelease: ReleaseInfo | null;
+  allReleases: ReleaseInfo[];
+  error: string | null;
+}
+
+export interface PipelineEvent {
+  type: 'source_update' | 'clip_update' | 'post_update' | 'analytics_update' | 'update_download' | 'log';
+  id?: string;
+  message?: string;
+  level?: 'info' | 'success' | 'warn' | 'error';
+  progress?: number;
+  timestamp: string;
+}

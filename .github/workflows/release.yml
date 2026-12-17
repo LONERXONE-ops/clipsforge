@@ -1,0 +1,68 @@
+name: Build & Publish Windows Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.1.0)'
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  release-win:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Ensure binary postinstall scripts
+        shell: pwsh
+        run: |
+          if (Test-Path node_modules/esbuild/install.js) { node node_modules/esbuild/install.js }
+          if (Test-Path node_modules/ffmpeg-static/install.js) { node node_modules/ffmpeg-static/install.js }
+          if (Test-Path node_modules/electron/install.js) { node node_modules/electron/install.js }
+
+      - name: Typecheck & Build
+        run: |
+          npm run typecheck
+          npm run build
+
+      - name: Package Windows Installer & Portable .exe
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --win --x64 --publish never
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          name: Cliforge ${{ github.ref_name }}
+          body: |
+            ## Cliforge ${{ github.ref_name }} — Windows PC Release
+
+            Download either build below (no Python, Docker, or FFmpeg manual installation required):
+            - **`Cliforge-Setup-*.exe`** — Full Windows Installer with Desktop & Start Menu shortcuts.
+            - **`Cliforge-Portable-*.exe`** — Single-file portable app you can run or share immediately.
+
+            ### Highlights
+            - Official **Black Pearl (`#04141E`) • Turquoise Sea (`#64DBE8`) • Flush Orange (`#FF6D04`)** brand theme & custom Cliforge logo
+            - Built-in **Updates** tab connected directly to GitHub Releases for 1-click future upgrades
+            - Automated **`yt-dlp` → Fast Local / ClipsAI → FFmpeg 9:16 + Animated Captions → Social Connectors & Analytics Monitor** workflow
+          files: |
+            release/Cliforge-Setup-*.exe
+            release/Cliforge-Portable-*.exe
+            release/*.blockmap

@@ -1,0 +1,45 @@
+appId: com.cliforge.desktop
+productName: Cliforge
+copyright: Copyright © 2026 Cliforge (LONERXONE)
+directories:
+  output: release
+  buildResources: resources
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - package.json
+extraResources:
+  - from: resources/clipsai_worker.py
+    to: clipsai_worker.py
+  - from: resources/icon.png
+    to: icon.png
+  - from: resources/logo-mark.png
+    to: logo-mark.png
+asarUnpack:
+  - "**/ffmpeg-static/**"
+  - "**/ffprobe-static/**"
+publish:
+  provider: github
+  owner: LONERXONE-ops
+  repo: clipsforge
+win:
+  signAndEditExecutable: false
+  icon: resources/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+nsis:
+  artifactName: "${productName}-Setup-${version}.${ext}"
+  installerIcon: resources/icon.ico
+  uninstallerIcon: resources/icon.ico
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Cliforge
+portable:
+  artifactName: "${productName}-Portable-${version}.${ext}"

@@ -1,0 +1,35 @@
+name: CI Build & Typecheck
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Ensure media and desktop binaries
+        shell: pwsh
+        run: |
+          if (Test-Path node_modules/esbuild/install.js) { node node_modules/esbuild/install.js }
+          if (Test-Path node_modules/ffmpeg-static/install.js) { node node_modules/ffmpeg-static/install.js }
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build renderer & Electron bundles
+        run: npm run build
