@@ -25,6 +25,7 @@ import type {
 import type { NavTab } from '../components/Sidebar';
 import { formatCompact, formatDuration, PlatformIcon, platformBadgeClass } from '../components/PlatformIcon';
 import { EmptyPlaceholder } from '../components/FeedbackUI';
+import { StatusBadge } from '../components/SelectDropdown';
 
 interface DashboardProps {
   sources: SourceVideo[];
@@ -62,113 +63,121 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const topClips = [...clips].sort((a, b) => b.viralScore - a.viralScore).slice(0, 6);
 
   return (
-    <div className="animate-cf-page flex flex-col cf-section-gap pb-8">
-      {/* Page Title */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="animate-cf-page cf-page-wrap flex flex-col cf-section-gap">
+      {/* Section Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold text-[var(--cf-text)]">Studio Overview</h1>
-          <p className="text-xs text-[var(--cf-text-muted)] mt-0.5">
-            Automated yt-dlp ingest, viral clipping, 9:16 reframing, publishing, and multi-account analytics.
+          <p className="text-xs text-[var(--cf-text-muted)] mt-1">
+            Automated clipping workflow for YouTube Shorts, TikTok, and X.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+
+        <div className="flex flex-wrap items-center gap-2.5">
           {binaries && !binaries.ytDlpInstalled && (
             <button
               onClick={() => void onInstallYtDlp()}
               disabled={installingYtDlp}
-              className="px-3.5 py-2 rounded-xl bg-[#d97706] hover:bg-[#b45309] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-4 rounded-xl bg-[#d97706] hover:bg-[#b45309] text-white text-xs font-semibold flex items-center gap-2 cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5" />
-              {installingYtDlp ? 'Installing yt-dlp...' : 'Install yt-dlp'}
+              <Download className="w-4 h-4 shrink-0" />
+              <span>{installingYtDlp ? 'Installing yt-dlp...' : 'Install yt-dlp'}</span>
             </button>
           )}
           <button
             onClick={() => void onPickLocalVideo()}
-            className="cf-btn-secondary px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5 cursor-pointer"
+            className="cf-btn-secondary h-9 px-4 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
           >
-            <FolderOpen className="w-3.5 h-3.5" />
-            Import MP4
+            <FolderOpen className="w-4 h-4 shrink-0" />
+            <span>Import MP4</span>
           </button>
           <button
             onClick={() => onNavigate('accounts')}
-            className="cf-btn-primary px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5 cursor-pointer"
+            className="cf-btn-primary h-9 px-4 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
           >
-            <Link2 className="w-3.5 h-3.5" />
-            Connect Accounts
+            <Link2 className="w-4 h-4 shrink-0" />
+            <span>Connect Accounts</span>
           </button>
         </div>
       </div>
 
-      {/* Voxie-Inspired Dual Solid Featured Hero Cards */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-7 cf-card-royal rounded-2xl p-6 flex flex-col justify-between gap-5">
+      {/* Hero Split Cards */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 cf-grid-gap">
+        <div className="lg:col-span-7 cf-card-royal cf-stagger-1 rounded-2xl p-7 flex flex-col justify-between gap-6">
           <div>
-            <span className="inline-block px-2.5 py-1 rounded-lg bg-[#1d4ed8] text-white text-[10px] font-mono-code font-bold uppercase tracking-wider">
-              Automated Shorts Pipeline
-            </span>
-            <h2 className="font-display text-2xl font-bold text-white mt-3">
-              Turn long streams into vertical clips in minutes.
+            <div className="flex items-center justify-between gap-3">
+              <StatusBadge label="Automated Pipeline" tone="royal" pulse />
+              <span className="text-[11px] font-mono-code text-[#93c5fd]">
+                yt-dlp → ClipsAI / Local → FFmpeg
+              </span>
+            </div>
+            <h2 className="font-display text-2xl font-bold text-white mt-4 leading-snug">
+              Turn long streams and videos into ready-to-post vertical shorts.
             </h2>
-            <p className="text-xs text-[#bfdbfe] mt-1.5 max-w-lg leading-relaxed">
-              Paste any YouTube or Twitch link in the top bar, or configure Channel Watchlists to detect viral hooks, render 1080×1920 vertical videos with captions, and queue posts automatically.
+            <p className="text-xs text-[#bfdbfe] mt-2 max-w-xl leading-relaxed">
+              Paste any YouTube or Twitch link in the top bar or configure Watchlists. Cliforge detects viral moments, reframes to 9:16 with captions, and schedules across your channels.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-3 pt-1">
             <button
               onClick={() => onNavigate('ingest')}
-              className="px-4 py-2 rounded-xl bg-white text-black hover:bg-[#e5e7eb] text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+              className="h-10 px-5 rounded-xl bg-white text-black hover:bg-[#e5e7eb] text-xs font-bold flex items-center gap-2 cursor-pointer transition-colors"
             >
-              <Radio className="w-3.5 h-3.5" />
-              Open Ingest & Watchlist
+              <Radio className="w-4 h-4 shrink-0" />
+              <span>Ingest & Watchlist</span>
             </button>
             <button
               onClick={() => onNavigate('studio')}
-              className="px-4 py-2 rounded-xl bg-[#1d4ed8] hover:bg-[#2563eb] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+              className="h-10 px-5 rounded-xl bg-[#1d4ed8] hover:bg-[#2563eb] text-white text-xs font-semibold flex items-center gap-2 cursor-pointer transition-colors"
             >
-              <Film className="w-3.5 h-3.5" />
-              Clip Studio ({clips.length})
+              <Film className="w-4 h-4 shrink-0" />
+              <span>Open Clip Studio ({clips.length})</span>
             </button>
           </div>
         </div>
 
-        <div className="lg:col-span-5 cf-card rounded-2xl p-6 flex flex-col justify-between gap-5">
+        <div className="lg:col-span-5 cf-card cf-stagger-2 rounded-2xl p-7 flex flex-col justify-between gap-6">
           <div>
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-mono-code uppercase tracking-wider font-bold px-2.5 py-1 rounded-lg bg-[var(--cf-surface-2)] text-[var(--cf-text-2)] border border-[var(--cf-border)]">
-                Connected Channels ({accounts.length})
-              </span>
+            <div className="flex items-center justify-between gap-3">
+              <StatusBadge
+                label={`${accounts.length} Connected ${accounts.length === 1 ? 'Account' : 'Accounts'}`}
+                tone={accounts.length > 0 ? 'success' : 'neutral'}
+                pulse={accounts.length > 0}
+              />
               <button
                 onClick={() => onNavigate('analytics')}
                 className="text-xs font-semibold text-[#2563eb] hover:underline flex items-center gap-1 cursor-pointer"
               >
-                Analytics <ArrowUpRight className="w-3.5 h-3.5" />
+                <span>Analytics</span>
+                <ArrowUpRight className="w-3.5 h-3.5" />
               </button>
             </div>
-            <div className="mt-4 flex items-baseline gap-3">
-              <span className="font-display text-3xl font-bold text-[var(--cf-text)]">
+
+            <div className="mt-5 flex items-baseline gap-3">
+              <span className="font-display text-4xl font-bold text-[var(--cf-text)] tabular-nums">
                 {formatCompact(overview?.totalViews ?? 0)}
               </span>
-              <span className="text-xs text-[var(--cf-text-muted)]">total tracked views</span>
+              <span className="text-xs text-[var(--cf-text-muted)]">tracked views</span>
             </div>
-            <p className="text-xs text-[var(--cf-text-muted)] mt-1">
+            <p className="text-xs text-[var(--cf-text-muted)] mt-2">
               {formatCompact(overview?.totalFollowers ?? 0)} followers • {overview?.avgEngagementRate ?? 0}% avg engagement
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
             {accounts.length === 0 ? (
               <>
                 <button
                   onClick={() => onNavigate('accounts')}
-                  className="cf-btn-primary px-4 py-2 rounded-xl text-xs cursor-pointer"
+                  className="cf-btn-primary h-10 px-4 rounded-xl text-xs cursor-pointer"
                 >
-                  Link YouTube / TikTok / X
+                  Link YouTube, TikTok or X
                 </button>
                 <button
                   onClick={() => void onSeedDemo()}
-                  className="cf-btn-secondary px-3.5 py-2 rounded-xl text-xs cursor-pointer"
+                  className="cf-btn-secondary h-10 px-4 rounded-xl text-xs cursor-pointer"
                 >
-                  Preview Demo Stats
+                  Preview Demo Data
                 </button>
               </>
             ) : (
@@ -176,10 +185,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 {accounts.slice(0, 3).map((acc) => (
                   <span
                     key={acc.id}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--cf-surface-2)] border border-[var(--cf-border)] text-xs font-medium text-[var(--cf-text)]"
+                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] text-xs font-medium text-[var(--cf-text)]"
                   >
-                    <PlatformIcon platform={acc.platform} className="w-3.5 h-3.5" />
-                    {acc.handle}
+                    <PlatformIcon platform={acc.platform} className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate max-w-[130px]">{acc.handle}</span>
                   </span>
                 ))}
               </div>
@@ -188,22 +197,24 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </div>
       </div>
 
-      {/* 4 Solid KPI Cards */}
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+      {/* 4 Spacious KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 cf-grid-gap">
         {[
           {
             label: 'Total Views',
             value: formatCompact(overview?.totalViews ?? 0),
-            sub: overview?.viewsDeltaPct ? `${overview.viewsDeltaPct > 0 ? '+' : ''}${overview.viewsDeltaPct}% vs start` : 'Across connected accounts',
+            sub: overview?.viewsDeltaPct ? `${overview.viewsDeltaPct > 0 ? '+' : ''}${overview.viewsDeltaPct}% period change` : 'Across connected accounts',
             icon: Eye,
             tab: 'analytics' as NavTab,
+            stagger: 'cf-stagger-1',
           },
           {
-            label: 'Total Followers',
+            label: 'Followers & Subs',
             value: formatCompact(overview?.totalFollowers ?? 0),
             sub: `${overview?.avgEngagementRate ?? 0}% avg engagement`,
             icon: Users,
             tab: 'analytics' as NavTab,
+            stagger: 'cf-stagger-2',
           },
           {
             label: 'Clips Forged',
@@ -211,13 +222,15 @@ export const Dashboard: React.FC<DashboardProps> = ({
             sub: `${renderedCount} rendered from ${sources.length} source(s)`,
             icon: Film,
             tab: 'studio' as NavTab,
+            stagger: 'cf-stagger-3',
           },
           {
-            label: 'Scheduled Posts',
+            label: 'Publishing Queue',
             value: String(scheduledCount),
-            sub: `${posts.filter((p) => p.status === 'published').length} published`,
+            sub: `${posts.filter((p) => p.status === 'published').length} published posts`,
             icon: CalendarClock,
             tab: 'calendar' as NavTab,
+            stagger: 'cf-stagger-4',
           },
         ].map((kpi) => {
           const Icon = kpi.icon;
@@ -225,48 +238,56 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <button
               key={kpi.label}
               onClick={() => onNavigate(kpi.tab)}
-              className="cf-card-interactive rounded-2xl p-4 text-left cursor-pointer"
+              className={`cf-card-interactive ${kpi.stagger} rounded-2xl p-5 text-left cursor-pointer`}
             >
-              <div className="flex items-center justify-between text-xs text-[var(--cf-text-muted)]">
-                <span className="font-medium">{kpi.label}</span>
-                <Icon className="w-4 h-4 text-[#2563eb]" />
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[var(--cf-text-muted)]">{kpi.label}</span>
+                <span className="w-8 h-8 rounded-lg bg-[var(--cf-surface-2)] border border-[var(--cf-border)] flex items-center justify-center shrink-0">
+                  <Icon className="w-4 h-4 text-[#2563eb]" />
+                </span>
               </div>
-              <div className="font-display text-2xl font-bold text-[var(--cf-text)] mt-2">
+              <div className="font-display text-3xl font-bold text-[var(--cf-text)] mt-3 tabular-nums">
                 {kpi.value}
               </div>
-              <div className="text-[11px] text-[var(--cf-text-muted)] mt-1 truncate">{kpi.sub}</div>
+              <div className="text-[11px] text-[var(--cf-text-muted)] mt-1.5 truncate">{kpi.sub}</div>
             </button>
           );
         })}
       </div>
 
-      {/* Main Content Split: Learnify-style Crisp Table + Right Column */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-        {/* Top Viral Clips List */}
+      {/* Main Content Split */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 cf-grid-gap">
         <div className="xl:col-span-8">
           {topClips.length === 0 ? (
             <EmptyPlaceholder
               icon={Film}
               title="No viral clips detected yet"
-              description="Paste a YouTube or Twitch URL in the top Forge Bar or import a local MP4 file to extract high-retention viral moments."
-              steps={['Ingest URL or MP4', 'Pick 9:16 framing & captions', 'Render & schedule']}
+              description="Ingest a YouTube URL, Twitch VOD, or local MP4 file to extract high-retention moments with automatic viral scoring."
+              steps={[
+                { title: 'Ingest Video', detail: 'Paste any YouTube/Twitch URL in the top bar or drop a local MP4.' },
+                { title: 'Customize Studio', detail: 'Choose 9:16 Smart Crop, Split-Screen Cam, and burned-in captions.' },
+                { title: 'Schedule & Track', detail: 'Publish to YouTube Shorts, TikTok, or X and watch views grow.' },
+              ]}
               primaryLabel="Import Local MP4"
               onPrimary={() => void onPickLocalVideo()}
-              secondaryLabel="Go to Ingest & Watchlist"
+              secondaryLabel="Open Ingest & Watchlist"
               onSecondary={() => onNavigate('ingest')}
             />
           ) : (
-            <div className="cf-card rounded-2xl p-5">
-              <div className="flex items-center justify-between mb-4">
+            <div className="cf-card rounded-2xl p-6">
+              <div className="flex items-center justify-between gap-4 mb-5">
                 <div>
-                  <h2 className="font-display text-base font-bold text-[var(--cf-text)]">Top Viral Clips</h2>
-                  <p className="text-xs text-[var(--cf-text-muted)]">Ranked by hook strength, audio energy spike, and pacing</p>
+                  <h2 className="font-display text-base font-bold text-[var(--cf-text)]">Top Detected Viral Clips</h2>
+                  <p className="text-xs text-[var(--cf-text-muted)] mt-0.5">
+                    Ranked by hook strength, audio energy spike, and pacing
+                  </p>
                 </div>
                 <button
                   onClick={() => onNavigate('studio')}
-                  className="text-xs font-semibold text-[#2563eb] hover:underline flex items-center gap-1 cursor-pointer"
+                  className="text-xs font-semibold text-[#2563eb] hover:underline flex items-center gap-1 cursor-pointer shrink-0"
                 >
-                  View all clips <ArrowUpRight className="w-3.5 h-3.5" />
+                  <span>All Clips</span>
+                  <ArrowUpRight className="w-3.5 h-3.5" />
                 </button>
               </div>
 
@@ -275,27 +296,34 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   <div
                     key={clip.id}
                     onClick={() => onNavigate('studio')}
-                    className="py-3 flex items-center justify-between gap-4 hover:bg-[var(--cf-surface-2)] -mx-2 px-2 rounded-xl cursor-pointer transition-colors"
+                    className="py-3.5 flex items-center justify-between gap-4 hover:bg-[var(--cf-surface-2)] -mx-3 px-3 rounded-xl cursor-pointer transition-colors"
                   >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="font-mono-code text-xs font-bold text-[var(--cf-text-muted)] w-5">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <span className="font-mono-code text-xs font-bold text-[var(--cf-text-muted)] w-6 shrink-0">
                         {String(i + 1).padStart(2, '0')}
                       </span>
                       <div className="min-w-0">
                         <div className="text-sm font-semibold text-[var(--cf-text)] truncate">{clip.title}</div>
-                        <div className="text-[11px] text-[var(--cf-text-muted)] truncate">{clip.reason}</div>
+                        <div className="text-xs text-[var(--cf-text-muted)] truncate mt-0.5">{clip.reason}</div>
                       </div>
                     </div>
                     <div className="flex items-center gap-3 shrink-0">
                       <span className="font-mono-code text-xs text-[var(--cf-text-muted)] hidden sm:inline">
                         {formatDuration(clip.startSec)} – {formatDuration(clip.endSec)}
                       </span>
-                      <span className="px-2 py-0.5 rounded-md bg-[#172554] text-white font-mono-code text-xs font-bold">
+                      <span className="px-2.5 py-1 rounded-lg bg-[#172554] text-white font-mono-code text-xs font-bold">
                         {clip.viralScore}
                       </span>
-                      <span className="text-[11px] capitalize px-2.5 py-1 rounded-lg bg-[var(--cf-surface-2)] border border-[var(--cf-border)] text-[var(--cf-text-2)]">
-                        {clip.status}
-                      </span>
+                      <StatusBadge
+                        label={clip.status}
+                        tone={
+                          clip.status === 'rendered' || clip.status === 'published'
+                            ? 'success'
+                            : clip.status === 'scheduled'
+                              ? 'royal'
+                              : 'neutral'
+                        }
+                      />
                     </div>
                   </div>
                 ))}
@@ -304,13 +332,13 @@ export const Dashboard: React.FC<DashboardProps> = ({
           )}
         </div>
 
-        {/* Right: Accounts Snapshot + Activity Log */}
-        <div className="xl:col-span-4 flex flex-col gap-4">
-          <div className="cf-card rounded-2xl p-5">
-            <div className="flex items-center justify-between mb-3">
+        {/* Right Side Column */}
+        <div className="xl:col-span-4 flex flex-col cf-grid-gap">
+          <div className="cf-card rounded-2xl p-6">
+            <div className="flex items-center justify-between gap-2 mb-4">
               <h2 className="font-display text-sm font-bold text-[var(--cf-text)] flex items-center gap-2">
-                <TrendingUp className="w-4 h-4 text-[#2563eb]" />
-                Monitored Accounts
+                <TrendingUp className="w-4 h-4 text-[#2563eb] shrink-0" />
+                <span>Monitored Accounts</span>
               </h2>
               <button
                 onClick={() => onNavigate('accounts')}
@@ -321,23 +349,23 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </div>
 
             {accounts.length === 0 ? (
-              <p className="text-xs text-[var(--cf-text-muted)] leading-relaxed">
-                No accounts connected yet. You can monitor any public YouTube/TikTok handle or open built-in Studio login with zero API keys.
-              </p>
+              <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-4 text-xs text-[var(--cf-text-muted)] leading-relaxed">
+                No accounts linked yet. Connect any YouTube, TikTok, or X handle in <strong>Social Accounts</strong> without needing API keys.
+              </div>
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {accounts.slice(0, 4).map((acc) => (
                   <div
                     key={acc.id}
-                    className="flex items-center justify-between p-2.5 rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)]"
+                    className="flex items-center justify-between p-3 rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] gap-3"
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${platformBadgeClass(acc.platform)}`}>
-                        <PlatformIcon platform={acc.platform} className="w-3.5 h-3.5" />
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${platformBadgeClass(acc.platform)}`}>
+                        <PlatformIcon platform={acc.platform} className="w-4 h-4" />
                       </span>
                       <div className="min-w-0">
                         <div className="text-xs font-semibold text-[var(--cf-text)] truncate">{acc.handle}</div>
-                        <div className="text-[10px] text-[var(--cf-text-muted)]">
+                        <div className="text-[11px] text-[var(--cf-text-muted)] mt-0.5">
                           {formatCompact(acc.followers)} followers
                         </div>
                       </div>
@@ -354,20 +382,23 @@ export const Dashboard: React.FC<DashboardProps> = ({
             )}
           </div>
 
-          <div className="cf-card rounded-2xl p-5 flex-1">
-            <div className="flex items-center gap-2 mb-3">
-              <Terminal className="w-4 h-4 text-[#2563eb]" />
-              <h2 className="font-display text-sm font-bold text-[var(--cf-text)]">Activity Log</h2>
+          <div className="cf-card rounded-2xl p-6 flex-1">
+            <div className="flex items-center justify-between gap-2 mb-4">
+              <h2 className="font-display text-sm font-bold text-[var(--cf-text)] flex items-center gap-2">
+                <Terminal className="w-4 h-4 text-[#2563eb] shrink-0" />
+                <span>Engine Activity</span>
+              </h2>
+              <span className="text-[11px] font-mono-code text-[var(--cf-text-muted)]">{logs.length} events</span>
             </div>
-            <div className="space-y-2 max-h-48 overflow-y-auto font-mono-code text-[11px]">
+            <div className="space-y-2.5 max-h-52 overflow-y-auto pr-1 font-mono-code text-[11px]">
               {logs.length === 0 ? (
-                <div className="flex items-center gap-2 text-[var(--cf-text-muted)] py-2">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#16a34a]" />
-                  Engine idle and ready.
+                <div className="flex items-center gap-2 text-[var(--cf-text-muted)] py-3">
+                  <CheckCircle2 className="w-4 h-4 text-[#16a34a] shrink-0" />
+                  <span>Pipeline ready and standing by.</span>
                 </div>
               ) : (
                 logs.slice(0, 12).map((entry, idx) => (
-                  <div key={`${entry.timestamp}-${idx}`} className="flex items-start gap-2">
+                  <div key={`${entry.timestamp}-${idx}`} className="flex items-start gap-2.5 leading-relaxed">
                     <span className="text-[var(--cf-text-muted)] shrink-0">{entry.timestamp.slice(11, 19)}</span>
                     <span
                       className={

@@ -1,18 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import {
-  CheckCircle2,
   Cpu,
   Download,
   FolderOpen,
   LayoutGrid,
   Moon,
   Save,
+  Sliders,
   Sun,
   Wrench,
-  XCircle,
 } from 'lucide-react';
 import type { AppSettings, BinaryStatus, ClipEngineMode } from '../types/cliforge';
 import { InlineErrorCard } from '../components/FeedbackUI';
+import { SelectDropdown, StatusBadge, ToggleSwitch, type DropdownOption } from '../components/SelectDropdown';
 
 interface SettingsPageProps {
   settings: AppSettings | null;
@@ -24,6 +24,25 @@ interface SettingsPageProps {
   installingYtDlp: boolean;
 }
 
+type SettingsSection = 'appearance' | 'engine' | 'binaries' | 'automation';
+
+const SIDEBAR_OPTIONS: Array<DropdownOption<AppSettings['sidebarMode']>> = [
+  { value: 'expanded', label: 'Expanded Sidebar', description: 'Full navigation labels & grouped sections' },
+  { value: 'rail', label: 'Slim Icon Rail', description: 'Compact icon strip for maximum workspace' },
+];
+
+const DENSITY_OPTIONS: Array<DropdownOption<AppSettings['layoutDensity']>> = [
+  { value: 'comfortable', label: 'Comfortable Spacing', description: 'Generous breathing room across cards' },
+  { value: 'compact', label: 'Compact Spacing', description: 'Tighter grid for smaller laptop screens' },
+];
+
+const CLOUD_PROVIDER_OPTIONS: Array<DropdownOption<AppSettings['cloudAiProvider']>> = [
+  { value: 'none', label: 'None (100% Local)', description: 'Zero cloud API calls — fastest offline mode' },
+  { value: 'groq', label: 'Groq (Llama 3.3)', description: 'Sub-second viral title & hook ranking boost' },
+  { value: 'openai', label: 'OpenAI (GPT-4o mini)', description: 'High-accuracy viral title & caption writer' },
+  { value: 'gemini', label: 'Google Gemini', description: 'Gemini Flash hook & description enhancer' },
+];
+
 export const SettingsPage: React.FC<SettingsPageProps> = ({
   settings,
   binaries,
@@ -33,6 +52,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onRefreshBinaries,
   installingYtDlp,
 }) => {
+  const [section, setSection] = useState<SettingsSection>('appearance');
   const [form, setForm] = useState<AppSettings | null>(settings);
   const [slotsText, setSlotsText] = useState('09:00, 14:00, 19:30');
   const [cloudKey, setCloudKey] = useState('');
@@ -54,7 +74,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     setValidationError(null);
 
     if (form.minClipSec < 5 || form.maxClipSec <= form.minClipSec) {
-      setValidationError('Max clip duration must be greater than Min clip duration (at least 5s).');
+      setValidationError('Max clip duration must be greater than Min clip duration (at least 5 seconds).');
+      setSection('engine');
       return;
     }
 
@@ -64,14 +85,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       .filter((s) => /^\d{1,2}:\d{2}$/.test(s));
 
     if (parsedSlots.length === 0) {
-      setValidationError('Provide at least one valid 24-hour posting time slot (e.g., 09:00, 14:00, 19:30).');
+      setValidationError('Enter at least one valid 24-hour slot such as 09:00, 14:00, 19:30.');
+      setSection('automation');
       return;
     }
 
-    await onSaveSettings({
-      ...form,
-      autoScheduleSlots: parsedSlots,
-    });
+    await onSaveSettings({ ...form, autoScheduleSlots: parsedSlots });
 
     const secrets: Record<string, string> = {};
     if (cloudKey.trim()) secrets.cloudApiKey = cloudKey.trim();
@@ -90,370 +109,393 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     if (dir) setForm({ ...form, outputDirectory: dir });
   };
 
+  const sectionTabs: Array<{ id: SettingsSection; label: string; icon: React.FC<{ className?: string }> }> = [
+    { id: 'appearance', label: 'Appearance & Layout', icon: LayoutGrid },
+    { id: 'engine', label: 'Clipping Engine', icon: Cpu },
+    { id: 'binaries', label: 'Media Binaries', icon: Wrench },
+    { id: 'automation', label: 'Automation & Storage', icon: Sliders },
+  ];
+
   return (
-    <form onSubmit={handleSave} className="animate-cf-page flex flex-col cf-section-gap pb-8 max-w-4xl">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <form onSubmit={handleSave} className="animate-cf-page cf-page-wrap flex flex-col cf-section-gap max-w-5xl">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold text-[var(--cf-text)]">Settings</h1>
-          <p className="text-xs text-[var(--cf-text-muted)] mt-0.5">
-            Layout preferences, clipping engines, media binaries, and autopilot scheduling.
+          <p className="text-xs text-[var(--cf-text-muted)] mt-1">
+            Configure workspace layout, clipping engines, media binaries, and background autopilot.
           </p>
         </div>
 
-        <button type="submit" className="cf-btn-primary px-5 py-2.5 rounded-xl text-xs flex items-center gap-2 cursor-pointer">
-          <Save className="w-4 h-4" />
-          {savedNotice ? 'Saved!' : 'Save Changes'}
+        <button
+          type="submit"
+          className="cf-btn-primary h-10 px-5 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
+        >
+          <Save className="w-4 h-4 shrink-0" />
+          <span>{savedNotice ? 'Saved!' : 'Save Changes'}</span>
         </button>
       </div>
 
       {validationError && (
         <InlineErrorCard
-          title="Please check your settings"
+          title="Invalid setting value"
           message={validationError}
           onDismiss={() => setValidationError(null)}
         />
       )}
 
-      {/* Appearance & Layout Controls */}
-      <div className="cf-card rounded-2xl p-5 space-y-4">
-        <h2 className="font-display font-bold text-base text-[var(--cf-text)] flex items-center gap-2">
-          <LayoutGrid className="w-4 h-4 text-[#2563eb]" />
-          Appearance & Layout Controls
-        </h2>
+      {/* Clean Sectioned Navigation Tabs (Zero Wall-of-Settings Clutter) */}
+      <div className="flex flex-wrap gap-2 border-b border-[var(--cf-border)] pb-4">
+        {sectionTabs.map((tab) => {
+          const Icon = tab.icon;
+          const active = section === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setSection(tab.id)}
+              className={`h-10 px-4 rounded-xl text-xs font-semibold border flex items-center gap-2 cursor-pointer transition-colors ${
+                active
+                  ? 'bg-[#1d4ed8] border-[#1d4ed8] text-white'
+                  : 'cf-btn-secondary'
+              }`}
+            >
+              <Icon className="w-4 h-4 shrink-0" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-          <div className="space-y-2">
-            <span className="font-semibold text-[var(--cf-text-2)]">Surface Theme (Solid Colors)</span>
-            <div className="grid grid-cols-2 gap-2">
+      {/* SECTION 1: Appearance & Layout */}
+      {section === 'appearance' && (
+        <div className="animate-cf-page cf-card rounded-2xl p-6 space-y-6">
+          <div>
+            <h2 className="font-display font-bold text-base text-[var(--cf-text)]">Surface Theme</h2>
+            <p className="text-xs text-[var(--cf-text-muted)] mt-0.5">
+              Solid architectural themes with zero glows and zero gradients.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mt-4">
               <button
                 type="button"
                 onClick={() => {
                   setForm({ ...form, themeMode: 'solid_dark' });
                   void onSaveSettings({ themeMode: 'solid_dark' });
                 }}
-                className={`p-3 rounded-xl border text-left flex items-center gap-2.5 cursor-pointer ${
+                className={`p-4 rounded-xl border text-left flex items-center gap-3.5 cursor-pointer transition-colors ${
                   form.themeMode === 'solid_dark'
                     ? 'bg-[#172554] border-[#1d4ed8] text-white'
-                    : 'cf-btn-secondary'
+                    : 'cf-card-interactive'
                 }`}
               >
-                <Moon className="w-4 h-4 shrink-0" />
+                <span className="w-10 h-10 rounded-xl bg-black border border-[#2d354c] text-white flex items-center justify-center shrink-0">
+                  <Moon className="w-5 h-5" />
+                </span>
                 <div>
-                  <div className="font-bold">Solid Black</div>
-                  <div className="text-[10px] opacity-75">Black • Royal Blue</div>
+                  <div className="text-sm font-bold">Solid Black</div>
+                  <div className="text-xs opacity-75 mt-0.5">Pure Black • Royal Dark Blue • White</div>
                 </div>
               </button>
+
               <button
                 type="button"
                 onClick={() => {
                   setForm({ ...form, themeMode: 'solid_light' });
                   void onSaveSettings({ themeMode: 'solid_light' });
                 }}
-                className={`p-3 rounded-xl border text-left flex items-center gap-2.5 cursor-pointer ${
+                className={`p-4 rounded-xl border text-left flex items-center gap-3.5 cursor-pointer transition-colors ${
                   form.themeMode === 'solid_light'
                     ? 'bg-[#172554] border-[#1d4ed8] text-white'
-                    : 'cf-btn-secondary'
+                    : 'cf-card-interactive'
                 }`}
               >
-                <Sun className="w-4 h-4 shrink-0" />
+                <span className="w-10 h-10 rounded-xl bg-white border border-[#cbd5e1] text-black flex items-center justify-center shrink-0">
+                  <Sun className="w-5 h-5" />
+                </span>
                 <div>
-                  <div className="font-bold">Crisp White</div>
-                  <div className="text-[10px] opacity-75">Black Rail • White</div>
+                  <div className="text-sm font-bold">Crisp White</div>
+                  <div className="text-xs opacity-75 mt-0.5">Black Rail • Pure White Canvas • Royal Blue</div>
                 </div>
               </button>
             </div>
           </div>
 
-          <div className="space-y-2">
-            <span className="font-semibold text-[var(--cf-text-2)]">Navigation & Density</span>
-            <div className="grid grid-cols-2 gap-2">
-              <select
-                value={form.sidebarMode}
-                onChange={(e) => {
-                  const val = e.target.value as AppSettings['sidebarMode'];
-                  setForm({ ...form, sidebarMode: val });
-                  void onSaveSettings({ sidebarMode: val });
-                }}
-                className="cf-input px-3 py-2.5 rounded-xl"
-              >
-                <option value="expanded">Expanded Sidebar</option>
-                <option value="rail">Slim Icon Rail</option>
-              </select>
-              <select
-                value={form.layoutDensity}
-                onChange={(e) => {
-                  const val = e.target.value as AppSettings['layoutDensity'];
-                  setForm({ ...form, layoutDensity: val });
-                  void onSaveSettings({ layoutDensity: val });
-                }}
-                className="cf-input px-3 py-2.5 rounded-xl"
-              >
-                <option value="comfortable">Comfortable Spacing</option>
-                <option value="compact">Compact Spacing</option>
-              </select>
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-5 border-t border-[var(--cf-border)]">
+            <SelectDropdown
+              label="Navigation Rail Mode"
+              value={form.sidebarMode}
+              options={SIDEBAR_OPTIONS}
+              onChange={(val) => {
+                setForm({ ...form, sidebarMode: val });
+                void onSaveSettings({ sidebarMode: val });
+              }}
+            />
+            <SelectDropdown
+              label="Workspace Density"
+              value={form.layoutDensity}
+              options={DENSITY_OPTIONS}
+              onChange={(val) => {
+                setForm({ ...form, layoutDensity: val });
+                void onSaveSettings({ layoutDensity: val });
+              }}
+            />
           </div>
-        </div>
 
-        <div className="flex flex-wrap gap-6 pt-2 border-t border-[var(--cf-border)] text-xs text-[var(--cf-text-2)]">
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
+          <div className="space-y-4 pt-5 border-t border-[var(--cf-border)]">
+            <ToggleSwitch
               checked={form.showBottomDock}
-              onChange={(e) => {
-                setForm({ ...form, showBottomDock: e.target.checked });
-                void onSaveSettings({ showBottomDock: e.target.checked });
+              onChange={(val) => {
+                setForm({ ...form, showBottomDock: val });
+                void onSaveSettings({ showBottomDock: val });
               }}
-              className="accent-[#1d4ed8] w-4 h-4"
+              label="Persistent Bottom Status Dock"
+              description="Displays active download/render progress, binary status, and Autopilot switch."
             />
-            Show Persistent Bottom Status Dock
-          </label>
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
+            <ToggleSwitch
               checked={form.reducedMotion}
-              onChange={(e) => {
-                setForm({ ...form, reducedMotion: e.target.checked });
-                void onSaveSettings({ reducedMotion: e.target.checked });
+              onChange={(val) => {
+                setForm({ ...form, reducedMotion: val });
+                void onSaveSettings({ reducedMotion: val });
               }}
-              className="accent-[#1d4ed8] w-4 h-4"
+              label="Reduced Motion"
+              description="Disables page transitions and live pulsing animations."
             />
-            Reduced UI Motion
-          </label>
+          </div>
         </div>
-      </div>
+      )}
 
-      {/* Clipping Engine */}
-      <div className="cf-card rounded-2xl p-5 space-y-4">
-        <h2 className="font-display font-bold text-base text-[var(--cf-text)] flex items-center gap-2">
-          <Cpu className="w-4 h-4 text-[#2563eb]" />
-          Viral Clipping Engine
-        </h2>
+      {/* SECTION 2: Clipping Engine */}
+      {section === 'engine' && (
+        <div className="animate-cf-page cf-card rounded-2xl p-6 space-y-6">
+          <div>
+            <h2 className="font-display font-bold text-base text-[var(--cf-text)]">Primary Clipping Engine</h2>
+            <p className="text-xs text-[var(--cf-text-muted)] mt-0.5">
+              Choose between zero-GPU fast local clipping, authentic local ClipsAI Python, or Cloud AI boost.
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 mt-4">
+              {(
+                [
+                  ['local_fast', 'Fast Local Engine', 'Caption parsing + FFmpeg audio energy peaks. Runs fast on 8 GB RAM without a GPU.'],
+                  ['clipsai_python', 'Local ClipsAI Python', 'Official clipsai repo (WhisperX + ClipFinder + Pyannote). Best on NVIDIA GPU PCs.'],
+                  ['hybrid_cloud', 'Local + Cloud AI Boost', 'Fast local detection enhanced by Groq (sub-second), OpenAI, or Gemini hook scoring.'],
+                ] as Array<[ClipEngineMode, string, string]>
+              ).map(([id, label, desc]) => (
+                <button
+                  type="button"
+                  key={id}
+                  onClick={() => setForm({ ...form, clipEngine: id })}
+                  className={`p-4 rounded-xl border text-left cursor-pointer transition-colors ${
+                    form.clipEngine === id
+                      ? 'bg-[#172554] border-[#1d4ed8] text-white'
+                      : 'cf-card-interactive'
+                  }`}
+                >
+                  <div className="text-xs font-bold">{label}</div>
+                  <p className={`text-[11px] mt-1.5 leading-relaxed ${form.clipEngine === id ? 'text-[#bfdbfe]' : 'text-[var(--cf-text-muted)]'}`}>
+                    {desc}
+                  </p>
+                </button>
+              ))}
+            </div>
+          </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          {(
-            [
-              ['local_fast', 'Fast Local Engine', 'Caption parsing + FFmpeg audio energy peaks. Runs fast on 8 GB RAM without a GPU.'],
-              ['clipsai_python', 'Local ClipsAI Python', 'Official clipsai repo (WhisperX + ClipFinder + Pyannote). Best on NVIDIA GPU PCs.'],
-              ['hybrid_cloud', 'Local + Cloud AI Boost', 'Fast local cuts enhanced by Groq (sub-second), OpenAI, or Gemini viral hook scoring.'],
-            ] as Array<[ClipEngineMode, string, string]>
-          ).map(([id, label, desc]) => (
-            <button
-              type="button"
-              key={id}
-              onClick={() => setForm({ ...form, clipEngine: id })}
-              className={`p-3.5 rounded-xl border text-left cursor-pointer transition-colors ${
-                form.clipEngine === id
-                  ? 'bg-[#172554] border-[#1d4ed8] text-white'
-                  : 'cf-card-interactive'
-              }`}
-            >
-              <div className={`text-xs font-bold ${form.clipEngine === id ? 'text-white' : 'text-[var(--cf-text)]'}`}>
-                {label}
-              </div>
-              <p className={`text-[11px] mt-1 leading-relaxed ${form.clipEngine === id ? 'text-[#bfdbfe]' : 'text-[var(--cf-text-muted)]'}`}>
-                {desc}
-              </p>
-            </button>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs pt-2 border-t border-[var(--cf-border)]">
-          <label className="space-y-1">
-            <span className="text-[var(--cf-text-muted)]">Cloud AI Booster</span>
-            <select
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-5 border-t border-[var(--cf-border)]">
+            <SelectDropdown
+              label="Optional Cloud AI Booster"
               value={form.cloudAiProvider}
-              onChange={(e) => setForm({ ...form, cloudAiProvider: e.target.value as AppSettings['cloudAiProvider'] })}
-              className="cf-input w-full px-3 py-2 rounded-xl"
-            >
-              <option value="none">None (100% Local)</option>
-              <option value="groq">Groq (Fastest — Llama 3.3)</option>
-              <option value="openai">OpenAI (GPT-4o mini)</option>
-              <option value="gemini">Google Gemini</option>
-            </select>
-          </label>
-          <label className="space-y-1">
-            <span className="text-[var(--cf-text-muted)]">Model Name</span>
-            <input
-              value={form.cloudAiModel}
-              onChange={(e) => setForm({ ...form, cloudAiModel: e.target.value })}
-              className="cf-input w-full px-3 py-2 rounded-xl font-mono-code"
+              options={CLOUD_PROVIDER_OPTIONS}
+              onChange={(val) => setForm({ ...form, cloudAiProvider: val })}
             />
-          </label>
-          <label className="space-y-1">
-            <span className="text-[var(--cf-text-muted)]">API Key {form.hasCloudApiKey ? '(Saved)' : ''}</span>
-            <input
-              type="password"
-              value={cloudKey}
-              onChange={(e) => setCloudKey(e.target.value)}
-              placeholder={form.hasCloudApiKey ? '•••••••• (Replace key)' : 'Paste API Key'}
-              className="cf-input w-full px-3 py-2 rounded-xl"
-            />
-          </label>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-          <label className="space-y-1">
-            <span className="text-[var(--cf-text-muted)]">
-              Hugging Face Token (ClipsAI Pyannote) {form.hasHuggingFaceToken ? '(Saved)' : ''}
-            </span>
-            <input
-              type="password"
-              value={hfToken}
-              onChange={(e) => setHfToken(e.target.value)}
-              placeholder={form.hasHuggingFaceToken ? '•••••••• (Saved)' : 'hf_...'}
-              className="cf-input w-full px-3 py-2 rounded-xl"
-            />
-          </label>
-          <div className="grid grid-cols-3 gap-2">
-            <label className="space-y-1">
-              <span className="text-[var(--cf-text-muted)]">Min Sec</span>
+            <div>
+              <div className="text-xs font-medium text-[var(--cf-text-muted)] mb-1.5">Model Name</div>
               <input
-                type="number"
-                value={form.minClipSec}
-                onChange={(e) => setForm({ ...form, minClipSec: Number(e.target.value) })}
-                className="cf-input w-full px-2.5 py-2 rounded-xl"
+                value={form.cloudAiModel}
+                onChange={(e) => setForm({ ...form, cloudAiModel: e.target.value })}
+                className="cf-input w-full h-10 px-3.5 rounded-xl text-xs font-mono-code"
               />
-            </label>
-            <label className="space-y-1">
-              <span className="text-[var(--cf-text-muted)]">Max Sec</span>
+            </div>
+            <div>
+              <div className="text-xs font-medium text-[var(--cf-text-muted)] mb-1.5">
+                API Key {form.hasCloudApiKey ? '(Saved)' : ''}
+              </div>
               <input
-                type="number"
-                value={form.maxClipSec}
-                onChange={(e) => setForm({ ...form, maxClipSec: Number(e.target.value) })}
-                className="cf-input w-full px-2.5 py-2 rounded-xl"
+                type="password"
+                value={cloudKey}
+                onChange={(e) => setCloudKey(e.target.value)}
+                placeholder={form.hasCloudApiKey ? '•••••••• (Replace key)' : 'Paste API Key'}
+                className="cf-input w-full h-10 px-3.5 rounded-xl text-xs"
               />
-            </label>
-            <label className="space-y-1">
-              <span className="text-[var(--cf-text-muted)]">Max Clips</span>
-              <input
-                type="number"
-                value={form.maxClipsPerVideo}
-                onChange={(e) => setForm({ ...form, maxClipsPerVideo: Number(e.target.value) })}
-                className="cf-input w-full px-2.5 py-2 rounded-xl"
-              />
-            </label>
+            </div>
           </div>
-        </div>
-      </div>
 
-      {/* Bundled Binaries */}
-      <div className="cf-card rounded-2xl p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-display font-bold text-base text-[var(--cf-text)] flex items-center gap-2">
-            <Wrench className="w-4 h-4 text-[#2563eb]" />
-            Media Binaries & Environment
-          </h2>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => void onRefreshBinaries()}
-              className="cf-btn-secondary px-3 py-1.5 rounded-lg text-xs cursor-pointer"
-            >
-              Re-Scan
-            </button>
-            <button
-              type="button"
-              onClick={() => void onInstallYtDlp()}
-              disabled={installingYtDlp}
-              className="cf-btn-primary px-3.5 py-1.5 rounded-lg text-xs flex items-center gap-1.5 cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              {installingYtDlp ? 'Downloading...' : binaries?.ytDlpInstalled ? 'Update yt-dlp' : 'Install yt-dlp'}
-            </button>
-          </div>
-        </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-5 border-t border-[var(--cf-border)]">
+            <div>
+              <div className="text-xs font-medium text-[var(--cf-text-muted)] mb-1.5">
+                Hugging Face Token (ClipsAI Pyannote) {form.hasHuggingFaceToken ? '(Saved)' : ''}
+              </div>
+              <input
+                type="password"
+                value={hfToken}
+                onChange={(e) => setHfToken(e.target.value)}
+                placeholder={form.hasHuggingFaceToken ? '•••••••• (Saved)' : 'hf_...'}
+                className="cf-input w-full h-10 px-3.5 rounded-xl text-xs"
+              />
+            </div>
 
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-xs">
-          {[
-            { name: 'yt-dlp', ok: binaries?.ytDlpInstalled, detail: binaries?.ytDlpVersion || 'Click Install yt-dlp' },
-            { name: 'FFmpeg (Bundled)', ok: binaries?.ffmpegInstalled, detail: binaries?.ffmpegInstalled ? 'Ready' : 'Missing' },
-            { name: 'FFprobe (Bundled)', ok: binaries?.ffprobeInstalled, detail: binaries?.ffprobeInstalled ? 'Ready' : 'Missing' },
-            { name: 'Python 3', ok: binaries?.pythonInstalled, detail: binaries?.pythonVersion || 'Optional (ClipsAI)' },
-            { name: 'ClipsAI Python', ok: binaries?.clipsAiInstalled, detail: binaries?.clipsAiInstalled ? 'Installed' : 'Using Local Fast' },
-            { name: 'NVIDIA CUDA', ok: binaries?.hasNvidiaGpu, detail: binaries?.hasNvidiaGpu ? 'CUDA Ready' : 'CPU Mode' },
-          ].map((b) => (
-            <div key={b.name} className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-3 flex items-start gap-2.5">
-              {b.ok ? (
-                <CheckCircle2 className="w-4 h-4 text-[#16a34a] shrink-0 mt-0.5" />
-              ) : (
-                <XCircle className="w-4 h-4 text-[var(--cf-text-muted)] shrink-0 mt-0.5" />
-              )}
-              <div className="min-w-0">
-                <div className="font-bold text-[var(--cf-text)]">{b.name}</div>
-                <div className="text-[11px] text-[var(--cf-text-muted)] truncate">{b.detail}</div>
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <div className="text-xs font-medium text-[var(--cf-text-muted)] mb-1.5">Min Sec</div>
+                <input
+                  type="number"
+                  value={form.minClipSec}
+                  onChange={(e) => setForm({ ...form, minClipSec: Number(e.target.value) })}
+                  className="cf-input w-full h-10 px-3 rounded-xl text-xs font-mono-code"
+                />
+              </div>
+              <div>
+                <div className="text-xs font-medium text-[var(--cf-text-muted)] mb-1.5">Max Sec</div>
+                <input
+                  type="number"
+                  value={form.maxClipSec}
+                  onChange={(e) => setForm({ ...form, maxClipSec: Number(e.target.value) })}
+                  className="cf-input w-full h-10 px-3 rounded-xl text-xs font-mono-code"
+                />
+              </div>
+              <div>
+                <div className="text-xs font-medium text-[var(--cf-text-muted)] mb-1.5">Max Clips</div>
+                <input
+                  type="number"
+                  value={form.maxClipsPerVideo}
+                  onChange={(e) => setForm({ ...form, maxClipsPerVideo: Number(e.target.value) })}
+                  className="cf-input w-full h-10 px-3 rounded-xl text-xs font-mono-code"
+                />
               </div>
             </div>
-          ))}
+          </div>
         </div>
-      </div>
+      )}
 
-      {/* Autopilot & Storage */}
-      <div className="cf-card rounded-2xl p-5 space-y-4 text-xs">
-        <h2 className="font-display font-bold text-base text-[var(--cf-text)]">Autopilot, Schedule & Storage</h2>
+      {/* SECTION 3: Media Binaries */}
+      {section === 'binaries' && (
+        <div className="animate-cf-page cf-card rounded-2xl p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-display font-bold text-base text-[var(--cf-text)]">Bundled Media Binaries</h2>
+              <p className="text-xs text-[var(--cf-text-muted)] mt-0.5">
+                FFmpeg & FFprobe ship bundled inside Cliforge. Keep yt-dlp up to date with 1 click.
+              </p>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => void onRefreshBinaries()}
+                className="cf-btn-secondary h-9 px-3.5 rounded-xl text-xs cursor-pointer"
+              >
+                Re-Scan
+              </button>
+              <button
+                type="button"
+                onClick={() => void onInstallYtDlp()}
+                disabled={installingYtDlp}
+                className="cf-btn-primary h-9 px-4 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 shrink-0" />
+                <span>{installingYtDlp ? 'Downloading...' : binaries?.ytDlpInstalled ? 'Update yt-dlp' : 'Install yt-dlp'}</span>
+              </button>
+            </div>
+          </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <label className="space-y-1">
-            <span className="text-[var(--cf-text-muted)]">Daily Posting Slots (24h, comma separated)</span>
-            <input
-              value={slotsText}
-              onChange={(e) => setSlotsText(e.target.value)}
-              placeholder="09:00, 14:00, 19:30"
-              className="cf-input w-full px-3.5 py-2 rounded-xl font-mono-code"
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="text-[var(--cf-text-muted)]">Analytics Poll Interval (minutes)</span>
-            <input
-              type="number"
-              min={5}
-              max={720}
-              value={form.analyticsPollIntervalMin}
-              onChange={(e) => setForm({ ...form, analyticsPollIntervalMin: Number(e.target.value) })}
-              className="cf-input w-full px-3.5 py-2 rounded-xl"
-            />
-          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+            {[
+              { name: 'yt-dlp', ok: binaries?.ytDlpInstalled, detail: binaries?.ytDlpVersion || 'Click Install yt-dlp' },
+              { name: 'FFmpeg (Bundled)', ok: binaries?.ffmpegInstalled, detail: binaries?.ffmpegInstalled ? 'Ready' : 'Missing' },
+              { name: 'FFprobe (Bundled)', ok: binaries?.ffprobeInstalled, detail: binaries?.ffprobeInstalled ? 'Ready' : 'Missing' },
+              { name: 'Python 3', ok: binaries?.pythonInstalled, detail: binaries?.pythonVersion || 'Optional (ClipsAI)' },
+              { name: 'ClipsAI Python', ok: binaries?.clipsAiInstalled, detail: binaries?.clipsAiInstalled ? 'Installed' : 'Using Local Fast' },
+              { name: 'NVIDIA CUDA GPU', ok: binaries?.hasNvidiaGpu, detail: binaries?.hasNvidiaGpu ? 'CUDA Ready' : 'CPU Mode' },
+            ].map((b) => (
+              <div
+                key={b.name}
+                className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-4 flex flex-col justify-between gap-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[var(--cf-text)]">{b.name}</span>
+                  <StatusBadge label={b.ok ? 'Ready' : 'Optional'} tone={b.ok ? 'success' : 'neutral'} />
+                </div>
+                <div className="text-[11px] font-mono-code text-[var(--cf-text-muted)] truncate">{b.detail}</div>
+              </div>
+            ))}
+          </div>
         </div>
+      )}
 
-        <div className="flex items-end gap-2">
-          <label className="flex-1 space-y-1">
-            <span className="text-[var(--cf-text-muted)]">Output Folder (Sources & Clips)</span>
-            <input
-              value={form.outputDirectory}
-              onChange={(e) => setForm({ ...form, outputDirectory: e.target.value })}
-              className="cf-input w-full px-3.5 py-2 rounded-xl font-mono-code"
-            />
-          </label>
-          <button
-            type="button"
-            onClick={() => void handlePickOutputFolder()}
-            className="cf-btn-secondary px-3.5 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer"
-          >
-            <FolderOpen className="w-4 h-4" /> Browse
-          </button>
-        </div>
+      {/* SECTION 4: Automation & Storage */}
+      {section === 'automation' && (
+        <div className="animate-cf-page cf-card rounded-2xl p-6 space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <div className="text-xs font-medium text-[var(--cf-text-muted)] mb-1.5">
+                Daily Auto-Schedule Time Slots (24h, comma separated)
+              </div>
+              <input
+                value={slotsText}
+                onChange={(e) => setSlotsText(e.target.value)}
+                placeholder="09:00, 14:00, 19:30"
+                className="cf-input w-full h-10 px-3.5 rounded-xl text-xs font-mono-code"
+              />
+            </div>
+            <div>
+              <div className="text-xs font-medium text-[var(--cf-text-muted)] mb-1.5">
+                Analytics Auto-Sync Interval (minutes)
+              </div>
+              <input
+                type="number"
+                min={5}
+                max={720}
+                value={form.analyticsPollIntervalMin}
+                onChange={(e) => setForm({ ...form, analyticsPollIntervalMin: Number(e.target.value) })}
+                className="cf-input w-full h-10 px-3.5 rounded-xl text-xs font-mono-code"
+              />
+            </div>
+          </div>
 
-        <div className="flex flex-wrap gap-6 pt-2 text-[var(--cf-text-2)]">
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
+          <div className="flex items-end gap-3 pt-4 border-t border-[var(--cf-border)]">
+            <div className="flex-1">
+              <div className="text-xs font-medium text-[var(--cf-text-muted)] mb-1.5">
+                Rendered Clips & Sources Output Folder
+              </div>
+              <input
+                value={form.outputDirectory}
+                onChange={(e) => setForm({ ...form, outputDirectory: e.target.value })}
+                className="cf-input w-full h-10 px-3.5 rounded-xl text-xs font-mono-code"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => void handlePickOutputFolder()}
+              className="cf-btn-secondary h-10 px-4 rounded-xl text-xs flex items-center gap-2 cursor-pointer shrink-0"
+            >
+              <FolderOpen className="w-4 h-4 shrink-0" />
+              <span>Browse</span>
+            </button>
+          </div>
+
+          <div className="space-y-4 pt-5 border-t border-[var(--cf-border)]">
+            <ToggleSwitch
               checked={form.autopilotEnabled}
-              onChange={(e) => setForm({ ...form, autopilotEnabled: e.target.checked })}
-              className="accent-[#1d4ed8] w-4 h-4"
+              onChange={(val) => setForm({ ...form, autopilotEnabled: val })}
+              label="Watchlist Autopilot Background Poller"
+              description="Automatically checks watchlist channels for new videos and triggers clipping."
             />
-            Enable Watchlist Autopilot Poller
-          </label>
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
+            <ToggleSwitch
               checked={form.minimizeToTray}
-              onChange={(e) => setForm({ ...form, minimizeToTray: e.target.checked })}
-              className="accent-[#1d4ed8] w-4 h-4"
+              onChange={(val) => setForm({ ...form, minimizeToTray: val })}
+              label="Keep Running in Windows System Tray"
+              description="Allows scheduled posts and analytics polling to run quietly when the window is closed."
             />
-            Minimize to Windows System Tray on close
-          </label>
+          </div>
         </div>
-      </div>
+      )}
     </form>
   );
 };

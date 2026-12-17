@@ -17,7 +17,7 @@ export const ToastStack: React.FC<{
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed bottom-16 right-5 z-50 flex flex-col gap-2.5 w-[370px] max-w-[calc(100vw-2rem)]">
+    <div className="fixed bottom-16 right-6 z-50 flex flex-col gap-3 w-[380px] max-w-[calc(100vw-2rem)]">
       {toasts.map((t) => {
         const stripe =
           t.tone === 'error'
@@ -37,25 +37,25 @@ export const ToastStack: React.FC<{
         return (
           <div
             key={t.id}
-            className="animate-cf-toast flex overflow-hidden rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] shadow-xl"
+            className="animate-cf-toast flex overflow-hidden rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] shadow-2xl"
           >
             <div className={`w-1.5 shrink-0 ${stripe}`} />
-            <div className="flex-1 p-3.5 min-w-0">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
+            <div className="flex-1 p-4 min-w-0">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
                   <Icon className={`w-4 h-4 shrink-0 ${iconColor}`} />
-                  <p className="text-xs font-semibold text-[var(--cf-text)] truncate">{t.title}</p>
+                  <p className="text-xs font-bold text-[var(--cf-text)] truncate">{t.title}</p>
                 </div>
                 <button
                   onClick={() => onDismiss(t.id)}
-                  className="text-[var(--cf-text-muted)] hover:text-[var(--cf-text)] p-0.5 rounded cursor-pointer"
+                  className="text-[var(--cf-text-muted)] hover:text-[var(--cf-text)] p-0.5 rounded cursor-pointer shrink-0"
                   aria-label="Dismiss"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               </div>
               {t.detail && (
-                <p className="text-[11px] text-[var(--cf-text-2)] mt-1 leading-relaxed">
+                <p className="text-xs text-[var(--cf-text-2)] mt-1.5 leading-relaxed">
                   {t.detail}
                 </p>
               )}
@@ -65,7 +65,7 @@ export const ToastStack: React.FC<{
                     t.onAction?.();
                     onDismiss(t.id);
                   }}
-                  className="mt-2.5 px-2.5 py-1 rounded-lg bg-[#1d4ed8] hover:bg-[#2563eb] text-white text-[11px] font-semibold cursor-pointer"
+                  className="mt-3 px-3 py-1.5 rounded-lg bg-[#1d4ed8] hover:bg-[#2563eb] text-white text-xs font-semibold cursor-pointer"
                 >
                   {t.actionLabel}
                 </button>
@@ -86,23 +86,23 @@ export const InlineErrorCard: React.FC<{
   onDismiss?: () => void;
 }> = ({ title, message, actionLabel, onAction, onDismiss }) => (
   <div
-    className="rounded-xl border p-4 flex items-start justify-between gap-3"
+    className="animate-cf-modal rounded-2xl border p-4.5 flex items-start justify-between gap-4"
     style={{
       backgroundColor: 'var(--cf-danger-bg)',
       borderColor: 'var(--cf-danger-border)',
     }}
   >
-    <div className="flex items-start gap-3 min-w-0">
-      <div className="w-8 h-8 rounded-lg bg-[#dc2626] text-white flex items-center justify-center shrink-0">
+    <div className="flex items-start gap-3.5 min-w-0">
+      <div className="w-9 h-9 rounded-xl bg-[#dc2626] text-white flex items-center justify-center shrink-0">
         <AlertCircle className="w-4 h-4" />
       </div>
       <div className="min-w-0">
         <h4 className="text-xs font-bold text-[var(--cf-text)]">{title}</h4>
-        <p className="text-xs text-[var(--cf-text-2)] mt-0.5 leading-relaxed">{message}</p>
+        <p className="text-xs text-[var(--cf-text-2)] mt-1 leading-relaxed">{message}</p>
         {actionLabel && onAction && (
           <button
             onClick={onAction}
-            className="mt-2.5 px-3 py-1.5 rounded-lg bg-[#1d4ed8] hover:bg-[#2563eb] text-white text-xs font-semibold cursor-pointer"
+            className="mt-3 px-3.5 py-1.5 rounded-lg bg-[#1d4ed8] hover:bg-[#2563eb] text-white text-xs font-semibold cursor-pointer"
           >
             {actionLabel}
           </button>
@@ -112,7 +112,7 @@ export const InlineErrorCard: React.FC<{
     {onDismiss && (
       <button
         onClick={onDismiss}
-        className="text-[var(--cf-text-muted)] hover:text-[var(--cf-text)] p-1 rounded cursor-pointer"
+        className="text-[var(--cf-text-muted)] hover:text-[var(--cf-text)] p-1 rounded-lg cursor-pointer shrink-0"
       >
         <X className="w-4 h-4" />
       </button>
@@ -120,15 +120,19 @@ export const InlineErrorCard: React.FC<{
   </div>
 );
 
+/**
+ * Stable, generously spaced placeholder state with fixed minimum height to prevent layout jump.
+ */
 export const EmptyPlaceholder: React.FC<{
   icon: React.FC<{ className?: string }>;
   title: string;
   description: string;
-  steps?: string[];
+  steps?: Array<{ title: string; detail?: string }>;
   primaryLabel?: string;
   onPrimary?: () => void;
   secondaryLabel?: string;
   onSecondary?: () => void;
+  compact?: boolean;
 }> = ({
   icon: Icon,
   title,
@@ -138,34 +142,46 @@ export const EmptyPlaceholder: React.FC<{
   onPrimary,
   secondaryLabel,
   onSecondary,
+  compact = false,
 }) => (
-  <div className="cf-card rounded-2xl p-10 flex flex-col items-center justify-center text-center">
-    <div className="w-12 h-12 rounded-xl bg-[var(--cf-royal-deep)] border border-[var(--cf-royal)] text-white flex items-center justify-center mb-4">
+  <div
+    className={`cf-card rounded-2xl flex flex-col items-center justify-center text-center ${
+      compact ? 'px-6 py-10 min-h-[210px]' : 'px-8 py-12 min-h-[290px]'
+    }`}
+  >
+    <div className="w-12 h-12 rounded-2xl bg-[#172554] border border-[#1d4ed8] text-white flex items-center justify-center mb-5 shrink-0">
       <Icon className="w-5 h-5" />
     </div>
-    <h3 className="font-display text-base font-bold text-[var(--cf-text)]">{title}</h3>
-    <p className="text-xs text-[var(--cf-text-muted)] max-w-md mt-1.5 leading-relaxed">
+    <h3 className="font-display text-lg font-bold text-[var(--cf-text)]">{title}</h3>
+    <p className="text-xs text-[var(--cf-text-muted)] max-w-lg mt-2 leading-relaxed">
       {description}
     </p>
+
     {steps && steps.length > 0 && (
-      <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+      <div className="mt-7 w-full max-w-2xl grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-left">
         {steps.map((s, idx) => (
-          <span
-            key={s}
-            className="text-[11px] px-2.5 py-1 rounded-lg bg-[var(--cf-surface-2)] border border-[var(--cf-border)] text-[var(--cf-text-2)]"
+          <div
+            key={s.title}
+            className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-4 flex flex-col gap-1.5"
           >
-            <strong className="font-mono-code text-[#3b82f6] mr-1">{idx + 1}.</strong>
-            {s}
-          </span>
+            <span className="inline-flex w-6 h-6 rounded-md bg-[#172554] text-white font-mono-code text-[11px] font-bold items-center justify-center">
+              {String(idx + 1).padStart(2, '0')}
+            </span>
+            <div className="text-xs font-bold text-[var(--cf-text)] mt-1">{s.title}</div>
+            {s.detail && (
+              <div className="text-[11px] text-[var(--cf-text-muted)] leading-relaxed">{s.detail}</div>
+            )}
+          </div>
         ))}
       </div>
     )}
+
     {(primaryLabel || secondaryLabel) && (
-      <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+      <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
         {primaryLabel && onPrimary && (
           <button
             onClick={onPrimary}
-            className="cf-btn-primary px-4 py-2 rounded-xl text-xs cursor-pointer"
+            className="cf-btn-primary px-5 py-2.5 rounded-xl text-xs cursor-pointer"
           >
             {primaryLabel}
           </button>
@@ -173,7 +189,7 @@ export const EmptyPlaceholder: React.FC<{
         {secondaryLabel && onSecondary && (
           <button
             onClick={onSecondary}
-            className="cf-btn-secondary px-4 py-2 rounded-xl text-xs cursor-pointer"
+            className="cf-btn-secondary px-5 py-2.5 rounded-xl text-xs cursor-pointer"
           >
             {secondaryLabel}
           </button>

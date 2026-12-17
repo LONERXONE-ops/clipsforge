@@ -271,7 +271,7 @@ export default function App() {
           accounts: accounts.length,
         }}
         updateAvailable={Boolean(updateInfo?.updateAvailable)}
-        currentVersion={updateInfo?.currentVersion ?? '2.0.0'}
+        currentVersion={updateInfo?.currentVersion ?? '2.1.0'}
       />
 
       {/* Inset Rounded Solid Main Canvas */}
@@ -285,7 +285,7 @@ export default function App() {
             syncing={syncing}
           />
 
-          <main className="flex-1 overflow-y-auto px-6 pt-5 min-h-0">
+          <main className="flex-1 overflow-y-auto min-h-0">
             {activeTab === 'dashboard' && (
               <Dashboard
                 sources={sources}

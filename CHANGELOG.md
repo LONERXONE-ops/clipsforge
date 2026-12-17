@@ -2,6 +2,15 @@
 
 All notable changes to **Cliforge** are documented here. Every tagged release automatically builds and publishes Windows installers to [GitHub Releases](https://github.com/LONERXONE-ops/clipsforge/releases).
 
+## [v2.1.0] - 2026-12-17
+
+### UI Craft & UX Overhaul
+- **Custom Solid Dropdowns & Toggle Switches:** Replaced every native browser `<select>` menu and bare checkbox across the app with custom keyboard-accessible `<SelectDropdown />` popovers (with option descriptions, auto viewport flip, and rotating chevrons) and smooth sliding `<ToggleSwitch />` controls.
+- **Generous Spacing & De-Clustered Layout:** Standardized workspace framing (`.cf-page-wrap` with responsive comfortable/compact spacing tokens), aligned `w-10 h-10` icon containers, and consistent top-right `<StatusBadge />` indicators with tabular numbers across every tab.
+- **Stable Placeholders:** Redesigned `EmptyPlaceholder` with fixed minimum heights (zero layout shift) and spacious 3-column numbered step guides.
+- **Persistent Subtle Motion:** Added continuous live-pulse status dots, animated striped active progress bars, staggered card entrances, and smooth dropdown/modal transitions (all honoring Reduced Motion).
+- **Sectioned Settings & Clearer Updates:** Organized Settings into 4 focused tabs (`Appearance & Layout`, `Clipping Engine`, `Media Binaries`, `Automation & Storage`) and added clear explanations distinguishing **Windows Setup Installer (`Cliforge-Setup-*.exe`)** from **Portable App (`Cliforge-Portable-*.exe`)** inside the Updates view.
+
 ## [v2.0.0] - 2026-12-17
 
 ### Redesigned & Improved

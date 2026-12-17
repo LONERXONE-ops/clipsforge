@@ -13,7 +13,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/LONERXONE-ops/clipsforge/ci.yml?branch=main&style=for-the-badge&label=CI%20Build)](https://github.com/LONERXONE-ops/clipsforge/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-172554?style=for-the-badge)](LICENSE)
 
-[**Download Latest Windows App (v2.0.0)**](https://github.com/LONERXONE-ops/clipsforge/releases/latest) · [**Changelog**](CHANGELOG.md) · [**OAuth Sharing Relay**](relay/README.md) · [**Contributing**](CONTRIBUTING.md)
+[**Download Latest Windows App (v2.1.0)**](https://github.com/LONERXONE-ops/clipsforge/releases/latest) · [**Changelog**](CHANGELOG.md) · [**OAuth Sharing Relay**](relay/README.md) · [**Contributing**](CONTRIBUTING.md)
 
 </div>
 
@@ -35,11 +35,11 @@ flowchart LR
 
 ---
 
-## Key Features (`v2.0.0`)
+## Key Features (`v2.1.0`)
 
 | Module | What It Does |
 | :--- | :--- |
-| **Solid Architectural UI & Layout Controls** | Strictly flat, solid colors (**Pure Black `#000000`**, **Royal Dark Blue `#172554` / `#1D4ED8`**, **Crisp White `#FFFFFF`**) with zero glows or gradients. Switch live between **Solid Black** and **Crisp White** canvases, **Expanded Sidebar** vs **Slim Icon Rail**, **Comfortable** vs **Compact** density, persistent **Bottom Pipeline Dock**, and **Reduced Motion**. |
+| **Solid Architectural UI & Layout Controls** | Strictly flat, solid colors (**Pure Black `#000000`**, **Royal Dark Blue `#172554` / `#1D4ED8`**, **Crisp White `#FFFFFF`**) with custom dropdowns, sliding toggle switches, live status indicators, stable empty placeholders, and persistent subtle motion. Switch live between **Solid Black** and **Crisp White** canvases, **Expanded Sidebar** vs **Slim Icon Rail**, **Comfortable** vs **Compact** density, and **Bottom Pipeline Dock**. |
 | **Ingest & Autopilot Watchlist** | 1-click `yt-dlp` binary installer/updater + bundled `FFmpeg`/`FFprobe`. Paste YouTube or Twitch links, import local `.mp4` files, or put channels on an automated polling Watchlist. |
 | **Dual Viral Clipping Engine** | **Fast Local Engine** (instant caption parsing + FFmpeg `ebur128` audio peak scanning + 4-axis viral scoring that runs smoothly on 8 GB RAM without a GPU) **plus** an authentic **Local `ClipsAI` Python Bridge** (`resources/clipsai_worker.py`) and optional **Groq / OpenAI / Gemini** hook boost. |
 | **9:16 Clip Studio** | Local video playback, precise trim controls with `±1s` nudges, 4 framing layouts (**Smart 9:16 Crop**, **Split-Screen Gaming/Cam**, **Blurred Cinema Pad**, **Original 16:9**), and burned-in `.ass` captions (**Royal Solid**, **Monochrome Bold**, **Hormozi Gold**, **Clean Minimal**). |
@@ -63,8 +63,8 @@ flowchart LR
 
 Download directly from the [**Latest GitHub Release**](https://github.com/LONERXONE-ops/clipsforge/releases/latest):
 
-1. **`Cliforge-Setup-2.0.0.exe`** — Full Windows Installer with Desktop & Start Menu shortcuts.
-2. **`Cliforge-Portable-2.0.0.exe`** — Single-file portable app you can run or share immediately.
+1. **`Cliforge-Setup-2.1.0.exe`** — Standard Windows Installer (recommended for daily use; creates Desktop & Start Menu shortcuts and upgrades cleanly).
+2. **`Cliforge-Portable-2.1.0.exe`** — Zero-install Portable App (double-click to run immediately or share easily without installing).
 
 ---
 
