@@ -121,37 +121,6 @@ export class SocialPublisherService {
       throw new Error('Clip video file is not rendered yet. Render the clip before publishing.');
     }
 
-    // Sandbox Demo Account flow (for testing entire UI without live API spend)
-    if (account.connectionType === 'demo_sandbox') {
-      const fakeId = `demo_${post.platform}_${Date.now().toString(36)}`;
-      const baseUrls: Record<string, string> = {
-        youtube: `https://youtube.com/shorts/${fakeId}`,
-        tiktok: `https://www.tiktok.com/${account.handle}/video/${fakeId}`,
-        x: `https://x.com/${account.handle.replace('@', '')}/status/${fakeId}`,
-        postiz: `https://postiz.com/posts/${fakeId}`,
-      };
-      this.db.upsertPostPerformance({
-        scheduledPostId: post.id,
-        accountId: account.id,
-        platform: account.platform,
-        externalPostId: fakeId,
-        title: post.title,
-        publishedAt: new Date().toISOString(),
-        views: 1200 + Math.floor(Math.random() * 8500),
-        likes: 90 + Math.floor(Math.random() * 680),
-        comments: 8 + Math.floor(Math.random() * 48),
-        shares: 12 + Math.floor(Math.random() * 95),
-        avgWatchSec: Math.min(clip.durationSec, Math.round(clip.durationSec * 0.78)),
-        engagementRate: Number((6.2 + Math.random() * 4.5).toFixed(2)),
-        syncedAt: new Date().toISOString(),
-      });
-      return {
-        externalPostId: fakeId,
-        externalPostUrl: baseUrls[post.platform] ?? '',
-        status: 'published',
-      };
-    }
-
     // Studio Session / Public Channel assisted publish: open official upload studio + highlight rendered MP4!
     if (account.connectionType === 'studio_session' || account.connectionType === 'public_channel') {
       const studioUrls: Record<string, string> = {

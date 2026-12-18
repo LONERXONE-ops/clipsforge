@@ -12,7 +12,7 @@ import {
   Settings,
 } from 'lucide-react';
 import type { SidebarMode } from '../types/cliforge';
-import logoIcon from '../assets/logo-icon.png';
+import { BrandMark } from './BrandMark';
 
 export type NavTab =
   | 'dashboard'
@@ -159,7 +159,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           }`}
         >
           <div className="flex items-center gap-3 min-w-0">
-            <img src={logoIcon} alt="Cliforge" className="w-9 h-9 rounded-xl shrink-0" />
+            <BrandMark size="sm" />
             {!isRail && (
               <div className="min-w-0">
                 <div className="font-display font-bold text-[15px] tracking-tight text-white leading-none">

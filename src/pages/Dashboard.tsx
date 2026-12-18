@@ -38,7 +38,6 @@ interface DashboardProps {
   onNavigate: (tab: NavTab) => void;
   onPickLocalVideo: () => Promise<void>;
   onInstallYtDlp: () => Promise<void>;
-  onSeedDemo: () => Promise<void>;
   installingYtDlp: boolean;
 }
 
@@ -53,7 +52,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onNavigate,
   onPickLocalVideo,
   onInstallYtDlp,
-  onSeedDemo,
   installingYtDlp,
 }) => {
   const scheduledCount = posts.filter((p) => p.status === 'scheduled').length;
@@ -166,20 +164,13 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
           <div className="flex flex-wrap items-center gap-2.5">
             {accounts.length === 0 ? (
-              <>
-                <button
-                  onClick={() => onNavigate('accounts')}
-                  className="cf-btn-primary h-10 px-4 rounded-xl text-xs cursor-pointer"
-                >
-                  Link YouTube, TikTok or X
-                </button>
-                <button
-                  onClick={() => void onSeedDemo()}
-                  className="cf-btn-secondary h-10 px-4 rounded-xl text-xs cursor-pointer"
-                >
-                  Preview Demo Data
-                </button>
-              </>
+              <button
+                onClick={() => onNavigate('accounts')}
+                className="cf-btn-primary h-10 px-5 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
+              >
+                <Link2 className="w-4 h-4 shrink-0" />
+                <span>Connect YouTube, TikTok or X</span>
+              </button>
             ) : (
               <div className="flex flex-wrap gap-2">
                 {accounts.slice(0, 3).map((acc) => (

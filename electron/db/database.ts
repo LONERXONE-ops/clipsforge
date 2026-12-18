@@ -199,6 +199,11 @@ export class CliforgeDatabase {
         engagement_rate REAL NOT NULL DEFAULT 0,
         synced_at TEXT NOT NULL
       );
+
+      DELETE FROM analytics_snapshots WHERE account_id IN (SELECT id FROM social_accounts WHERE connection_type = 'demo_sandbox');
+      DELETE FROM post_performance WHERE account_id IN (SELECT id FROM social_accounts WHERE connection_type = 'demo_sandbox');
+      DELETE FROM scheduled_posts WHERE account_id IN (SELECT id FROM social_accounts WHERE connection_type = 'demo_sandbox');
+      DELETE FROM social_accounts WHERE connection_type = 'demo_sandbox';
     `);
   }
 

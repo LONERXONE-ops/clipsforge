@@ -111,8 +111,18 @@ function registerMediaProtocol(): void {
   });
 }
 
+function resolveAppIconPath(): string | undefined {
+  const resDir = getResourcesDir();
+  const ico = path.join(resDir, 'icon.ico');
+  const png = path.join(resDir, 'icon.png');
+  if (process.platform === 'win32' && fs.existsSync(ico)) return ico;
+  if (fs.existsSync(png)) return png;
+  return undefined;
+}
+
 function createWindow(): void {
-  const iconPng = path.join(getResourcesDir(), 'icon.png');
+  const iconPath = resolveAppIconPath();
+  const appIcon = iconPath ? nativeImage.createFromPath(iconPath) : undefined;
   mainWindow = new BrowserWindow({
     width: 1420,
     height: 880,
@@ -120,7 +130,7 @@ function createWindow(): void {
     minHeight: 700,
     backgroundColor: '#000000',
     title: 'Cliforge — Automated Clipping Studio',
-    icon: fs.existsSync(iconPng) ? iconPng : undefined,
+    icon: appIcon && !appIcon.isEmpty() ? appIcon : iconPath,
     frame: false,
     titleBarStyle: 'hidden',
     webPreferences: {
@@ -130,6 +140,9 @@ function createWindow(): void {
       sandbox: false,
     },
   });
+  if (appIcon && !appIcon.isEmpty()) {
+    mainWindow.setIcon(appIcon);
+  }
 
   const devUrl = process.env.CLIFORGE_DEV_URL;
   if (devUrl) {
@@ -153,9 +166,9 @@ function createWindow(): void {
 
 function setupTray(): void {
   try {
-    const iconPng = path.join(getResourcesDir(), 'icon.png');
-    const icon = fs.existsSync(iconPng)
-      ? nativeImage.createFromPath(iconPng).resize({ width: 16, height: 16 })
+    const iconPath = resolveAppIconPath();
+    const icon = iconPath
+      ? nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 })
       : nativeImage.createEmpty();
     tray = new Tray(icon);
     tray.setToolTip('Cliforge — Autopilot & Analytics Active');
@@ -195,6 +208,13 @@ function registerIpcHandlers(): void {
       filters: [{ name: 'Videos', extensions: ['mp4', 'mkv', 'mov', 'webm', 'avi'] }],
     });
     return res.canceled ? null : res.filePaths[0];
+  });
+  ipcMain.handle('dialog:pickVideos', async () => {
+    const res = await dialog.showOpenDialog({
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Videos & Clips', extensions: ['mp4', 'mkv', 'mov', 'webm', 'avi'] }],
+    });
+    return res.canceled ? [] : res.filePaths;
   });
   ipcMain.handle('dialog:pickFolder', async () => {
     const res = await dialog.showOpenDialog({ properties: ['openDirectory'] });
@@ -270,13 +290,71 @@ function registerIpcHandlers(): void {
     return true;
   });
 
-  // Clips
+  // Clips & Direct Clip Library Import
   ipcMain.handle('clips:list', (_e, sourceId?: string) => db.listClips(sourceId));
   ipcMain.handle('clips:update', (_e, id: string, patch) => db.updateClip(id, patch));
   ipcMain.handle('clips:render', (_e, clipId: string) => pipeline.renderClip(clipId));
   ipcMain.handle('clips:delete', (_e, clipId: string) => {
     db.deleteClip(clipId);
     return true;
+  });
+  ipcMain.handle('clips:importFiles', async (_e, filePaths: string[]) => {
+    const settings = db.getSettings(defaultOutputDir);
+    const rootDir = settings.outputDirectory || defaultOutputDir;
+    const imported = [];
+
+    for (const filePath of filePaths) {
+      if (!filePath || !fs.existsSync(filePath)) continue;
+      const meta = await ytdlp.probeLocalFile(filePath);
+      const dur = Math.max(1, Number((meta.durationSec || 30).toFixed(2)));
+      const src = db.createSource({
+        url: filePath,
+        platform: 'local',
+        title: meta.title,
+        channelName: 'Clip Library Import',
+        channelUrl: '',
+        durationSec: dur,
+        thumbnailUrl: '',
+        localVideoPath: filePath,
+        transcriptPath: null,
+        status: 'ready',
+        progress: 100,
+        errorMessage: null,
+        autoMode: false,
+      });
+
+      const thumbDest = path.join(rootDir, 'clips', `thumb-${src.id.slice(0, 8)}.jpg`);
+      const thumbPath = await renderer.extractSourceThumbnail(filePath, thumbDest);
+
+      const clip = db.createClip({
+        sourceId: src.id,
+        title: meta.title,
+        captionText: `${meta.title}\n\n#shorts #clips`,
+        hashtags: '#shorts #clips #viral',
+        startSec: 0,
+        endSec: dur,
+        durationSec: dur,
+        viralScore: 85,
+        scoreBreakdown: { hook: 85, energy: 85, pacing: 85, quotability: 85 },
+        reason: 'Imported directly into Clip Studio Library',
+        engineUsed: 'library_import',
+        framingMode: settings.defaultFraming,
+        cropOffsetX: 0,
+        captionStyle: settings.defaultCaptionStyle,
+        transcriptExcerpt: 'Imported video clip — ready to preview, reframe, or schedule.',
+        cues: [],
+        outputPath: filePath,
+        thumbnailPath: thumbPath,
+        status: 'rendered',
+        renderProgress: 100,
+        errorMessage: null,
+      });
+      imported.push(clip);
+    }
+
+    emitToRenderer({ type: 'source_update', timestamp: new Date().toISOString() });
+    emitToRenderer({ type: 'clip_update', timestamp: new Date().toISOString() });
+    return imported;
   });
 
   // Watchlist
@@ -381,11 +459,13 @@ function registerIpcHandlers(): void {
       tiktok: 'https://www.tiktok.com/tiktokstudio',
       x: 'https://x.com/home',
     };
+    const iconPath = resolveAppIconPath();
     const studioWin = new BrowserWindow({
       width: 1120,
       height: 760,
       backgroundColor: '#000000',
       title: `Cliforge Studio Sign-In — ${platform.toUpperCase()}`,
+      icon: iconPath,
       autoHideMenuBar: true,
       webPreferences: {
         partition: `persist:cliforge-studio-${platform}`,
@@ -421,11 +501,6 @@ function registerIpcHandlers(): void {
   );
   ipcMain.handle('accounts:delete', (_e, id: string) => {
     db.deleteAccount(id);
-    return true;
-  });
-  ipcMain.handle('accounts:seedDemo', () => analytics.seedDemoSandbox());
-  ipcMain.handle('accounts:clearDemo', () => {
-    analytics.clearDemoSandbox();
     return true;
   });
 
@@ -481,6 +556,10 @@ function registerIpcHandlers(): void {
     setTimeout(() => app.quit(), 400);
     return true;
   });
+}
+
+if (process.platform === 'win32') {
+  app.setAppUserModelId('com.cliforge.desktop');
 }
 
 app.whenReady().then(async () => {

@@ -234,19 +234,19 @@ export default function App() {
     }
   };
 
-  const handleSeedDemo = async () => {
-    await window.cliforge.accounts.seedDemo();
-    await refreshAll();
-    pushToast('Demo sandbox accounts loaded', {
-      detail: 'Sample YouTube, TikTok, and X metrics are ready in Analytics.',
-      tone: 'success',
-    });
-  };
-
-  const handleClearDemo = async () => {
-    await window.cliforge.accounts.clearDemo();
-    await refreshAll();
-    pushToast('Demo accounts removed', { tone: 'info' });
+  const handleImportClipsToLibrary = async () => {
+    const files = await window.cliforge.dialog.pickVideos();
+    if (!files || files.length === 0) return;
+    try {
+      const added = await window.cliforge.clips.importFiles(files);
+      await refreshAll();
+      pushToast(`Imported ${added.length} clip(s) into Clip Library`, {
+        detail: 'Switch between clips in Studio or Library Grid to preview, trim, or schedule.',
+        tone: 'success',
+      });
+    } catch (err) {
+      pushToast('Clip import failed', { detail: cleanErrorMessage(err), tone: 'error' });
+    }
   };
 
   const activeJobsCount = sources.filter((s) => s.status === 'downloading' || s.status === 'analyzing').length;
@@ -271,7 +271,7 @@ export default function App() {
           accounts: accounts.length,
         }}
         updateAvailable={Boolean(updateInfo?.updateAvailable)}
-        currentVersion={updateInfo?.currentVersion ?? '2.1.0'}
+        currentVersion={updateInfo?.currentVersion ?? '2.2.0'}
       />
 
       {/* Inset Rounded Solid Main Canvas */}
@@ -298,7 +298,6 @@ export default function App() {
                 onNavigate={setActiveTab}
                 onPickLocalVideo={() => handlePickLocalVideo(false)}
                 onInstallYtDlp={handleInstallYtDlp}
-                onSeedDemo={handleSeedDemo}
                 installingYtDlp={installingYtDlp}
               />
             )}
@@ -373,6 +372,7 @@ export default function App() {
                   await window.cliforge.clips.delete(id);
                   await refreshAll();
                 }}
+                onImportClips={handleImportClipsToLibrary}
                 onScheduleClip={async (input) => {
                   await window.cliforge.schedule.create(input);
                   await refreshAll();
@@ -447,8 +447,6 @@ export default function App() {
                   setSettings(st);
                 }}
                 onSaveSettings={(patch) => handleSaveSettings(patch, false)}
-                onSeedDemo={handleSeedDemo}
-                onClearDemo={handleClearDemo}
               />
             )}
 
@@ -457,7 +455,6 @@ export default function App() {
                 accounts={accounts}
                 isLight={settings?.themeMode === 'solid_light'}
                 onSyncAll={handleSyncAnalytics}
-                onSeedDemo={handleSeedDemo}
                 onGoToAccounts={() => setActiveTab('accounts')}
                 syncing={syncing}
                 refreshToken={analyticsTick}
@@ -513,11 +510,12 @@ export default function App() {
             )}
           </main>
 
-          {/* Voxie-Inspired Persistent Bottom Status Dock */}
+          {/* Refined Bottom Status & Transport Dock */}
           {(settings?.showBottomDock ?? true) && (
             <BottomDock
               sources={sources}
               clips={clips}
+              posts={posts}
               binaries={binaries}
               autopilotEnabled={settings?.autopilotEnabled ?? true}
               onToggleAutopilot={() =>

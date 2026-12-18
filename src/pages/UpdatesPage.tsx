@@ -11,7 +11,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import type { ReleaseAsset, UpdateCheckResult } from '../types/cliforge';
-import logoIcon from '../assets/logo-icon.png';
+import { BrandMark } from '../components/BrandMark';
 import { InlineErrorCard } from '../components/FeedbackUI';
 import { StatusBadge } from '../components/SelectDropdown';
 
@@ -104,12 +104,12 @@ export const UpdatesPage: React.FC<UpdatesPageProps> = ({
       <div className="cf-card rounded-2xl p-6">
         <div className="flex flex-wrap items-center justify-between gap-5">
           <div className="flex items-center gap-4">
-            <img src={logoIcon} alt="Cliforge" className="w-14 h-14 rounded-2xl shrink-0" />
+            <BrandMark size="lg" />
             <div>
               <div className="flex items-center gap-3">
                 <h2 className="font-display text-lg font-bold text-[var(--cf-text)]">Cliforge Desktop</h2>
                 <span className="font-mono-code text-xs font-bold px-2.5 py-0.5 rounded-md bg-[#172554] text-white">
-                  v{updateInfo?.currentVersion ?? '2.1.0'}
+                  v{updateInfo?.currentVersion ?? '2.2.0'}
                 </span>
               </div>
 

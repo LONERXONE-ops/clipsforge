@@ -13,7 +13,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/LONERXONE-ops/clipsforge/ci.yml?branch=main&style=for-the-badge&label=CI%20Build)](https://github.com/LONERXONE-ops/clipsforge/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-172554?style=for-the-badge)](LICENSE)
 
-[**Download Latest Windows App (v2.1.0)**](https://github.com/LONERXONE-ops/clipsforge/releases/latest) · [**Changelog**](CHANGELOG.md) · [**OAuth Sharing Relay**](relay/README.md) · [**Contributing**](CONTRIBUTING.md)
+[**Download Latest Windows App (v2.2.0)**](https://github.com/LONERXONE-ops/clipsforge/releases/latest) · [**Changelog**](CHANGELOG.md) · [**OAuth Sharing Relay**](relay/README.md) · [**Contributing**](CONTRIBUTING.md)
 
 </div>
 
@@ -35,15 +35,15 @@ flowchart LR
 
 ---
 
-## Key Features (`v2.1.0`)
+## Key Features (`v2.2.0`)
 
 | Module | What It Does |
 | :--- | :--- |
-| **Solid Architectural UI & Layout Controls** | Strictly flat, solid colors (**Pure Black `#000000`**, **Royal Dark Blue `#172554` / `#1D4ED8`**, **Crisp White `#FFFFFF`**) with custom dropdowns, sliding toggle switches, live status indicators, stable empty placeholders, and persistent subtle motion. Switch live between **Solid Black** and **Crisp White** canvases, **Expanded Sidebar** vs **Slim Icon Rail**, **Comfortable** vs **Compact** density, and **Bottom Pipeline Dock**. |
+| **Solid Architectural UI & Layout Controls** | Strictly flat, solid colors (**Pure Black `#000000`**, **Royal Dark Blue `#172554` / `#1D4ED8`**, **Crisp White `#FFFFFF`**) with crisp custom `BrandMark` & Windows taskbar `.ico`, custom dropdowns, sliding toggle switches, calm bottom status dock, stable empty placeholders, and persistent subtle motion. Switch live between **Solid Black** and **Crisp White** canvases and **Expanded Sidebar** vs **Slim Icon Rail**. |
 | **Ingest & Autopilot Watchlist** | 1-click `yt-dlp` binary installer/updater + bundled `FFmpeg`/`FFprobe`. Paste YouTube or Twitch links, import local `.mp4` files, or put channels on an automated polling Watchlist. |
 | **Dual Viral Clipping Engine** | **Fast Local Engine** (instant caption parsing + FFmpeg `ebur128` audio peak scanning + 4-axis viral scoring that runs smoothly on 8 GB RAM without a GPU) **plus** an authentic **Local `ClipsAI` Python Bridge** (`resources/clipsai_worker.py`) and optional **Groq / OpenAI / Gemini** hook boost. |
-| **9:16 Clip Studio** | Local video playback, precise trim controls with `±1s` nudges, 4 framing layouts (**Smart 9:16 Crop**, **Split-Screen Gaming/Cam**, **Blurred Cinema Pad**, **Original 16:9**), and burned-in `.ass` captions (**Royal Solid**, **Monochrome Bold**, **Hormozi Gold**, **Clean Minimal**). |
-| **Zero-Key & OAuth Social Connectors** | Guided 3-tab connector right inside the app: **(1) Instant Zero-Key** — monitor real YouTube/TikTok views by `@handle` or open the built-in persistent Studio Sign-In window; **(2) Direct OAuth 2.0** — guided inline Google/TikTok/X auto-upload setup encrypted with Windows DPAPI; **(3) 1-Click Postiz Bridge**. |
+| **Multi-Clip Studio & Library** | Import multiple clips directly into your library, filter by `All / Ready / Drafts / Scheduled`, search clips, switch between **Studio Split** and **Library Grid** views, glide through clips with **Prev / Next**, batch render drafts, and export 1080×1920 vertical videos with burned-in `.ass` captions. |
+| **Guided Social Connectors** | Step-by-step expandable dropdown instructions for every method — **(1) Instant Zero-Key** (public handle view monitoring + built-in persistent Studio Sign-In), **(2) Direct OAuth 2.0** (encrypted via Windows DPAPI), and **(3) 1-Click Postiz Bridge**. |
 | **Multi-Account Analytics Monitor** | Real-time tracking of Views, Followers/Subscribers, Likes, Comments, Shares, Engagement Rate, 7D/14D/30D trajectory line charts, Best Posting Hours bar chart, and Top Performing Clips leaderboard. |
 | **Built-In Updates Section** | Checks `LONERXONE-ops/clipsforge` GitHub Releases automatically, shows full release notes, downloads updated Windows `.exe` installers in-app with live progress, and installs with 1 click. |
 
@@ -63,8 +63,8 @@ flowchart LR
 
 Download directly from the [**Latest GitHub Release**](https://github.com/LONERXONE-ops/clipsforge/releases/latest):
 
-1. **`Cliforge-Setup-2.1.0.exe`** — Standard Windows Installer (recommended for daily use; creates Desktop & Start Menu shortcuts and upgrades cleanly).
-2. **`Cliforge-Portable-2.1.0.exe`** — Zero-install Portable App (double-click to run immediately or share easily without installing).
+1. **`Cliforge-Setup-2.2.0.exe`** — Standard Windows Installer (recommended for daily use; creates Desktop & Start Menu shortcuts and upgrades cleanly).
+2. **`Cliforge-Portable-2.2.0.exe`** — Zero-install Portable App (double-click to run immediately or share easily without installing).
 
 ---
 

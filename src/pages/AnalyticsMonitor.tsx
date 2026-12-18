@@ -20,7 +20,6 @@ interface AnalyticsMonitorProps {
   accounts: SocialAccount[];
   isLight: boolean;
   onSyncAll: () => Promise<void>;
-  onSeedDemo: () => Promise<void>;
   onGoToAccounts: () => void;
   syncing: boolean;
   refreshToken: number;
@@ -30,7 +29,6 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
   accounts,
   isLight,
   onSyncAll,
-  onSeedDemo,
   onGoToAccounts,
   syncing,
   refreshToken,
@@ -120,16 +118,14 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
         <EmptyPlaceholder
           icon={BarChart3}
           title="No accounts being monitored yet"
-          description="Link any YouTube, TikTok, or X handle in Social Accounts (zero API keys needed for public channel view monitoring) or load demo analytics."
+          description="Connect any YouTube, TikTok, or X handle in Social Accounts (zero API keys needed for public channel view monitoring) to begin tracking live growth."
           steps={[
-            { title: 'Link Handle', detail: 'Add your YouTube or TikTok handle in Social Accounts.' },
-            { title: 'Auto-Sync', detail: 'Cliforge snapshots views and engagement periodically.' },
-            { title: 'Spot Winners', detail: 'See which hooks and posting times drive the most views.' },
+            { title: 'Link Account', detail: 'Add your YouTube, TikTok, or X handle in Social Accounts.' },
+            { title: 'Auto-Sync', detail: 'Cliforge records periodic snapshots of views and engagement.' },
+            { title: 'Track Winners', detail: 'See which hooks and posting slots drive the highest views.' },
           ]}
           primaryLabel="Connect Social Account"
           onPrimary={onGoToAccounts}
-          secondaryLabel="Load Demo Analytics"
-          onSecondary={() => void onSeedDemo()}
         />
       ) : (
         <>

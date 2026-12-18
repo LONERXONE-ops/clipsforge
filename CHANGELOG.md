@@ -2,6 +2,16 @@
 
 All notable changes to **Cliforge** are documented here. Every tagged release automatically builds and publishes Windows installers to [GitHub Releases](https://github.com/LONERXONE-ops/clipsforge/releases).
 
+## [v2.2.0] - 2026-12-18
+
+### Fixed & Upgraded
+- **Real Windows Taskbar & `.exe` Icon Fixed:** Replaced the default Electron atom taskbar icon by bundling a 6-size `icon.ico` (`256px` down to `16px`), configuring `app.setAppUserModelId('com.cliforge.desktop')`, loading `icon.ico` directly into `BrowserWindow` & `Tray`, and patching `Cliforge.exe`'s PE icon & metadata via an `rcedit` `afterPack` hook (`scripts/after-pack.cjs`).
+- **Crisp In-App Logo (`BrandMark`):** Eliminated double-rounded corner clipping by rendering the transparent pure-white `clip` mark inside a razor-sharp CSS solid Royal Dark Blue container (`BrandMark.tsx`) and generating a clean borderless squircle `icon.png`.
+- **Multi-Clip Studio Library & Quick Switcher:** Added **Import Clips to Library** (multi-file video picker), **Library Filter Tabs** (`All`, `Ready / Done`, `Drafts`, `Scheduled & Posted`), **Search**, **Studio Split vs Library Grid View**, **Batch Render Drafts**, and **Prev / Next Clip** switcher controls.
+- **Redesigned Bottom Status Dock:** Replaced cluttered colored pills with a calm, structured studio bar featuring live status/progress on the left, subtle monochrome diagnostics in the center, and clip/queue counters + compact Autopilot switch on the right.
+- **Demo Accounts Completely Removed:** Purged all demo account UI buttons and backend seeders, and automatically cleaned up existing `demo_sandbox` rows from local SQLite on upgrade.
+- **Enhanced Social Connectors + Step-by-Step Dropdown Guides:** Added collapsible instruction dropdowns on the Social Accounts page and inside every platform's Connect Modal tab (`Instant No-Keys`, `OAuth Auto-Post`, `Postiz Bridge`) tailored specifically to YouTube Shorts, TikTok, and X.
+
 ## [v2.1.0] - 2026-12-17
 
 ### UI Craft & UX Overhaul

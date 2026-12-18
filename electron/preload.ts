@@ -23,6 +23,7 @@ const cliforgeApi = {
   },
   dialog: {
     pickVideo: (): Promise<string | null> => ipcRenderer.invoke('dialog:pickVideo'),
+    pickVideos: (): Promise<string[]> => ipcRenderer.invoke('dialog:pickVideos'),
     pickFolder: (): Promise<string | null> => ipcRenderer.invoke('dialog:pickFolder'),
   },
   shell: {
@@ -62,6 +63,7 @@ const cliforgeApi = {
       ipcRenderer.invoke('clips:update', id, patch),
     render: (clipId: string): Promise<ClipItem> => ipcRenderer.invoke('clips:render', clipId),
     delete: (clipId: string): Promise<boolean> => ipcRenderer.invoke('clips:delete', clipId),
+    importFiles: (filePaths: string[]): Promise<ClipItem[]> => ipcRenderer.invoke('clips:importFiles', filePaths),
   },
   watchlist: {
     list: (): Promise<WatchlistChannel[]> => ipcRenderer.invoke('watchlist:list'),
@@ -85,8 +87,6 @@ const cliforgeApi = {
     connectPostiz: (apiKey: string, baseUrl: string): Promise<SocialAccount[]> =>
       ipcRenderer.invoke('accounts:connectPostiz', apiKey, baseUrl),
     delete: (id: string): Promise<boolean> => ipcRenderer.invoke('accounts:delete', id),
-    seedDemo: (): Promise<SocialAccount[]> => ipcRenderer.invoke('accounts:seedDemo'),
-    clearDemo: (): Promise<boolean> => ipcRenderer.invoke('accounts:clearDemo'),
   },
   schedule: {
     list: (): Promise<ScheduledPost[]> => ipcRenderer.invoke('schedule:list'),

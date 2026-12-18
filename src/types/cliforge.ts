@@ -91,8 +91,8 @@ export interface SocialAccount {
   handle: string;
   avatarUrl: string;
   externalAccountId: string;
-  connectionType: 'oauth_direct' | 'studio_session' | 'public_channel' | 'postiz_bridge' | 'demo_sandbox';
-  status: 'connected' | 'expired' | 'error' | 'demo';
+  connectionType: 'oauth_direct' | 'studio_session' | 'public_channel' | 'postiz_bridge';
+  status: 'connected' | 'expired' | 'error';
   followers: number;
   totalViews: number;
   totalLikes: number;
