@@ -2,6 +2,19 @@
 
 All notable changes to **Cliforge** are documented here. Every tagged release automatically builds and publishes Windows installers to [GitHub Releases](https://github.com/LONERXONE-ops/clipsforge/releases).
 
+## [v2.4.0] - 2026-12-18
+
+### Fixed & Upgraded
+- **Fixed Studio Sign-In Publishing Confusion & False "Published" Status:**
+  - Previously, clicking Publish on a Studio Sign-In account opened `studio.youtube.com` externally, marked the clip as `published`, and showed `"Publish action completed"` even though YouTube hadn't received the file yet.
+  - Now, Studio accounts open the **direct YouTube Studio Upload Dialog (`studio.youtube.com/channel/UC.../videos/upload?d=ud`)** inside Cliforge's already signed-in Studio window, highlight the rendered MP4 in Explorer, copy the Title/Description/Hashtags to clipboard, mark status honestly as **`Awaiting Studio Upload`**, and open a **Guided Studio Upload Handoff Modal** (`StudioUploadModal.tsx`) with 1-click Copy buttons, Reveal MP4, and **Mark as Published**.
+  - Direct OAuth (100% Free YouTube Data API v3) and Postiz accounts continue uploading directly in the background and only mark **`Published`** once the platform returns a real live post URL.
+- **Redesigned Clip Studio, Review & Editor (`ClipStudio.tsx`):**
+  - Eliminated vertical preview/button clipping on laptop displays with a spacious, natural multi-panel layout: framed **Clip Library**, **Clip Review & Preview** (with 4-axis Viral Score breakdown bars, visual source timeline range bar, timecode strip, and precision `-1s/+1s` trim steppers), **9:16 Framing & Burned-In Captions**, and **Post Details & Transcript** (with 100-char YouTube title counter).
+  - Upgraded publishing controls with dedicated **Schedule** and **Publish Now** buttons and a redesigned **Publish & Schedule Modal** featuring explicit **1. Where to Publish**, **2. Action Mode (`Publish Now` that actually publishes immediately vs `Schedule for Later`)**, an expanded **Where & When to Schedule** panel showing daily peak slots & custom datetime picker, **3. Visibility**, and an inline **Render 9:16 MP4 Now** gate if the clip isn't rendered yet.
+- **Consolidated All Customization Controls Into Settings:** Removed the floating `Layout` popover from `TopBar.tsx` and moved default clip framing & caption preferences directly into **Settings → Appearance & Layout** so all appearance and workspace customization lives cleanly in one place.
+- **Upgraded Section Headers & Postiz/OAuth Clarity:** Introduced reusable `<PageHeader />` and `<PanelHeader />` components across every workspace page, clarified Postiz Cloud subscription vs Free Direct YouTube OAuth in Social Accounts, and auto-refreshed the Bottom Dock `yt-dlp` status indicator after downloads.
+
 ## [v2.3.0] - 2026-12-18
 
 ### Fixed & Upgraded

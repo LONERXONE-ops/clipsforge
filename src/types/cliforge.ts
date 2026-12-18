@@ -120,10 +120,26 @@ export interface ScheduledPost {
   publishedAt: string | null;
   externalPostId: string | null;
   externalPostUrl: string | null;
-  status: 'scheduled' | 'publishing' | 'published' | 'failed' | 'draft_inbox';
+  status: 'scheduled' | 'publishing' | 'published' | 'failed' | 'draft_inbox' | 'awaiting_upload';
   retryCount: number;
   errorMessage: string | null;
   createdAt: string;
+}
+
+export interface PublishOutcome {
+  postId: string;
+  clipId: string;
+  mode: 'direct_api' | 'studio_assisted';
+  status: 'published' | 'draft_inbox' | 'awaiting_upload';
+  externalPostUrl: string;
+  videoPath: string;
+  title: string;
+  description: string;
+  hashtags: string;
+  platform: SocialPlatform;
+  accountHandle: string;
+  accountDisplayName: string;
+  message: string;
 }
 
 export interface AnalyticsSnapshot {

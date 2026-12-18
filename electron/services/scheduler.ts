@@ -3,6 +3,7 @@ import type { SocialPublisherService } from './publishers';
 import type { AnalyticsMonitorService } from './analytics';
 import type { YtDlpService } from './ytdlp';
 import type { PipelineOrchestrator, EventEmitterFn } from './pipeline';
+import type { PublishOutcome } from '../../src/types/cliforge';
 
 export class BackgroundScheduler {
   private postTimer: NodeJS.Timeout | null = null;
@@ -41,7 +42,7 @@ export class BackgroundScheduler {
     this.analyticsTimer = null;
   }
 
-  async publishPostNow(postId: string): Promise<void> {
+  async publishPostNow(postId: string): Promise<PublishOutcome> {
     const post = this.db.getScheduledPost(postId);
     if (!post) throw new Error('Scheduled post not found');
 
@@ -50,23 +51,56 @@ export class BackgroundScheduler {
 
     try {
       const result = await this.publishers.publishScheduledPost(post);
+      const isFullyPublished = result.status === 'published';
+
       this.db.updateScheduledPost(post.id, {
         status: result.status,
-        publishedAt: new Date().toISOString(),
+        publishedAt: isFullyPublished ? new Date().toISOString() : null,
         externalPostId: result.externalPostId,
         externalPostUrl: result.externalPostUrl,
         errorMessage: null,
       });
-      this.db.updateClip(post.clipId, { status: 'published' });
-      this.emit({
-        type: 'log',
-        level: 'success',
-        message: `Published "${post.title}" to ${post.platform.toUpperCase()} (${post.accountHandle || ''}).`,
-        timestamp: new Date().toISOString(),
-      });
+
+      if (isFullyPublished) {
+        this.db.updateClip(post.clipId, { status: 'published' });
+        this.emit({
+          type: 'log',
+          level: 'success',
+          message: `Published "${post.title}" to ${post.platform.toUpperCase()} (${result.accountHandle}).`,
+          timestamp: new Date().toISOString(),
+        });
+      } else {
+        this.db.updateClip(post.clipId, { status: 'scheduled' });
+        this.emit({
+          type: 'log',
+          level: 'info',
+          message:
+            result.mode === 'studio_assisted'
+              ? `Opened ${post.platform.toUpperCase()} Studio Upload for "${post.title}" — drop the highlighted MP4 and click Mark Published once uploaded.`
+              : `Uploaded "${post.title}" to ${post.platform.toUpperCase()} Drafts Inbox for review.`,
+          timestamp: new Date().toISOString(),
+        });
+      }
+
       this.emit({ type: 'post_update', id: post.id, timestamp: new Date().toISOString() });
       this.emit({ type: 'clip_update', id: post.clipId, timestamp: new Date().toISOString() });
       this.emit({ type: 'analytics_update', timestamp: new Date().toISOString() });
+
+      return {
+        postId: post.id,
+        clipId: post.clipId,
+        mode: result.mode,
+        status: result.status,
+        externalPostUrl: result.externalPostUrl,
+        videoPath: result.videoPath,
+        title: post.title,
+        description: post.description,
+        hashtags: post.hashtags,
+        platform: post.platform,
+        accountHandle: result.accountHandle,
+        accountDisplayName: result.accountDisplayName,
+        message: result.message,
+      };
     } catch (err: any) {
       const retries = post.retryCount + 1;
       this.db.updateScheduledPost(post.id, {
@@ -83,6 +117,26 @@ export class BackgroundScheduler {
       this.emit({ type: 'post_update', id: post.id, timestamp: new Date().toISOString() });
       throw err;
     }
+  }
+
+  markPostPublished(postId: string): void {
+    const post = this.db.getScheduledPost(postId);
+    if (!post) throw new Error('Post not found');
+    const now = new Date().toISOString();
+    this.db.updateScheduledPost(post.id, {
+      status: 'published',
+      publishedAt: now,
+      errorMessage: null,
+    });
+    this.db.updateClip(post.clipId, { status: 'published' });
+    this.emit({
+      type: 'log',
+      level: 'success',
+      message: `Marked "${post.title}" as published on ${post.platform.toUpperCase()}.`,
+      timestamp: now,
+    });
+    this.emit({ type: 'post_update', id: post.id, timestamp: now });
+    this.emit({ type: 'clip_update', id: post.clipId, timestamp: now });
   }
 
   private async tickScheduledPosts(): Promise<void> {

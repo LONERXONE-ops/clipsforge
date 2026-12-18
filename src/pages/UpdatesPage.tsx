@@ -13,6 +13,7 @@ import {
 import type { ReleaseAsset, UpdateCheckResult } from '../types/cliforge';
 import { BrandMark } from '../components/BrandMark';
 import { InlineErrorCard } from '../components/FeedbackUI';
+import { PageHeader } from '../components/SectionHeader';
 import { StatusBadge } from '../components/SelectDropdown';
 
 interface UpdatesPageProps {
@@ -59,37 +60,36 @@ export const UpdatesPage: React.FC<UpdatesPageProps> = ({
 
   return (
     <div className="animate-cf-page cf-page-wrap flex flex-col cf-section-gap max-w-5xl">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-[var(--cf-text)]">Updates & Releases</h1>
-          <p className="text-xs text-[var(--cf-text-muted)] mt-1">
-            Connected to GitHub Releases (<span className="font-mono-code text-[var(--cf-text-2)]">LONERXONE-ops/clipsforge</span>).
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2.5">
-          <button
-            onClick={() =>
-              void window.cliforge.shell.openExternal(
-                updateInfo?.repoUrl ? `${updateInfo.repoUrl}/releases` : 'https://github.com/LONERXONE-ops/clipsforge/releases',
-              )
-            }
-            className="cf-btn-secondary h-9 px-4 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
-          >
-            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-            <span>GitHub Releases</span>
-          </button>
-          <button
-            onClick={() => void onCheckUpdates()}
-            disabled={checking}
-            className="cf-btn-primary h-9 px-4 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${checking ? 'animate-spin' : ''}`} />
-            <span>{checking ? 'Checking...' : 'Check for Updates'}</span>
-          </button>
-        </div>
-      </div>
+      {/* Page Header */}
+      <PageHeader
+        eyebrow="App Distribution"
+        icon={ArrowDownToLine}
+        title="Updates & Releases"
+        subtitle="Connected to GitHub Releases (LONERXONE-ops/clipsforge) for verified Windows installers."
+        actions={
+          <div className="flex items-center gap-2.5">
+            <button
+              onClick={() =>
+                void window.cliforge.shell.openExternal(
+                  updateInfo?.repoUrl ? `${updateInfo.repoUrl}/releases` : 'https://github.com/LONERXONE-ops/clipsforge/releases',
+                )
+              }
+              className="cf-btn-secondary h-9 px-4 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
+            >
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+              <span>GitHub Releases</span>
+            </button>
+            <button
+              onClick={() => void onCheckUpdates()}
+              disabled={checking}
+              className="cf-btn-primary h-9 px-4 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${checking ? 'animate-spin' : ''}`} />
+              <span>{checking ? 'Checking...' : 'Check for Updates'}</span>
+            </button>
+          </div>
+        }
+      />
 
       {updateInfo?.error && (
         <InlineErrorCard
@@ -109,7 +109,7 @@ export const UpdatesPage: React.FC<UpdatesPageProps> = ({
               <div className="flex items-center gap-3">
                 <h2 className="font-display text-lg font-bold text-[var(--cf-text)]">Cliforge Desktop</h2>
                 <span className="font-mono-code text-xs font-bold px-2.5 py-0.5 rounded-md bg-[#172554] text-white">
-                  v{updateInfo?.currentVersion ?? '2.3.0'}
+                  v{updateInfo?.currentVersion ?? '2.4.0'}
                 </span>
               </div>
 

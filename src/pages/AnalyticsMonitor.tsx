@@ -15,6 +15,7 @@ import type { AnalyticsOverview, SocialAccount } from '../types/cliforge';
 import { formatCompact, PlatformIcon, platformBadgeClass } from '../components/PlatformIcon';
 import { AccountAvatar } from '../components/AccountAvatar';
 import { EmptyPlaceholder } from '../components/FeedbackUI';
+import { PageHeader, PanelHeader } from '../components/SectionHeader';
 import { StatusBadge } from '../components/SelectDropdown';
 
 interface AnalyticsMonitorProps {
@@ -50,40 +51,39 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
 
   return (
     <div className="animate-cf-page cf-page-wrap flex flex-col cf-section-gap">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-[var(--cf-text)]">Analytics Monitor</h1>
-          <p className="text-xs text-[var(--cf-text-muted)] mt-1">
-            Track views, followers, engagement rate, peak hours, and clip ROI per connected account.
-          </p>
-        </div>
+      {/* Page Header */}
+      <PageHeader
+        eyebrow="Performance Insights"
+        icon={BarChart3}
+        title="Analytics Monitor"
+        subtitle="Track views, followers, engagement rate, peak hours, and clip ROI per connected account."
+        actions={
+          <div className="flex items-center gap-3">
+            <div className="flex rounded-xl bg-[var(--cf-surface)] border border-[var(--cf-border)] p-1 text-xs">
+              {[7, 14, 30].map((d) => (
+                <button
+                  key={d}
+                  onClick={() => setDays(d)}
+                  className={`h-8 px-3.5 rounded-lg font-mono-code font-semibold cursor-pointer transition-colors ${
+                    days === d ? 'bg-[#1d4ed8] text-white' : 'text-[var(--cf-text-muted)] hover:text-[var(--cf-text)]'
+                  }`}
+                >
+                  {d}D
+                </button>
+              ))}
+            </div>
 
-        <div className="flex items-center gap-3">
-          <div className="flex rounded-xl bg-[var(--cf-surface)] border border-[var(--cf-border)] p-1 text-xs">
-            {[7, 14, 30].map((d) => (
-              <button
-                key={d}
-                onClick={() => setDays(d)}
-                className={`h-8 px-3.5 rounded-lg font-mono-code font-semibold cursor-pointer transition-colors ${
-                  days === d ? 'bg-[#1d4ed8] text-white' : 'text-[var(--cf-text-muted)] hover:text-[var(--cf-text)]'
-                }`}
-              >
-                {d}D
-              </button>
-            ))}
+            <button
+              onClick={() => void onSyncAll()}
+              disabled={syncing}
+              className="cf-btn-primary h-10 px-4 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${syncing ? 'animate-spin' : ''}`} />
+              <span>{syncing ? 'Syncing...' : 'Sync Live Stats'}</span>
+            </button>
           </div>
-
-          <button
-            onClick={() => void onSyncAll()}
-            disabled={syncing}
-            className="cf-btn-primary h-10 px-4 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${syncing ? 'animate-spin' : ''}`} />
-            <span>{syncing ? 'Syncing...' : 'Sync Live Stats'}</span>
-          </button>
-        </div>
-      </div>
+        }
+      />
 
       {/* Account Selector Strip */}
       {accounts.length > 0 && (
@@ -293,10 +293,13 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
           </div>
 
           {/* Top Performing Clips Table */}
-          <div className="cf-card rounded-2xl p-6">
-            <h2 className="font-display font-bold text-base text-[var(--cf-text)] mb-4">
-              Top Performing Clips
-            </h2>
+          <div className="cf-card rounded-2xl overflow-hidden">
+            <PanelHeader
+              icon={TrendingUp}
+              title="Top Performing Clips"
+              subtitle="Synced videos and published shorts ranked by views"
+            />
+            <div className="p-6">
             {!overview || overview.topPosts.length === 0 ? (
               <p className="text-xs text-[var(--cf-text-muted)] py-8 text-center">
                 Synced videos and published clips will appear here automatically.
@@ -346,6 +349,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
                 </table>
               </div>
             )}
+            </div>
           </div>
         </>
       )}

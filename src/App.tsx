@@ -3,6 +3,7 @@ import { Sidebar, type NavTab } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { BottomDock } from './components/BottomDock';
 import { ToastStack, type ToastItem } from './components/FeedbackUI';
+import { StudioUploadModal } from './components/StudioUploadModal';
 import { Dashboard } from './pages/Dashboard';
 import { IngestWatchlist } from './pages/IngestWatchlist';
 import { ClipStudio } from './pages/ClipStudio';
@@ -18,6 +19,7 @@ import type {
   BinaryStatus,
   ClipItem,
   PipelineEvent,
+  PublishOutcome,
   ReleaseAsset,
   ScheduledPost,
   SocialAccount,
@@ -44,6 +46,7 @@ export default function App() {
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
   const [checkingUpdates, setCheckingUpdates] = useState(false);
   const [updateDownloadPct, setUpdateDownloadPct] = useState<number | null>(null);
+  const [studioHandoff, setStudioHandoff] = useState<PublishOutcome | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const dismissToast = useCallback((id: number) => {
@@ -141,6 +144,7 @@ export default function App() {
       }
       if (ev.type === 'source_update') {
         void window.cliforge.sources.list().then(setSources);
+        void window.cliforge.binaries.status().then(setBinaries);
       }
       if (ev.type === 'clip_update') {
         void window.cliforge.clips.list().then(setClips);
@@ -288,15 +292,13 @@ export default function App() {
           accounts: accounts.length,
         }}
         updateAvailable={Boolean(updateInfo?.updateAvailable)}
-        currentVersion={updateInfo?.currentVersion ?? '2.3.0'}
+        currentVersion={updateInfo?.currentVersion ?? '2.4.0'}
       />
 
       {/* Inset Rounded Solid Main Canvas */}
       <div className="flex-1 min-w-0 h-full py-2 pr-2 pl-0 flex">
         <div className="flex-1 min-w-0 h-full rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-canvas)] flex flex-col overflow-hidden">
           <TopBar
-            settings={settings}
-            onUpdateLayout={(patch) => handleSaveSettings(patch, false)}
             onQuickIngest={(url, autoMode) => handleIngestUrl({ url, autoMode })}
             onSyncAnalytics={handleSyncAnalytics}
             syncing={syncing}
@@ -384,6 +386,7 @@ export default function App() {
                 clips={clips}
                 sources={sources}
                 accounts={accounts}
+                autoSlots={settings?.autoScheduleSlots ?? ['09:00', '14:00', '19:30']}
                 onUpdateClip={async (id, patch) => {
                   const updated = await window.cliforge.clips.update(id, patch);
                   if (updated) setClips((prev) => prev.map((c) => (c.id === id ? updated : c)));
@@ -405,9 +408,41 @@ export default function App() {
                 onScheduleClip={async (input) => {
                   await window.cliforge.schedule.create(input);
                   await refreshAll();
-                  pushToast('Clip added to scheduler queue', { tone: 'success' });
+                  pushToast('Clip scheduled in publishing queue', {
+                    detail: 'View or adjust scheduled time in Scheduler & Queue.',
+                    tone: 'success',
+                    actionLabel: 'Open Scheduler',
+                    onAction: () => setActiveTab('calendar'),
+                  });
+                }}
+                onPublishClipNow={async (input) => {
+                  try {
+                    const outcome = await window.cliforge.schedule.publishClipNow(input);
+                    await refreshAll();
+                    if (outcome.mode === 'studio_assisted') {
+                      setStudioHandoff(outcome);
+                    } else if (outcome.status === 'published') {
+                      pushToast(`Published to ${outcome.accountDisplayName}`, {
+                        detail: outcome.message,
+                        tone: 'success',
+                        actionLabel: 'View Live',
+                        onAction: () => void window.cliforge.shell.openExternal(outcome.externalPostUrl),
+                      });
+                    } else {
+                      pushToast(`Sent to ${outcome.platform.toUpperCase()} Drafts`, {
+                        detail: outcome.message,
+                        tone: 'info',
+                      });
+                    }
+                    return outcome;
+                  } catch (err) {
+                    await refreshAll();
+                    pushToast('Publish failed', { detail: cleanErrorMessage(err), tone: 'error' });
+                    throw err;
+                  }
                 }}
                 onGoToIngest={() => setActiveTab('ingest')}
+                onGoToAccounts={() => setActiveTab('accounts')}
               />
             )}
 
@@ -417,13 +452,32 @@ export default function App() {
                 autoSlots={settings?.autoScheduleSlots ?? ['09:00', '14:00', '19:30']}
                 onPublishNow={async (id) => {
                   try {
-                    await window.cliforge.schedule.publishNow(id);
+                    const outcome = await window.cliforge.schedule.publishNow(id);
                     await refreshAll();
-                    pushToast('Publish action completed', { tone: 'success' });
+                    if (outcome.mode === 'studio_assisted') {
+                      setStudioHandoff(outcome);
+                    } else if (outcome.status === 'published') {
+                      pushToast(`Published to ${outcome.accountDisplayName}`, {
+                        detail: outcome.message,
+                        tone: 'success',
+                        actionLabel: 'View Live',
+                        onAction: () => void window.cliforge.shell.openExternal(outcome.externalPostUrl),
+                      });
+                    } else {
+                      pushToast(`Uploaded to ${outcome.platform.toUpperCase()} Drafts`, {
+                        detail: outcome.message,
+                        tone: 'info',
+                      });
+                    }
                   } catch (err) {
                     await refreshAll();
                     pushToast('Publish failed', { detail: cleanErrorMessage(err), tone: 'error' });
                   }
+                }}
+                onMarkPublished={async (id) => {
+                  await window.cliforge.schedule.markPublished(id);
+                  await refreshAll();
+                  pushToast('Marked as published', { tone: 'success' });
                 }}
                 onDeletePost={async (id) => {
                   await window.cliforge.schedule.delete(id);
@@ -569,6 +623,17 @@ export default function App() {
           )}
         </div>
       </div>
+
+      <StudioUploadModal
+        outcome={studioHandoff}
+        onClose={() => setStudioHandoff(null)}
+        onMarkPublished={async (postId) => {
+          await window.cliforge.schedule.markPublished(postId);
+          await refreshAll();
+          pushToast('Marked video as published', { tone: 'success' });
+        }}
+        onGoToAccounts={() => setActiveTab('accounts')}
+      />
 
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>

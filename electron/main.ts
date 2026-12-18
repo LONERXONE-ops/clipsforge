@@ -724,6 +724,17 @@ function registerIpcHandlers(): void {
     return true;
   });
   ipcMain.handle('schedule:publishNow', (_e, id: string) => scheduler.publishPostNow(id));
+  ipcMain.handle('schedule:publishClipNow', async (_e, input) => {
+    const created = db.createScheduledPost({
+      ...input,
+      scheduledFor: new Date().toISOString(),
+    });
+    return scheduler.publishPostNow(created.id);
+  });
+  ipcMain.handle('schedule:markPublished', (_e, id: string) => {
+    scheduler.markPostPublished(id);
+    return true;
+  });
 
   // Analytics Monitor
   ipcMain.handle('analytics:overview', (_e, accountId?: string, days = 14) =>

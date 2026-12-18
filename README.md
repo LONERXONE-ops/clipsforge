@@ -13,7 +13,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/LONERXONE-ops/clipsforge/ci.yml?branch=main&style=for-the-badge&label=CI%20Build)](https://github.com/LONERXONE-ops/clipsforge/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-172554?style=for-the-badge)](LICENSE)
 
-[**Download Latest Windows App (v2.3.0)**](https://github.com/LONERXONE-ops/clipsforge/releases/latest) · [**Changelog**](CHANGELOG.md) · [**OAuth Sharing Relay**](relay/README.md) · [**Contributing**](CONTRIBUTING.md)
+[**Download Latest Windows App (v2.4.0)**](https://github.com/LONERXONE-ops/clipsforge/releases/latest) · [**Changelog**](CHANGELOG.md) · [**OAuth Sharing Relay**](relay/README.md) · [**Contributing**](CONTRIBUTING.md)
 
 </div>
 
@@ -35,15 +35,15 @@ flowchart LR
 
 ---
 
-## Key Features (`v2.3.0`)
+## Key Features (`v2.4.0`)
 
 | Module | What It Does |
 | :--- | :--- |
-| **Solid Architectural UI & Layout Controls** | Strictly flat, solid colors (**Pure Black `#000000`**, **Royal Dark Blue `#172554` / `#1D4ED8`**, **Crisp White `#FFFFFF`**) with crisp custom `BrandMark` & Windows taskbar `.ico`, custom dropdowns, sliding toggle switches, calm bottom status dock, stable empty placeholders, and persistent subtle motion. Switch live between **Solid Black** and **Crisp White** canvases and **Expanded Sidebar** vs **Slim Icon Rail**. |
+| **Solid Architectural UI & Settings-Only Customization** | Strictly flat, solid colors (**Pure Black `#000000`**, **Royal Dark Blue `#172554` / `#1D4ED8`**, **Crisp White `#FFFFFF`**) with refined `<PageHeader />` & `<PanelHeader />` section framing across every tab. All workspace customization (theme, sidebar rail, spacing density, dock visibility, default framing & captions) lives cleanly in **Settings**. |
 | **Resilient Ingest & Autopilot Watchlist** | 1-click `yt-dlp` & Deno JS runtime installers + automatic Node.js/Deno JS runtime detection (`--js-runtimes`) + bundled `FFmpeg`/`FFprobe`. Two-phase video downloading isolates optional English captions (`en-orig,en`) so YouTube HTTP 429 caption rate limits never abort a video download, paired with plain-English error diagnostics and 1-click Retry. |
 | **Dual Viral Clipping Engine** | **Fast Local Engine** (instant caption parsing + FFmpeg `ebur128` audio peak scanning + 4-axis viral scoring that runs smoothly on 8 GB RAM without a GPU) **plus** an authentic **Local `ClipsAI` Python Bridge** (`resources/clipsai_worker.py`) and optional **Groq / OpenAI / Gemini** hook boost. |
-| **Multi-Clip Studio & Library** | Import multiple clips directly into your library, filter by `All / Ready / Drafts / Scheduled`, search clips, switch between **Studio Split** and **Library Grid** views, glide through clips with **Prev / Next**, batch render drafts, and export 1080×1920 vertical videos with burned-in `.ass` captions. |
-| **Verified Social Accounts & Real Channel PFPs** | Clean URL/handle parsing (`@handle` or full share URLs), live fetching of real **YouTube channel profile pictures (PFPs)**, exact channel names, canonical `@handles`, subscriber & total view counts, live **Studio Sign-In verification**, clear connection status/capability badges, 1-click Refresh Profile, and step-by-step dropdown guides across **(1) Instant Zero-Key**, **(2) Direct OAuth 2.0** (DPAPI encrypted), and **(3) 1-Click Postiz Bridge**. |
+| **Redesigned Clip Studio, Review & Instant Publish** | Spacious, unclipped multi-panel editor with framed **Clip Library**, **Clip Review & Preview** (4-axis Viral Score breakdown bars + visual timeline range + precision trim steppers), **9:16 Framing & Captions**, **Post Details & Transcript**, plus a redesigned **Publish Now / Schedule** modal with explicit **Where to Publish**, **Publish Now**, and **Where & When to Schedule** controls. |
+| **Honest Publishing & Verified Social Accounts** | Real YouTube channel PFPs, names, canonical `@handles`, subscriber/view counts, live Studio sign-in detection, and transparent upload tracking: **Direct Free YouTube OAuth / Postiz** uploads automatically in the background, while **Studio Sign-In** opens your signed-in Studio upload screen with your MP4 highlighted, caption copied, and a Guided Upload Handoff modal (`Awaiting Studio Upload` → `Mark as Published`). |
 | **Multi-Account Analytics Monitor** | Real-time tracking of Views, Followers/Subscribers, Likes, Comments, Shares, Engagement Rate, 7D/14D/30D trajectory line charts, Best Posting Hours bar chart, and Top Performing Clips leaderboard. |
 | **Built-In Updates Section** | Checks `LONERXONE-ops/clipsforge` GitHub Releases automatically, shows full release notes, downloads updated Windows `.exe` installers in-app with live progress, and installs with 1 click. |
 
@@ -63,8 +63,8 @@ flowchart LR
 
 Download directly from the [**Latest GitHub Release**](https://github.com/LONERXONE-ops/clipsforge/releases/latest):
 
-1. **`Cliforge-Setup-2.3.0.exe`** — Standard Windows Installer (recommended for daily use; creates Desktop & Start Menu shortcuts and upgrades cleanly).
-2. **`Cliforge-Portable-2.3.0.exe`** — Zero-install Portable App (double-click to run immediately or share easily without installing).
+1. **`Cliforge-Setup-2.4.0.exe`** — Standard Windows Installer (recommended for daily use; creates Desktop & Start Menu shortcuts and upgrades cleanly).
+2. **`Cliforge-Portable-2.4.0.exe`** — Zero-install Portable App (double-click to run immediately or share easily without installing).
 
 ---
 

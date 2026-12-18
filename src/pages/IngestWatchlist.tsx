@@ -16,6 +16,7 @@ import type {
 import { formatDuration, PlatformIcon, platformBadgeClass } from '../components/PlatformIcon';
 import { AccountAvatar } from '../components/AccountAvatar';
 import { EmptyPlaceholder, StructuredErrorBox } from '../components/FeedbackUI';
+import { PageHeader, PanelHeader } from '../components/SectionHeader';
 import { SelectDropdown, StatusBadge, ToggleSwitch, type DropdownOption } from '../components/SelectDropdown';
 
 interface IngestWatchlistProps {
@@ -127,25 +128,31 @@ export const IngestWatchlist: React.FC<IngestWatchlistProps> = ({
 
   return (
     <div className="animate-cf-page cf-page-wrap flex flex-col cf-section-gap">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-[var(--cf-text)]">Ingest & Channel Watchlist</h1>
-          <p className="text-xs text-[var(--cf-text-muted)] mt-1">
-            Pull YouTube videos, Twitch VODs, or local MP4 files — or automate entire creator channels.
-          </p>
-        </div>
-        <button
-          onClick={() => setShowAddWatch((v) => !v)}
-          className="cf-btn-primary h-10 px-4 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
-        >
-          <Plus className="w-4 h-4 shrink-0" />
-          <span>{showAddWatch ? 'Close Channel Form' : 'Add Autopilot Channel'}</span>
-        </button>
-      </div>
+      {/* Page Header */}
+      <PageHeader
+        eyebrow="Source Pipeline"
+        icon={Radio}
+        title="Ingest & Channel Watchlist"
+        subtitle="Download YouTube videos, Twitch VODs, or local MP4 files — or put entire creator channels on autopilot."
+        actions={
+          <button
+            onClick={() => setShowAddWatch((v) => !v)}
+            className="cf-btn-primary h-10 px-4 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
+          >
+            <Plus className="w-4 h-4 shrink-0" />
+            <span>{showAddWatch ? 'Close Channel Form' : 'Add Autopilot Channel'}</span>
+          </button>
+        }
+      />
 
       {/* Direct Ingest Form */}
-      <form onSubmit={handleIngest} className="cf-card rounded-2xl p-6 space-y-5">
+      <form onSubmit={handleIngest} className="cf-card rounded-2xl overflow-hidden">
+        <PanelHeader
+          icon={FolderOpen}
+          title="Direct Video Ingest"
+          subtitle="Paste a YouTube/Twitch link or import an MP4 to automatically extract high-retention clips"
+        />
+        <div className="p-6 space-y-5">
         <div className="flex flex-col md:flex-row gap-3">
           <input
             type="text"
@@ -194,6 +201,7 @@ export const IngestWatchlist: React.FC<IngestWatchlistProps> = ({
               description="Auto-render & queue qualifying clips"
             />
           </div>
+        </div>
         </div>
       </form>
 

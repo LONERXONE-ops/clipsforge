@@ -20,6 +20,7 @@ import type { AppSettings, SocialAccount } from '../types/cliforge';
 import { formatCompact, PlatformIcon, platformBadgeClass } from '../components/PlatformIcon';
 import { AccountAvatar, formatRelativeSyncTime, getAccountConnectionSummary } from '../components/AccountAvatar';
 import { EmptyPlaceholder, InlineErrorCard } from '../components/FeedbackUI';
+import { PageHeader, PanelHeader } from '../components/SectionHeader';
 import { StatusBadge } from '../components/SelectDropdown';
 import { cleanErrorMessage } from '../utils/errors';
 
@@ -64,15 +65,15 @@ const PLATFORM_META: Record<
       'Or click "Open Studio Sign-In" to sign into YouTube Studio directly inside Cliforge so you can upload rendered clips in 1 click.',
     ],
     oauthSteps: [
-      'Open Google Cloud Console (link below), create or select a project, and enable "YouTube Data API v3".',
-      'Go to APIs & Services → Credentials → Create Credentials → OAuth Client ID (Web Application or Desktop).',
-      'Paste the Cliforge Redirect URI shown below into "Authorized redirect URIs" and save.',
-      'Copy your Client ID & Client Secret into the boxes below and click "Save & Sign In with YouTube Shorts".',
+      '100% FREE on Google Cloud (no credit card & no Postiz subscription needed — 10,000 free API units/day ≈ 6 auto-uploaded Shorts/day).',
+      'Open Google Cloud Console (link below), create/select a project, and enable "YouTube Data API v3".',
+      'Go to APIs & Services → Credentials → Create Credentials → OAuth Client ID (Web Application), paste the Redirect URI below into "Authorized redirect URIs", and add your Gmail as a Test User under OAuth Consent Screen.',
+      'Paste your Client ID & Client Secret below and click "Save & Sign In with YouTube Shorts" to unlock true 1-click automatic background uploads.',
     ],
     postizSteps: [
-      'Sign into Postiz (postiz.com or your self-hosted instance) and link your YouTube channel there.',
-      'Open Postiz Settings → API Keys and copy your Public API Key.',
-      'Paste the key below and click Import — Cliforge automatically discovers your YouTube channel and unlocks scheduled auto-uploading.',
+      'Note: Postiz Cloud (postiz.com) requires a paid subscription (or you can self-host open-source Postiz for free with Docker). If you want free automatic YouTube uploads without Postiz, use the "OAuth Auto-Post" tab instead.',
+      'Sign into Postiz and link your YouTube channel there, then open Postiz Settings → API Keys and copy your Public API Key.',
+      'Paste the key below and click Import — Cliforge automatically discovers your channels and unlocks scheduled auto-uploading.',
     ],
   },
   tiktok: {
@@ -133,41 +134,41 @@ const METHOD_GUIDES: Array<{
 }> = [
   {
     id: 'method_instant',
-    badge: 'Easiest • No Keys',
+    badge: 'Free • Guided Upload',
     badgeTone: 'success',
     title: 'Method 1 — Instant Channel Monitor & Built-In Studio Sign-In',
-    summary: 'Works immediately out of the box with zero developer portals, zero API keys, and zero app review waits.',
-    bestFor: 'Getting started in 10 seconds, monitoring real YouTube/TikTok views, and uploading via the built-in Studio window.',
+    summary: 'Works immediately with zero API keys. Monitors live public views & opens your signed-in Studio upload screen with your MP4 highlighted and caption copied.',
+    bestFor: 'Getting started in 10 seconds, monitoring YouTube/TikTok stats, and assisted drag-and-drop uploading inside Cliforge Studio.',
     steps: [
       'Click Connect on YouTube Shorts, TikTok, or X above.',
       'Stay on the "Instant (No Keys)" tab and enter your @handle or channel URL.',
-      'Click "Link & Sync Channel" to monitor public views, or "Open Studio Sign-In" to log into your real account inside Cliforge.',
-    ],
-  },
-  {
-    id: 'method_postiz',
-    badge: 'Easiest Auto-Post',
-    badgeTone: 'royal',
-    title: 'Method 2 — Postiz 1-Click Bridge (All Platforms at Once)',
-    summary: 'Connect YouTube Shorts, TikTok, X, and Instagram Reels for 100% hands-free scheduled posting using a single API key.',
-    bestFor: 'Users who want fully automatic background posting across all platforms without setting up separate Google, TikTok, and X developer apps.',
-    steps: [
-      'Create a Postiz account (Cloud or self-hosted) and link your social channels once inside Postiz.',
-      'Go to Postiz Settings → API and copy your Public API Key.',
-      'Paste your key in the Postiz Bridge section below and click "Import Channels".',
+      'Click "Link & Sync Channel" to monitor views, or "Open Studio Sign-In" to sign into your real account inside Cliforge.',
     ],
   },
   {
     id: 'method_oauth',
-    badge: 'Direct Native API',
-    badgeTone: 'neutral',
-    title: 'Method 3 — Direct OAuth 2.0 Credentials (Advanced Native Auto-Upload)',
-    summary: 'Uploads directly from your PC to YouTube Data API v3, TikTok FILE_UPLOAD API, and X API v2 with tokens encrypted via Windows DPAPI.',
-    bestFor: 'Creators and teams running their own Google Cloud / TikTok / X developer apps (or distributing Cliforge with the included Vercel HTTPS relay).',
+    badge: 'Free Auto-Upload',
+    badgeTone: 'royal',
+    title: 'Method 2 — Direct OAuth 2.0 (100% Free YouTube Auto-Upload)',
+    summary: 'Uploads MP4s directly in the background to YouTube Data API v3 (100% free tier, no credit card or subscription), TikTok FILE_UPLOAD API, and X API v2 with tokens encrypted via Windows DPAPI.',
+    bestFor: 'True 1-click automatic background uploads to YouTube Shorts without paying for any third-party scheduler.',
     steps: [
-      'Click Connect on a platform card above and switch to the "OAuth Auto-Post" tab.',
-      'Expand the platform-specific instructions dropdown inside the modal and copy the exact Redirect URI.',
-      'Paste your Client ID & Secret from the developer portal and click Save & Sign In.',
+      'Click Connect on YouTube Shorts above and switch to the "OAuth Auto-Post" tab.',
+      'Enable "YouTube Data API v3" in Google Cloud Console (free), create an OAuth Client ID, and paste the Cliforge Redirect URI.',
+      'Paste your Client ID & Client Secret and click Save & Sign In — Publish Now will now upload directly into YouTube Shorts automatically.',
+    ],
+  },
+  {
+    id: 'method_postiz',
+    badge: 'Paid Cloud / Free Docker',
+    badgeTone: 'neutral',
+    title: 'Method 3 — Postiz 1-Click Bridge (Optional Third-Party Scheduler)',
+    summary: 'Connect YouTube, TikTok, X, and Reels with a single API key. Postiz Cloud is a paid subscription service; self-hosting Postiz is free with Docker.',
+    bestFor: 'Users who already pay for Postiz Cloud or self-host Postiz and want all platforms routed through one API key.',
+    steps: [
+      'Sign into your Postiz Cloud account (paid subscription) or self-hosted Postiz server and link your channels.',
+      'Go to Postiz Settings → API and copy your Public API Key.',
+      'Paste your key in the Postiz Bridge section below and click "Import Channels".',
     ],
   },
 ];
@@ -307,20 +308,20 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
 
   return (
     <div className="animate-cf-page cf-page-wrap flex flex-col cf-section-gap">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-[var(--cf-text)]">Social Accounts</h1>
-          <p className="text-xs text-[var(--cf-text-muted)] mt-1">
-            Connect YouTube Shorts, TikTok, and X directly inside Cliforge — with built-in step-by-step instructions for every method.
-          </p>
-        </div>
-        <StatusBadge
-          label={`${accounts.length} Connected`}
-          tone={accounts.length > 0 ? 'success' : 'neutral'}
-          pulse={accounts.length > 0}
-        />
-      </div>
+      {/* Page Header */}
+      <PageHeader
+        eyebrow="Account Integrations"
+        icon={Link2}
+        title="Social Accounts & Connectors"
+        subtitle="Connect YouTube Shorts, TikTok, and X via Free Direct OAuth (auto-upload), Zero-Key Studio Sign-In (guided upload + stats), or optional Postiz Bridge."
+        badge={
+          <StatusBadge
+            label={`${accounts.length} Connected`}
+            tone={accounts.length > 0 ? 'success' : 'neutral'}
+            pulse={accounts.length > 0}
+          />
+        }
+      />
 
       {/* Platform Connector Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 cf-grid-gap">
@@ -425,25 +426,15 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
       </div>
 
       {/* Postiz All-in-One Bridge */}
-      <form onSubmit={handlePostizConnect} className="cf-card rounded-2xl p-6 space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex items-start gap-3.5">
-            <span className="w-10 h-10 rounded-xl bg-[#172554] border border-[#1d4ed8] text-white flex items-center justify-center shrink-0">
-              <PlugZap className="w-5 h-5" />
-            </span>
-            <div>
-              <h2 className="font-display text-base font-bold text-[var(--cf-text)]">
-                Postiz Bridge — All-in-One Auto-Publisher
-              </h2>
-              <p className="text-xs text-[var(--cf-text-muted)] mt-1 max-w-2xl leading-relaxed">
-                Paste a single Postiz API Key (Cloud or self-hosted) to import all connected YouTube, TikTok, X, and Instagram Reels channels at once.
-              </p>
-            </div>
-          </div>
-          {settings?.hasPostizApiKey && <StatusBadge label="API Key Saved" tone="success" />}
-        </div>
+      <form onSubmit={handlePostizConnect} className="cf-card rounded-2xl overflow-hidden">
+        <PanelHeader
+          icon={PlugZap}
+          title="Postiz Bridge (Optional)"
+          subtitle="Postiz Cloud requires a paid subscription (or free self-hosting with Docker). For free YouTube auto-uploads, use Direct YouTube OAuth above."
+          badge={settings?.hasPostizApiKey ? <StatusBadge label="API Key Saved" tone="success" /> : <StatusBadge label="Optional" tone="neutral" />}
+        />
 
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 pt-1">
+        <div className="p-5 grid grid-cols-1 md:grid-cols-12 gap-3">
           <input
             type="password"
             value={postizKey}

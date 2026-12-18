@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { shell } from 'electron';
+import { BrowserWindow, clipboard, shell } from 'electron';
 import type { CliforgeDatabase } from '../db/database';
 import type { SecretVault } from './vault';
 import type { ScheduledPost } from '../../src/types/cliforge';
@@ -8,7 +8,12 @@ import type { ScheduledPost } from '../../src/types/cliforge';
 export interface PublishResult {
   externalPostId: string;
   externalPostUrl: string;
-  status: 'published' | 'draft_inbox';
+  status: 'published' | 'draft_inbox' | 'awaiting_upload';
+  mode: 'direct_api' | 'studio_assisted';
+  videoPath: string;
+  accountHandle: string;
+  accountDisplayName: string;
+  message: string;
 }
 
 export class SocialPublisherService {
@@ -121,45 +126,138 @@ export class SocialPublisherService {
       throw new Error('Clip video file is not rendered yet. Render the clip before publishing.');
     }
 
-    // Studio Session / Public Channel assisted publish: open official upload studio + highlight rendered MP4!
+    // Studio Session / Public Channel assisted publish:
+    // Opens the exact signed-in Studio Upload page inside Cliforge, copies caption details,
+    // highlights the rendered MP4 in Explorer, and marks status honestly as 'awaiting_upload' (never falsely 'published').
     if (account.connectionType === 'studio_session' || account.connectionType === 'public_channel') {
-      const studioUrls: Record<string, string> = {
-        youtube: 'https://studio.youtube.com',
-        tiktok: 'https://www.tiktok.com/tiktokstudio/upload',
-        x: 'https://x.com/compose/post',
-        postiz: 'https://postiz.com',
-      };
-      const targetUrl = studioUrls[account.platform] ?? 'https://studio.youtube.com';
+      const channelId = typeof account.metadata?.channelId === 'string' ? account.metadata.channelId : '';
+      const targetUrl =
+        account.platform === 'youtube'
+          ? channelId
+            ? `https://studio.youtube.com/channel/${channelId}/videos/upload?d=ud`
+            : 'https://studio.youtube.com/?d=ud'
+          : account.platform === 'tiktok'
+            ? 'https://www.tiktok.com/tiktokstudio/upload'
+            : account.platform === 'x'
+              ? 'https://x.com/compose/post'
+              : 'https://postiz.com';
+
+      // Copy ready-to-paste caption & hashtags to clipboard automatically
+      const copyBlock = `${post.title}\n\n${post.description}\n\n${post.hashtags}`.trim();
+      try {
+        clipboard.writeText(copyBlock);
+      } catch {
+        /* ignore headless clipboard errors */
+      }
+
+      // Highlight the rendered MP4 in Windows Explorer so user can drag-and-drop immediately
       shell.showItemInFolder(clip.outputPath);
-      await shell.openExternal(targetUrl);
+
+      // Open inside the persistent signed-in Cliforge Studio window (where the user is already logged in!)
+      try {
+        const partition = `persist:cliforge-studio-${account.platform}`;
+        const existingWin = BrowserWindow.getAllWindows().find(
+          (w) => !w.isDestroyed() && w.getTitle().includes(`Cliforge Studio`) && w.getTitle().includes(account.platform.toUpperCase()),
+        );
+        if (existingWin) {
+          existingWin.show();
+          existingWin.focus();
+          void existingWin.loadURL(targetUrl);
+        } else {
+          const uploadWin = new BrowserWindow({
+            width: 1180,
+            height: 780,
+            backgroundColor: '#000000',
+            title: `Cliforge Studio Upload — ${account.platform.toUpperCase()} (${account.displayName})`,
+            autoHideMenuBar: true,
+            webPreferences: {
+              partition,
+              contextIsolation: true,
+              nodeIntegration: false,
+            },
+          });
+          void uploadWin.loadURL(targetUrl);
+        }
+      } catch {
+        await shell.openExternal(targetUrl);
+      }
+
       return {
         externalPostId: `studio_${Date.now().toString(36)}`,
         externalPostUrl: targetUrl,
-        status: 'draft_inbox',
+        status: 'awaiting_upload',
+        mode: 'studio_assisted',
+        videoPath: clip.outputPath,
+        accountHandle: account.handle,
+        accountDisplayName: account.displayName,
+        message: `Opened ${account.platform.toUpperCase()} Studio Upload with your MP4 highlighted and details copied. Drop the MP4 in Studio, then click "Mark as Published".`,
       };
     }
 
-    // Postiz Bridge Publisher
+    // Postiz Bridge Publisher (Direct API Auto-Upload)
     if (account.connectionType === 'postiz_bridge') {
-      return this.publishViaPostiz(post, clip.outputPath, String(account.metadata?.postizIntegrationId || account.externalAccountId));
+      const r = await this.publishViaPostiz(
+        post,
+        clip.outputPath,
+        String(account.metadata?.postizIntegrationId || account.externalAccountId),
+      );
+      return {
+        ...r,
+        mode: 'direct_api',
+        videoPath: clip.outputPath,
+        accountHandle: account.handle,
+        accountDisplayName: account.displayName,
+        message: `Uploaded directly to ${account.displayName} via Postiz.`,
+      };
     }
 
-    // Direct Native OAuth Publishers
+    // Direct Native OAuth Publishers (Real Background API Auto-Upload)
     const token = await this.getValidAccessToken(account.id);
     if (account.platform === 'youtube') {
-      return this.publishYouTubeShort(post, clip.outputPath, token);
+      const r = await this.publishYouTubeShort(post, clip.outputPath, token);
+      return {
+        ...r,
+        mode: 'direct_api',
+        videoPath: clip.outputPath,
+        accountHandle: account.handle,
+        accountDisplayName: account.displayName,
+        message: `Uploaded directly to YouTube Shorts (${account.displayName}).`,
+      };
     }
     if (account.platform === 'tiktok') {
-      return this.publishTikTokFileUpload(post, clip.outputPath, token);
+      const r = await this.publishTikTokFileUpload(post, clip.outputPath, token);
+      return {
+        ...r,
+        mode: 'direct_api',
+        videoPath: clip.outputPath,
+        accountHandle: account.handle,
+        accountDisplayName: account.displayName,
+        message:
+          r.status === 'draft_inbox'
+            ? `Uploaded to your TikTok Drafts Inbox (${account.displayName}) — finish posting inside TikTok.`
+            : `Uploaded directly to TikTok (${account.displayName}).`,
+      };
     }
     if (account.platform === 'x') {
-      return this.publishXVideo(post, clip.outputPath, token);
+      const r = await this.publishXVideo(post, clip.outputPath, token);
+      return {
+        ...r,
+        mode: 'direct_api',
+        videoPath: clip.outputPath,
+        accountHandle: account.handle,
+        accountDisplayName: account.displayName,
+        message: `Published directly to X (${account.displayName}).`,
+      };
     }
 
     throw new Error(`Unsupported publishing platform: ${account.platform}`);
   }
 
-  private async publishYouTubeShort(post: ScheduledPost, videoPath: string, accessToken: string): Promise<PublishResult> {
+  private async publishYouTubeShort(
+    post: ScheduledPost,
+    videoPath: string,
+    accessToken: string,
+  ): Promise<Pick<PublishResult, 'externalPostId' | 'externalPostUrl' | 'status'>> {
     const fileBuf = fs.readFileSync(videoPath);
     const fullDesc = `${post.description}\n\n${post.hashtags}\n#Shorts`.trim();
     const tags = post.hashtags
@@ -226,7 +324,11 @@ export class SocialPublisherService {
     };
   }
 
-  private async publishTikTokFileUpload(post: ScheduledPost, videoPath: string, accessToken: string): Promise<PublishResult> {
+  private async publishTikTokFileUpload(
+    post: ScheduledPost,
+    videoPath: string,
+    accessToken: string,
+  ): Promise<Pick<PublishResult, 'externalPostId' | 'externalPostUrl' | 'status'>> {
     const stat = fs.statSync(videoPath);
     const totalSize = stat.size;
     const chunkSize = Math.min(totalSize, 10 * 1024 * 1024); // 10 MB chunks
@@ -309,7 +411,11 @@ export class SocialPublisherService {
     };
   }
 
-  private async publishXVideo(post: ScheduledPost, videoPath: string, accessToken: string): Promise<PublishResult> {
+  private async publishXVideo(
+    post: ScheduledPost,
+    videoPath: string,
+    accessToken: string,
+  ): Promise<Pick<PublishResult, 'externalPostId' | 'externalPostUrl' | 'status'>> {
     const fileBuf = fs.readFileSync(videoPath);
     const totalBytes = fileBuf.length;
 
@@ -406,7 +512,11 @@ export class SocialPublisherService {
     };
   }
 
-  private async publishViaPostiz(post: ScheduledPost, videoPath: string, integrationId: string): Promise<PublishResult> {
+  private async publishViaPostiz(
+    post: ScheduledPost,
+    videoPath: string,
+    integrationId: string,
+  ): Promise<Pick<PublishResult, 'externalPostId' | 'externalPostUrl' | 'status'>> {
     const apiKey = this.vault.decrypt(this.db.getKv('secret_postiz_api_key'));
     if (!apiKey) throw new Error('Postiz API key is not configured.');
     const settings = this.db.getSettings(this.defaultOutputDir);

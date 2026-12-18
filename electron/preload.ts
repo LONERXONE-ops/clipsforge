@@ -7,6 +7,7 @@ import type {
   ClipItem,
   FramingMode,
   PipelineEvent,
+  PublishOutcome,
   ScheduledPost,
   SocialAccount,
   SocialPlatform,
@@ -109,7 +110,17 @@ const cliforgeApi = {
     update: (id: string, patch: Partial<ScheduledPost>): Promise<ScheduledPost | null> =>
       ipcRenderer.invoke('schedule:update', id, patch),
     delete: (id: string): Promise<boolean> => ipcRenderer.invoke('schedule:delete', id),
-    publishNow: (id: string): Promise<void> => ipcRenderer.invoke('schedule:publishNow', id),
+    publishNow: (id: string): Promise<PublishOutcome> => ipcRenderer.invoke('schedule:publishNow', id),
+    publishClipNow: (input: {
+      clipId: string;
+      accountId: string;
+      platform: SocialPlatform;
+      title: string;
+      description: string;
+      hashtags: string;
+      privacyLevel: ScheduledPost['privacyLevel'];
+    }): Promise<PublishOutcome> => ipcRenderer.invoke('schedule:publishClipNow', input),
+    markPublished: (id: string): Promise<boolean> => ipcRenderer.invoke('schedule:markPublished', id),
   },
   analytics: {
     overview: (accountId?: string, days?: number): Promise<AnalyticsOverview> =>

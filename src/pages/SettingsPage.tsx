@@ -6,12 +6,14 @@ import {
   LayoutGrid,
   Moon,
   Save,
+  Settings,
   Sliders,
   Sun,
   Wrench,
 } from 'lucide-react';
-import type { AppSettings, BinaryStatus, ClipEngineMode } from '../types/cliforge';
+import type { AppSettings, BinaryStatus, CaptionStyle, ClipEngineMode, FramingMode } from '../types/cliforge';
 import { InlineErrorCard } from '../components/FeedbackUI';
+import { PageHeader, PanelHeader } from '../components/SectionHeader';
 import { SelectDropdown, StatusBadge, ToggleSwitch, type DropdownOption } from '../components/SelectDropdown';
 
 interface SettingsPageProps {
@@ -36,6 +38,21 @@ const SIDEBAR_OPTIONS: Array<DropdownOption<AppSettings['sidebarMode']>> = [
 const DENSITY_OPTIONS: Array<DropdownOption<AppSettings['layoutDensity']>> = [
   { value: 'comfortable', label: 'Comfortable Spacing', description: 'Generous breathing room across cards' },
   { value: 'compact', label: 'Compact Spacing', description: 'Tighter grid for smaller laptop screens' },
+];
+
+const DEFAULT_FRAMING_OPTIONS: Array<DropdownOption<FramingMode>> = [
+  { value: 'smart_vertical', label: 'Smart 9:16 Vertical', description: 'Clean vertical crop with speaker pan' },
+  { value: 'split_gaming', label: 'Split-Screen Cam', description: 'Top webcam + wide gameplay bottom' },
+  { value: 'blur_pad', label: 'Blurred Cinema Pad', description: 'Full 16:9 frame over blurred 9:16' },
+  { value: 'original', label: 'Original 16:9', description: 'Keep native widescreen aspect ratio' },
+];
+
+const DEFAULT_CAPTION_OPTIONS: Array<DropdownOption<CaptionStyle>> = [
+  { value: 'royal_solid', label: 'Royal Solid', description: 'Bold white text with Royal Blue punch' },
+  { value: 'monochrome_bold', label: 'Monochrome Bold', description: 'High-contrast solid black pill captions' },
+  { value: 'hormozi_gold', label: 'Hormozi Gold', description: 'Uppercase bold gold typography' },
+  { value: 'clean_minimal', label: 'Clean Minimal', description: 'Subtle dark caption bar' },
+  { value: 'none', label: 'Off (No Captions)', description: 'Clean export without burned subtitles' },
 ];
 
 const CLOUD_PROVIDER_OPTIONS: Array<DropdownOption<AppSettings['cloudAiProvider']>> = [
@@ -122,23 +139,22 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   return (
     <form onSubmit={handleSave} className="animate-cf-page cf-page-wrap flex flex-col cf-section-gap max-w-5xl">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-[var(--cf-text)]">Settings</h1>
-          <p className="text-xs text-[var(--cf-text-muted)] mt-1">
-            Configure workspace layout, clipping engines, media binaries, and background autopilot.
-          </p>
-        </div>
-
-        <button
-          type="submit"
-          className="cf-btn-primary h-10 px-5 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
-        >
-          <Save className="w-4 h-4 shrink-0" />
-          <span>{savedNotice ? 'Saved!' : 'Save Changes'}</span>
-        </button>
-      </div>
+      {/* Page Header */}
+      <PageHeader
+        eyebrow="Workspace Preferences"
+        icon={Settings}
+        title="Settings & Customization"
+        subtitle="All theme, layout, studio defaults, clipping engine, media binary, and automation controls live here."
+        actions={
+          <button
+            type="submit"
+            className="cf-btn-primary h-10 px-5 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
+          >
+            <Save className="w-4 h-4 shrink-0" />
+            <span>{savedNotice ? 'Saved!' : 'Save Changes'}</span>
+          </button>
+        }
+      />
 
       {validationError && (
         <InlineErrorCard
@@ -173,9 +189,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
       {/* SECTION 1: Appearance & Layout */}
       {section === 'appearance' && (
-        <div className="animate-cf-page cf-card rounded-2xl p-6 space-y-6">
+        <div className="animate-cf-page cf-card rounded-2xl overflow-hidden">
+          <PanelHeader
+            icon={LayoutGrid}
+            title="Appearance, Layout & Studio Defaults"
+            subtitle="Customize surface theme, navigation rail, spacing density, dock visibility, and default clip styles"
+          />
+          <div className="p-6 space-y-6">
           <div>
-            <h2 className="font-display font-bold text-base text-[var(--cf-text)]">Surface Theme</h2>
+            <h3 className="text-xs font-bold text-[var(--cf-text)]">Surface Theme</h3>
             <p className="text-xs text-[var(--cf-text-muted)] mt-0.5">
               Solid architectural themes with zero glows and zero gradients.
             </p>
@@ -245,6 +267,27 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             />
           </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-5 border-t border-[var(--cf-border)]">
+            <SelectDropdown
+              label="Default Clip 9:16 Framing"
+              value={form.defaultFraming}
+              options={DEFAULT_FRAMING_OPTIONS}
+              onChange={(val) => {
+                setForm({ ...form, defaultFraming: val });
+                void onSaveSettings({ defaultFraming: val });
+              }}
+            />
+            <SelectDropdown
+              label="Default Burned-In Caption Style"
+              value={form.defaultCaptionStyle}
+              options={DEFAULT_CAPTION_OPTIONS}
+              onChange={(val) => {
+                setForm({ ...form, defaultCaptionStyle: val });
+                void onSaveSettings({ defaultCaptionStyle: val });
+              }}
+            />
+          </div>
+
           <div className="space-y-4 pt-5 border-t border-[var(--cf-border)]">
             <ToggleSwitch
               checked={form.showBottomDock}
@@ -264,6 +307,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               label="Reduced Motion"
               description="Disables page transitions and live pulsing animations."
             />
+          </div>
           </div>
         </div>
       )}

@@ -82,10 +82,10 @@ jobs:
             - **`Cliforge-Portable-*.exe`** — Single-file portable app you can run or share immediately without installing.
 
             ### Highlights
-            - **Fixed `yt-dlp` YouTube Extraction & Subtitle HTTP 429 Crashes:** Automatic Node.js / Deno JS runtime detection (`--js-runtimes`) + 1-click Deno installer, plus two-phase downloading that isolates optional English captions (`en-orig,en`) so caption rate-limits never abort a video download.
-            - **Real YouTube Channel Profile Pictures (PFPs), Names & Verified Account Status:** Automatically cleans pasted URLs (`?si=...`), fetches real YouTube channel PFPs, exact names, canonical `@handles`, subscriber/view counts, live Studio sign-in verification, and auto-repairs previously saved accounts on launch.
-            - **Plain-English Error Diagnostics & 1-Click Retry:** Actionable explanations, fix hints, Retry buttons, and expandable technical logs across Ingest, Engine Activity, and Scheduler.
-            - **Multi-Clip Studio Library, Solid Black/Royal Blue/White UI & Built-In Updates:** Switch between clips cleanly in Studio Split or Library Grid, and stay updated via the in-app **Updates** tab.
+            - **Redesigned Clip Studio, Review & Instant Publish:** Spacious unclipped editor with 4-axis Viral Score review bars, visual timeline range scrubber, framed **Clip Library**, and a redesigned **Publish Now / Schedule** flow with explicit **Where to Publish**, **Publish Now**, and **Where & When to Schedule** sections.
+            - **Honest Studio Upload Handoff & Real Upload Tracking:** Studio Sign-In opens your signed-in YouTube Studio Upload dialog (`?d=ud`) inside Cliforge with the MP4 highlighted, caption copied, and a Guided Upload Handoff modal (`Awaiting Studio Upload` → `Mark as Published`) — while Free Direct YouTube OAuth uploads directly in the background.
+            - **Settings-Only Customization & Crisp Section Headers:** Removed floating layout popovers from the top bar, moved all appearance & default studio settings into **Settings**, and upgraded section headers across every tab.
+            - **Resilient `yt-dlp` Extraction & Real Channel PFPs:** Automatic Node.js / Deno JS runtime detection, non-fatal English caption handling, real YouTube channel PFPs/names, and plain-English error diagnostics.
           files: |
             release/Cliforge-Setup-*.exe
             release/Cliforge-Portable-*.exe
