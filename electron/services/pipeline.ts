@@ -261,8 +261,15 @@ export class PipelineOrchestrator {
       onLog: (m) => this.log(m, 'info', sourceId),
     });
 
+    const rootDir = this.getOutputRoot();
     const createdClips: ClipItem[] = [];
-    for (const cand of detected) {
+    for (let idx = 0; idx < detected.length; idx++) {
+      const cand = detected[idx];
+      // Extract a real frame thumbnail at ~35% into each clip so Clip Library shows real video previews immediately!
+      const thumbAt = cand.startSec + Math.max(0.5, (cand.endSec - cand.startSec) * 0.35);
+      const draftThumbPath = path.join(rootDir, 'clips', `draft-${sourceId.slice(0, 8)}-${idx + 1}-${Date.now().toString(36)}.jpg`);
+      const extractedThumb = await this.renderer.extractSourceThumbnail(source.localVideoPath, draftThumbPath, thumbAt);
+
       const clip = this.db.createClip({
         sourceId,
         title: cand.title,
@@ -281,7 +288,7 @@ export class PipelineOrchestrator {
         transcriptExcerpt: cand.transcriptExcerpt,
         cues: cand.cues,
         outputPath: null,
-        thumbnailPath: null,
+        thumbnailPath: extractedThumb,
         status: 'detected',
         renderProgress: 0,
         errorMessage: null,

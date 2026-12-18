@@ -66,6 +66,7 @@ const cliforgeApi = {
       ipcRenderer.invoke('clips:update', id, patch),
     render: (clipId: string): Promise<ClipItem> => ipcRenderer.invoke('clips:render', clipId),
     delete: (clipId: string): Promise<boolean> => ipcRenderer.invoke('clips:delete', clipId),
+    deleteBatch: (clipIds: string[]): Promise<number> => ipcRenderer.invoke('clips:deleteBatch', clipIds),
     importFiles: (filePaths: string[]): Promise<ClipItem[]> => ipcRenderer.invoke('clips:importFiles', filePaths),
   },
   watchlist: {

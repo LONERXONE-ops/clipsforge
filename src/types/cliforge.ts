@@ -163,6 +163,8 @@ export interface PostPerformance {
   platform: SocialPlatform;
   externalPostId: string;
   title: string;
+  thumbnailUrl?: string;
+  postUrl?: string;
   publishedAt: string;
   views: number;
   likes: number;

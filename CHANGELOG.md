@@ -2,6 +2,22 @@
 
 All notable changes to **Cliforge** are documented here. Every tagged release automatically builds and publishes Windows installers to [GitHub Releases](https://github.com/LONERXONE-ops/clipsforge/releases).
 
+## [v2.5.0] - 2026-12-18
+
+### Upgraded & Fixed
+- **Exact Collapsible Connector Setup Guides (`AccountsHub.tsx`):** Rewrote the Connect Wizard with per-step expandable accordion dropdowns matching the exact real-world UI for **YouTube (Google Auth Platform → Get Started → External → Audience Test Users → Web Client + Private upload note)**, **TikTok (Login Kit + Content Posting API + Vercel HTTPS Relay + Drafts Inbox note)**, **X (OAuth 2.0 PKCE User Authentication Settings + Website URL + API tier note)**, and **Postiz**.
+- **Accurate Live Analytics, Automatic Account Deduplication & Real Uploaded Video Thumbnails:**
+  - Automatically upgrades/merges duplicate Studio + OAuth cards pointing to the same YouTube channel (`deduplicateAccounts`) so subscribers and views are never double-counted.
+  - Immediately runs a full analytics sync after OAuth sign-in, pulling up to 30 recent YouTube uploads (and TikTok videos) with **real uploaded video thumbnails (`thumbnail_url`)**, clickable video URLs (`post_url`), accurate subscriber/follower counts, real-time views (`Math.max(channelViews, recentViews)`), likes, comments, and engagement rate.
+  - Upgraded **Analytics Monitor** (`AnalyticsMonitor.tsx`) with per-account 4-metric cards, bubble filter controls, visible chart data points, and real uploaded video thumbnails in the Top Performing Videos table.
+- **True Pure-Black Aesthetic, Bubble Buttons, Connected Accounts Placeholder & Pop-Up Polish:**
+  - Deepened dark mode (`src/index.css`) to genuine pure black (`#000000` canvas, `#08090D` cards, `#0F1219` elevated wells) with crisp tactile **bubble buttons** (`.cf-bubble` / `.cf-bubble-active` / `.cf-bubble-contrast` / `.cf-bubble-danger`), smoother spring-eased modal/pop-up animations (`.cf-modal-backdrop`), Escape/backdrop close support, and a redesigned **Connected Accounts** roster + empty/add-channel placeholders.
+- **Overhauled Clip Studio Review, Smart Descriptions, Interactive Hashtag Bubbles & Bulk Clip Deletion:**
+  - Automatically extracts real JPEG frame thumbnails for every newly detected draft clip (`pipeline.ts`) and renders real clip thumbnails in **Clip Library**, **Library Grid**, and **Scheduler & Queue**.
+  - Redesigned **Viral Moment Review** with a crisp flat SVG **Viral Score Ring Gauge**, viral tier badge, and 4 detailed sub-score metric cards.
+  - Upgraded auto-generated titles, descriptions, and topic hashtags (`clipDetector.ts`), added 1-click **Description Quick Style** bubble presets (`Hook Question`, `Story Teaser`, `Short CTA`), and built an interactive **Hashtag Bubble Editor** (`HashtagEditor.tsx`) with removable chips and 1-click suggested topic & viral tag bubbles.
+  - Added quick single-clip delete icons AND multi-select **Bulk Delete (`clips:deleteBatch`)** with a clean pure-black confirmation pop-up so you can discard unwanted clips effortlessly.
+
 ## [v2.4.0] - 2026-12-18
 
 ### Fixed & Upgraded

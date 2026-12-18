@@ -82,10 +82,10 @@ jobs:
             - **`Cliforge-Portable-*.exe`** — Single-file portable app you can run or share immediately without installing.
 
             ### Highlights
-            - **Redesigned Clip Studio, Review & Instant Publish:** Spacious unclipped editor with 4-axis Viral Score review bars, visual timeline range scrubber, framed **Clip Library**, and a redesigned **Publish Now / Schedule** flow with explicit **Where to Publish**, **Publish Now**, and **Where & When to Schedule** sections.
-            - **Honest Studio Upload Handoff & Real Upload Tracking:** Studio Sign-In opens your signed-in YouTube Studio Upload dialog (`?d=ud`) inside Cliforge with the MP4 highlighted, caption copied, and a Guided Upload Handoff modal (`Awaiting Studio Upload` → `Mark as Published`) — while Free Direct YouTube OAuth uploads directly in the background.
-            - **Settings-Only Customization & Crisp Section Headers:** Removed floating layout popovers from the top bar, moved all appearance & default studio settings into **Settings**, and upgraded section headers across every tab.
-            - **Resilient `yt-dlp` Extraction & Real Channel PFPs:** Automatic Node.js / Deno JS runtime detection, non-fatal English caption handling, real YouTube channel PFPs/names, and plain-English error diagnostics.
+            - **Exact Collapsible Setup Walkthroughs for YouTube, TikTok, X & Postiz:** Step-by-step expandable dropdown guides matching Google Auth Platform (including Test Users), TikTok Developer Portal (HTTPS relay), and X Developer Portal (OAuth 2.0 PKCE).
+            - **Accurate Live Analytics & Real Uploaded Video Thumbnails:** Automatic Studio→OAuth account deduplication (zero double-counting), exact subscriber/follower & live video view syncing, per-account cards, and real video thumbnails across Analytics, Clip Studio, and Scheduler.
+            - **True Pure-Black UI, Tactile Bubble Buttons & Polished Pop-Ups:** Deep `#000000` pure-black canvas, crisp rounded-full bubble controls, smooth spring pop-up modals, and redesigned Connected Accounts roster & placeholders.
+            - **Overhauled Clip Studio Review, Hashtag Bubbles & Bulk Delete:** Flat SVG Viral Score Ring Gauge, 1-click Description Style presets, interactive Hashtag Bubble Editor with quick-add topic tags, and single + multi-select bulk clip deletion.
           files: |
             release/Cliforge-Setup-*.exe
             release/Cliforge-Portable-*.exe

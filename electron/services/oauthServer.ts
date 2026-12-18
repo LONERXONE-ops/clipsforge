@@ -263,10 +263,14 @@ export class OAuthConnectorService {
       const snippet = ch?.snippet ?? {};
       const stats = ch?.statistics ?? {};
 
+      const customHandle = snippet.customUrl
+        ? (String(snippet.customUrl).startsWith('@') ? String(snippet.customUrl) : `@${snippet.customUrl}`)
+        : `@${(snippet.title || 'channel').toLowerCase().replace(/\s+/g, '')}`;
+
       return this.db.upsertAccount({
         platform: 'youtube',
         displayName: snippet.title || 'YouTube Channel',
-        handle: snippet.customUrl || `@${(snippet.title || 'channel').toLowerCase().replace(/\s+/g, '')}`,
+        handle: customHandle,
         avatarUrl: snippet.thumbnails?.medium?.url || snippet.thumbnails?.high?.url || snippet.thumbnails?.default?.url || '',
         externalAccountId: ch?.id || `yt_${Date.now()}`,
         connectionType: 'oauth_direct',
@@ -276,7 +280,12 @@ export class OAuthConnectorService {
         tokenExpiresAt: new Date(Date.now() + Number(tokenJson.expires_in ?? 3600) * 1000).toISOString(),
         followers: Number(stats.subscriberCount ?? 0),
         totalViews: Number(stats.viewCount ?? 0),
-        metadata: { videoCount: Number(stats.videoCount ?? 0) },
+        metadata: {
+          channelId: ch?.id || null,
+          channelUrl: customHandle.startsWith('@') ? `https://www.youtube.com/${customHandle}` : (ch?.id ? `https://www.youtube.com/channel/${ch.id}` : ''),
+          videoCount: Number(stats.videoCount ?? 0),
+          profileVerified: true,
+        },
       });
     }
 

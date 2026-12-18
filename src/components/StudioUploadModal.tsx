@@ -54,10 +54,15 @@ export const StudioUploadModal: React.FC<StudioUploadModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+    <div
+      className="fixed inset-0 z-50 cf-modal-backdrop flex items-center justify-center p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div className="animate-cf-modal cf-card rounded-2xl w-full max-w-xl border border-[var(--cf-border-strong)] overflow-hidden">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-[var(--cf-border)] bg-[var(--cf-surface-2)] flex items-center justify-between gap-4">
+        <div className="px-6 py-4 border-b border-[var(--cf-border)] bg-black flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <span className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${platformBadgeClass(outcome.platform)}`}>
               <PlatformIcon platform={outcome.platform} className="w-5 h-5" />

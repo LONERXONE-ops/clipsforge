@@ -417,11 +417,9 @@ export class ClipDetectorService {
     if (quotabilityScore >= 80) reasons.push('High-impact quotable payoff');
     if (reasons.length === 0) reasons.push('Clean standalone highlight segment');
 
-    const title = this.generateClipTitle(fullText, sourceTitle, index);
+    const title = this.generateClipTitle(fullText, sourceTitle, index, energyScore, hookScore);
     const hashtags = this.generateHashtags(fullText, sourceTitle);
-    const captionText = fullText
-      ? `${title}\n\n${fullText.slice(0, 140)}${fullText.length > 140 ? '...' : ''}\n\n${hashtags}`
-      : `${title} 🔥\n\n${hashtags}`;
+    const captionText = this.generateClipDescription(title, fullText, sourceTitle, reasons);
 
     return {
       title,
@@ -438,12 +436,18 @@ export class ClipDetectorService {
       },
       reason: reasons.join(' • '),
       engineUsed,
-      transcriptExcerpt: fullText || `Audio energy highlight (${Math.round(startSec)}s – ${Math.round(endSec)}s)`,
+      transcriptExcerpt: fullText || `High-energy audio peak detected from ${Math.round(startSec)}s to ${Math.round(endSec)}s.`,
       cues,
     };
   }
 
-  private generateClipTitle(transcript: string, sourceTitle: string, index: number): string {
+  private generateClipTitle(
+    transcript: string,
+    sourceTitle: string,
+    index: number,
+    energyScore: number,
+    hookScore: number,
+  ): string {
     if (transcript) {
       const sentence = transcript
         .split(/[.!?]/)
@@ -451,25 +455,74 @@ export class ClipDetectorService {
         .find((s) => s.length >= 18 && s.length <= 82);
       if (sentence) {
         const capped = sentence.charAt(0).toUpperCase() + sentence.slice(1);
-        return capped.length > 68 ? `${capped.slice(0, 65)}...` : capped;
+        return capped.length > 72 ? `${capped.slice(0, 69)}...` : capped;
       }
-      const shortWords = transcript.split(/\s+/).slice(0, 9).join(' ');
+      const shortWords = transcript.split(/\s+/).slice(0, 10).join(' ');
       if (shortWords.length >= 12) {
         return `${shortWords.charAt(0).toUpperCase() + shortWords.slice(1)}...`;
       }
     }
-    const cleanSource = sourceTitle.replace(/[^\w\s-]/g, '').trim().slice(0, 46);
-    return `${cleanSource || 'Highlight'} — Viral Moment #${index + 1}`;
+    const cleanSource = sourceTitle
+      .replace(/\[.*?\]|\(.*?\)/g, '')
+      .replace(/[^\w\s'&!-]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 56);
+
+    const angles = [
+      `Wait till the end — ${cleanSource}`,
+      `${cleanSource} (Best Moment)`,
+      `Nobody expected this in ${cleanSource}`,
+      `${cleanSource} — Peak Reaction`,
+      `This moment from ${cleanSource}`,
+    ];
+    if (energyScore >= 85 && index === 0) return `${cleanSource || 'Highlight'} (Wildest Moment)`.slice(0, 92);
+    if (hookScore >= 85 && index === 1) return `Wait for this — ${cleanSource || 'Highlight'}`.slice(0, 92);
+    return (angles[index % angles.length] || cleanSource || `Highlight Cut #${index + 1}`).slice(0, 92);
+  }
+
+  private generateClipDescription(
+    title: string,
+    transcript: string,
+    sourceTitle: string,
+    reasons: string[],
+  ): string {
+    const cleanSource = sourceTitle.replace(/\s+/g, ' ').trim();
+    if (transcript && transcript.length >= 25) {
+      const snippet = transcript.slice(0, 155).trim();
+      return `${title}\n\n"${snippet}${transcript.length > 155 ? '...' : ''}"\n\nWhat do you think? Drop your take below.`;
+    }
+    const highlightNote = reasons[0] ? `${reasons[0]} from "${cleanSource}".` : `Top highlight cut from "${cleanSource}".`;
+    return `${title}\n\n${highlightNote}\nDrop a comment if you want Part 2 and subscribe for more daily clips.`;
   }
 
   private generateHashtags(transcript: string, sourceTitle: string): string {
     const combined = `${sourceTitle} ${transcript}`.toLowerCase();
-    const tags = new Set<string>(['#shorts', '#clips', '#viral']);
+    const tags = new Set<string>(['#shorts', '#viral', '#clips', '#fyp']);
+
+    // Extract meaningful topic keywords directly from source title (e.g. #davido, #n3on, #nigeria, #mrbeast)
+    const stopWords = new Set([
+      'the', 'and', 'for', 'with', 'this', 'that', 'from', 'into', 'your', 'about',
+      'what', 'when', 'where', 'have', 'been', 'will', 'just', 'they', 'them', 'their',
+      'shows', 'show', 'video', 'real', 'life', 'part', 'full', 'live', 'best', 'most',
+      'streets', 'recreated', 'games', 'moment', 'viral', 'shorts', 'clips', 'watch',
+    ]);
+    const titleWords = sourceTitle
+      .replace(/[^\w\s]/g, ' ')
+      .split(/\s+/)
+      .map((w) => w.trim())
+      .filter((w) => w.length >= 3 && w.length <= 18 && !stopWords.has(w.toLowerCase()) && !/^\d+$/.test(w));
+
+    for (const w of titleWords.slice(0, 3)) {
+      tags.add(`#${w.toLowerCase().replace(/[^a-z0-9]/g, '')}`);
+    }
+
     if (/ai|tech|code|app|software|startup/.test(combined)) tags.add('#tech').add('#ai');
-    if (/game|gaming|twitch|stream|clutch|win/.test(combined)) tags.add('#gaming').add('#twitch');
+    if (/game|gaming|twitch|stream|clutch|win|irl/.test(combined)) tags.add('#streamer').add('#gaming');
     if (/money|business|crypto|invest|rich|wealth/.test(combined)) tags.add('#business').add('#entrepreneur');
-    if (/podcast|interview|story|crazy|truth/.test(combined)) tags.add('#podcast').add('#fyp');
-    return Array.from(tags).slice(0, 5).join(' ');
+    if (/podcast|interview|story|crazy|truth/.test(combined)) tags.add('#podcast').add('#trending');
+    if (/music|concert|afrobeats|rap|song/.test(combined)) tags.add('#music');
+    return Array.from(tags).slice(0, 7).join(' ');
   }
 
   private async enhanceWithCloudAI(

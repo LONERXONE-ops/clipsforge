@@ -292,7 +292,7 @@ export default function App() {
           accounts: accounts.length,
         }}
         updateAvailable={Boolean(updateInfo?.updateAvailable)}
-        currentVersion={updateInfo?.currentVersion ?? '2.4.0'}
+        currentVersion={updateInfo?.currentVersion ?? '2.5.0'}
       />
 
       {/* Inset Rounded Solid Main Canvas */}
@@ -403,6 +403,12 @@ export default function App() {
                 onDeleteClip={async (id) => {
                   await window.cliforge.clips.delete(id);
                   await refreshAll();
+                  pushToast('Clip deleted from library', { tone: 'info' });
+                }}
+                onDeleteClipsBatch={async (ids) => {
+                  const removed = await window.cliforge.clips.deleteBatch(ids);
+                  await refreshAll();
+                  pushToast(`Deleted ${removed} clip(s) from library`, { tone: 'info' });
                 }}
                 onImportClips={handleImportClipsToLibrary}
                 onScheduleClip={async (input) => {

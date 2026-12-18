@@ -298,13 +298,14 @@ export class VideoRendererService {
     return { outputPath, thumbnailPath };
   }
 
-  async extractSourceThumbnail(sourceVideoPath: string, targetPath: string): Promise<string | null> {
+  async extractSourceThumbnail(sourceVideoPath: string, targetPath: string, atSec = 2): Promise<string | null> {
     const ffmpeg = this.binaries.getFfmpegPath();
     try {
       fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+      const safeAt = Math.max(0.2, Number.isFinite(atSec) ? atSec : 2);
       await execFileAsync(
         ffmpeg,
-        ['-y', '-ss', '2', '-i', sourceVideoPath, '-frames:v', '1', '-q:v', '4', targetPath],
+        ['-y', '-ss', safeAt.toFixed(2), '-i', sourceVideoPath, '-frames:v', '1', '-q:v', '4', targetPath],
         { timeout: 15_000, windowsHide: true },
       );
       return fs.existsSync(targetPath) ? targetPath : null;

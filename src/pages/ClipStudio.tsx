@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   CalendarClock,
+  Check,
   CheckCircle2,
+  CheckSquare,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -22,7 +25,9 @@ import {
   Send,
   Sliders,
   Sparkles,
+  Square,
   Trash2,
+  Wand2,
   X,
   Zap,
 } from 'lucide-react';
@@ -38,6 +43,7 @@ import type {
 import { formatDuration } from '../components/PlatformIcon';
 import { AccountAvatar } from '../components/AccountAvatar';
 import { EmptyPlaceholder } from '../components/FeedbackUI';
+import { HashtagEditor } from '../components/HashtagEditor';
 import { PageHeader, PanelHeader } from '../components/SectionHeader';
 import { SelectDropdown, StatusBadge, type DropdownOption } from '../components/SelectDropdown';
 
@@ -49,6 +55,7 @@ interface ClipStudioProps {
   onUpdateClip: (id: string, patch: Partial<ClipItem>) => Promise<void>;
   onRenderClip: (id: string) => Promise<void>;
   onDeleteClip: (id: string) => Promise<void>;
+  onDeleteClipsBatch: (ids: string[]) => Promise<void>;
   onImportClips: () => Promise<void>;
   onScheduleClip: (input: {
     clipId: string;
@@ -113,6 +120,31 @@ const FRAMING_CARDS: Array<{ mode: FramingMode; label: string; desc: string }> =
   { mode: 'original', label: 'Original 16:9', desc: 'Native widescreen export (great for X)' },
 ];
 
+function getViralTier(score: number): { label: string; color: string; stroke: string } {
+  if (score >= 84) return { label: 'High Viral Potential', color: 'text-[#4ade80]', stroke: '#16a34a' };
+  if (score >= 72) return { label: 'Strong Hook Cut', color: 'text-[#60a5fa]', stroke: '#1d4ed8' };
+  return { label: 'Solid Highlight', color: 'text-[#fbbf24]', stroke: '#d97706' };
+}
+
+function buildDescriptionPreset(
+  preset: 'hook_question' | 'story_teaser' | 'punchy_cta',
+  clip: ClipItem,
+): string {
+  const cleanTitle = clip.title.trim();
+  const excerpt =
+    clip.transcriptExcerpt && !clip.transcriptExcerpt.toLowerCase().startsWith('audio energy') && !clip.transcriptExcerpt.toLowerCase().startsWith('high-energy audio')
+      ? clip.transcriptExcerpt.slice(0, 140).trim()
+      : '';
+
+  if (preset === 'hook_question') {
+    return `${cleanTitle}\n\n${excerpt ? `"${excerpt}..."\n\n` : ''}Would you have reacted the same way? Let us know in the comments.`;
+  }
+  if (preset === 'story_teaser') {
+    return `Wait until the end of this clip — ${cleanTitle}\n\n${clip.sourceTitle ? `Clipped from: ${clip.sourceTitle}\n` : ''}Follow & subscribe for more highlights daily.`;
+  }
+  return `${cleanTitle}\n\nDrop a like if you caught this moment and comment what clip we should drop next.`;
+}
+
 export const ClipStudio: React.FC<ClipStudioProps> = ({
   clips,
   sources,
@@ -121,6 +153,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
   onUpdateClip,
   onRenderClip,
   onDeleteClip,
+  onDeleteClipsBatch,
   onImportClips,
   onScheduleClip,
   onPublishClipNow,
@@ -136,6 +169,11 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
   const [batchRendering, setBatchRendering] = useState(false);
   const [importing, setImporting] = useState(false);
 
+  // Multi-select & Delete Confirmation Pop-up
+  const [checkedIds, setCheckedIds] = useState<string[]>([]);
+  const [deleteTarget, setDeleteTarget] = useState<{ mode: 'single'; clip: ClipItem } | { mode: 'batch'; ids: string[] } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
   // Publish & Schedule Modal state
   const [showPublishModal, setShowPublishModal] = useState(false);
   const [targetAccIds, setTargetAccIds] = useState<string[]>([]);
@@ -147,6 +185,17 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
 
   const [startDraft, setStartDraft] = useState('0');
   const [endDraft, setEndDraft] = useState('30');
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowPublishModal(false);
+        setDeleteTarget(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const tabCounts = useMemo(
     () => ({
@@ -196,6 +245,17 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
       setEndDraft(String(activeClip.endSec));
     }
   }, [activeClip?.id, activeClip?.startSec, activeClip?.endSec]);
+
+  // Prune stale checked IDs when clips change
+  useEffect(() => {
+    const valid = new Set(clips.map((c) => c.id));
+    setCheckedIds((prev) => prev.filter((id) => valid.has(id)));
+  }, [clips]);
+
+  const toggleChecked = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setCheckedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
 
   const stepClip = (dir: -1 | 1) => {
     if (filteredClips.length <= 1 || activeIndex < 0) return;
@@ -263,6 +323,22 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
     }
   };
 
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      if (deleteTarget.mode === 'single') {
+        await onDeleteClip(deleteTarget.clip.id);
+      } else {
+        await onDeleteClipsBatch(deleteTarget.ids);
+        setCheckedIds([]);
+      }
+      setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const openPublishModal = (preferredMode: PublishTimingMode = 'publish_now') => {
     setTargetAccIds(accounts.map((a) => a.id));
     setPublishMode(preferredMode);
@@ -314,7 +390,6 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
   const activeCaptionStyle: CaptionStyle =
     activeClip && activeClip.captionStyle in CAPTION_PREVIEW_STYLE ? activeClip.captionStyle : 'royal_solid';
 
-  // Source timeline range percentages
   const timelineRange = useMemo(() => {
     if (!activeClip) return { leftPct: 0, widthPct: 100 };
     const total = Math.max(activeSource?.durationSec || 0, activeClip.endSec, 1);
@@ -328,6 +403,15 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
     (a) => a.connectionType === 'studio_session' || a.connectionType === 'public_channel',
   );
 
+  // Resolve best thumbnail for any clip (extracted frame or parent source thumbnail fallback)
+  const getClipThumbUrl = (clip: ClipItem): string | null => {
+    if (clip.thumbnailPath) {
+      return `cliforge-media://local?path=${encodeURIComponent(clip.thumbnailPath)}`;
+    }
+    const parent = sources.find((s) => s.id === clip.sourceId);
+    return parent?.thumbnailUrl || null;
+  };
+
   return (
     <div className="animate-cf-page cf-page-wrap flex flex-col cf-section-gap">
       {/* Page Header */}
@@ -335,37 +419,37 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
         eyebrow="Creative Workspace"
         icon={Film}
         title="Clip Studio & Library"
-        subtitle="Review detected viral moments, fine-tune 9:16 framing and captions, render MP4s, and publish or schedule."
-        badge={<StatusBadge label={`${clips.length} Total`} tone={clips.length > 0 ? 'royal' : 'neutral'} />}
+        subtitle="Review viral moment scores, discard unwanted cuts, craft descriptions & hashtag bubbles, render 9:16 MP4s, and publish."
+        badge={<StatusBadge label={`${clips.length} Clips`} tone={clips.length > 0 ? 'royal' : 'neutral'} />}
         actions={
           <>
             <button
+              type="button"
               onClick={() => void handleImportClick()}
               disabled={importing}
-              className="cf-btn-primary h-10 px-4 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
+              className="cf-bubble-active h-9 px-4 text-xs"
             >
-              {importing ? <Loader2 className="w-4 h-4 animate-spin shrink-0" /> : <FolderPlus className="w-4 h-4 shrink-0" />}
+              {importing ? <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /> : <FolderPlus className="w-3.5 h-3.5 shrink-0" />}
               <span>Import Clips</span>
             </button>
 
             {tabCounts.drafts > 1 && (
               <button
+                type="button"
                 onClick={() => void handleBatchRenderDrafts()}
                 disabled={batchRendering}
-                className="cf-btn-secondary h-10 px-4 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
+                className="cf-bubble h-9 px-4 text-xs"
               >
-                {batchRendering && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
-                <span>{batchRendering ? 'Rendering...' : `Render All Drafts (${tabCounts.drafts})`}</span>
+                {batchRendering && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
+                <span>{batchRendering ? 'Rendering...' : `Render Drafts (${tabCounts.drafts})`}</span>
               </button>
             )}
 
-            <div className="flex rounded-xl bg-[var(--cf-surface)] border border-[var(--cf-border)] p-1">
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setViewMode('split')}
-                className={`h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
-                  viewMode === 'split' ? 'bg-[#1d4ed8] text-white' : 'text-[var(--cf-text-muted)] hover:text-[var(--cf-text)]'
-                }`}
+                className={viewMode === 'split' ? 'cf-bubble-contrast h-9 px-3.5 text-xs' : 'cf-bubble h-9 px-3.5 text-xs'}
               >
                 <Columns2 className="w-3.5 h-3.5" />
                 <span>Editor</span>
@@ -373,17 +457,54 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
               <button
                 type="button"
                 onClick={() => setViewMode('grid')}
-                className={`h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
-                  viewMode === 'grid' ? 'bg-[#1d4ed8] text-white' : 'text-[var(--cf-text-muted)] hover:text-[var(--cf-text)]'
-                }`}
+                className={viewMode === 'grid' ? 'cf-bubble-contrast h-9 px-3.5 text-xs' : 'cf-bubble h-9 px-3.5 text-xs'}
               >
                 <LayoutGrid className="w-3.5 h-3.5" />
-                <span>Library Grid</span>
+                <span>Grid</span>
               </button>
             </div>
           </>
         }
       />
+
+      {/* Floating Bulk Selection Bar when clips are checked */}
+      {checkedIds.length > 0 && (
+        <div className="animate-cf-dropdown rounded-2xl bg-black border border-[#1d4ed8] px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="inline-flex items-center justify-center px-3 py-1 rounded-full bg-[#1d4ed8] text-white font-mono-code text-xs font-bold">
+              {checkedIds.length} Selected
+            </span>
+            <span className="text-xs text-[var(--cf-text-2)]">
+              Discard clips you don&apos;t plan to use to keep your studio clean.
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCheckedIds(filteredClips.map((c) => c.id))}
+              className="cf-bubble h-8 px-3 text-xs"
+            >
+              Select All ({filteredClips.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setCheckedIds([])}
+              className="cf-bubble h-8 px-3 text-xs"
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              onClick={() => setDeleteTarget({ mode: 'batch', ids: checkedIds })}
+              className="cf-bubble-danger h-8 px-3.5 text-xs"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Delete Selected ({checkedIds.length})</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Empty Library State */}
       {clips.length === 0 ? (
@@ -393,8 +514,8 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
           description="Import finished MP4 clips directly into your library, or ingest a YouTube/Twitch link so Cliforge automatically detects viral clips."
           steps={[
             { title: 'Load Multiple Clips', detail: 'Click Import Clips or paste a video link in the top bar.' },
-            { title: 'Review & Refine', detail: 'Inspect viral scores, adjust trim points, framing, and captions.' },
-            { title: 'Publish or Schedule', detail: 'Export 9:16 MP4s and publish now or queue for peak slots.' },
+            { title: 'Review & Trim', detail: 'Inspect viral score gauges, discard extras, and refine copy.' },
+            { title: 'Publish or Schedule', detail: 'Render 9:16 MP4s and publish now or queue for peak slots.' },
           ]}
           primaryLabel="Import Clips to Library"
           onPrimary={() => void handleImportClick()}
@@ -402,22 +523,22 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
           onSecondary={onGoToIngest}
         />
       ) : viewMode === 'grid' ? (
-        /* FULL LIBRARY GALLERY VIEW */
+        /* FULL LIBRARY GALLERY VIEW WITH QUICK-DELETE & MULTI-SELECT */
         <div className="cf-card rounded-2xl overflow-hidden">
           <PanelHeader
             icon={LayoutGrid}
             title="Clip Library Gallery"
-            subtitle="Click any clip card to open it inside the Studio Review & Editor"
+            subtitle="Hover or check clips to bulk-delete unwanted cuts, or click any card to open the editor"
             badge={<StatusBadge label={`${filteredClips.length} shown`} tone="neutral" />}
             actions={
               <div className="flex flex-wrap items-center gap-2">
-                <div className="relative w-52">
+                <div className="relative w-48">
                   <Search className="w-3.5 h-3.5 text-[var(--cf-text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search clips..."
-                    className="cf-input w-full h-9 pl-9 pr-3 rounded-xl text-xs"
+                    className="cf-input w-full h-9 pl-9 pr-3 rounded-full text-xs"
                   />
                 </div>
                 <SelectDropdown
@@ -442,10 +563,9 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
               ).map(([id, label, count]) => (
                 <button
                   key={id}
+                  type="button"
                   onClick={() => setLibraryTab(id)}
-                  className={`h-8 px-3 rounded-lg text-xs font-semibold border flex items-center gap-2 cursor-pointer transition-colors ${
-                    libraryTab === id ? 'bg-[#1d4ed8] border-[#1d4ed8] text-white' : 'cf-btn-secondary'
-                  }`}
+                  className={libraryTab === id ? 'cf-bubble-active h-8 px-3.5 text-xs' : 'cf-bubble h-8 px-3.5 text-xs'}
                 >
                   <span>{label}</span>
                   <span className="font-mono-code text-[10px] opacity-80">{count}</span>
@@ -469,10 +589,9 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 cf-grid-gap">
                 {filteredClips.map((clip) => {
-                  const thumbSrc = clip.thumbnailPath
-                    ? `cliforge-media://local?path=${encodeURIComponent(clip.thumbnailPath)}`
-                    : null;
+                  const thumbSrc = getClipThumbUrl(clip);
                   const isSelected = activeClip?.id === clip.id;
+                  const isChecked = checkedIds.includes(clip.id);
 
                   return (
                     <div
@@ -481,23 +600,56 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                         setSelectedId(clip.id);
                         setViewMode('split');
                       }}
-                      className={`rounded-2xl overflow-hidden border cursor-pointer transition-colors flex flex-col ${
-                        isSelected ? 'border-[#1d4ed8] bg-[#172554] text-white' : 'cf-card-interactive'
+                      className={`group rounded-2xl overflow-hidden border cursor-pointer transition-colors flex flex-col ${
+                        isSelected ? 'border-[#1d4ed8] bg-[#172554] text-white' : 'bg-black border-[var(--cf-border)] hover:border-[var(--cf-border-strong)]'
                       }`}
                     >
                       <div className="relative aspect-video bg-black border-b border-[var(--cf-border)] overflow-hidden">
                         {thumbSrc ? (
-                          <img src={thumbSrc} alt={clip.title} className="w-full h-full object-cover" />
+                          <img
+                            src={thumbSrc}
+                            alt={clip.title}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover"
+                          />
                         ) : (
                           <div className="w-full h-full flex items-center justify-center text-[#6b7280]">
                             <Play className="w-8 h-8" />
                           </div>
                         )}
-                        <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded-md bg-black/85 text-white font-mono-code text-[11px] font-semibold">
-                          {formatDuration(clip.durationSec)}
-                        </span>
-                        <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-[#172554] text-white font-mono-code text-[11px] font-bold">
+
+                        {/* Multi-select checkbox bubble */}
+                        <button
+                          type="button"
+                          onClick={(e) => toggleChecked(clip.id, e)}
+                          title="Select clip"
+                          className={`absolute top-2 left-2 w-7 h-7 rounded-full border flex items-center justify-center cursor-pointer transition-colors ${
+                            isChecked
+                              ? 'bg-[#1d4ed8] border-[#1d4ed8] text-white'
+                              : 'bg-black/80 border-white/25 text-white/75 hover:border-white'
+                          }`}
+                        >
+                          {isChecked ? <Check className="w-3.5 h-3.5" /> : <Square className="w-3 h-3" />}
+                        </button>
+
+                        {/* Quick delete bubble */}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDeleteTarget({ mode: 'single', clip });
+                          }}
+                          title="Delete unwanted clip"
+                          className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/80 border border-white/20 text-white/80 hover:bg-[#dc2626] hover:border-[#dc2626] hover:text-white flex items-center justify-center cursor-pointer transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+
+                        <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-full bg-[#172554] text-white font-mono-code text-[10px] font-bold">
                           Score {clip.viralScore}
+                        </span>
+                        <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-black/85 text-white font-mono-code text-[10px] font-semibold">
+                          {formatDuration(clip.durationSec)}
                         </span>
                       </div>
 
@@ -513,7 +665,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
 
                         <div className="flex items-center justify-between pt-2 border-t border-[var(--cf-border)]">
                           <StatusBadge
-                            label={clip.status === 'detected' ? 'Draft' : clip.status}
+                            label={clip.status === 'detected' ? 'Draft' : clip.status === 'rendered' ? 'Ready' : clip.status}
                             tone={
                               clip.status === 'rendered' || clip.status === 'published'
                                 ? 'success'
@@ -522,7 +674,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                                   : 'neutral'
                             }
                           />
-                          <span className="text-xs font-semibold text-[#3b82f6]">Review & Edit →</span>
+                          <span className="text-xs font-semibold text-[#3b82f6]">Edit →</span>
                         </div>
                       </div>
                     </div>
@@ -533,20 +685,37 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
           </div>
         </div>
       ) : (
-        /* REDESIGNED PRO STUDIO WORKSPACE: Natural flow (zero bottom cutoffs!) */
+        /* REDESIGNED PRO STUDIO WORKSPACE */
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-          {/* LEFT PANEL: Framed Clip Library */}
+          {/* LEFT PANEL: Framed Clip Library with Real Thumbnails, Checkboxes & Quick Delete */}
           <div className="xl:col-span-4 cf-card rounded-2xl overflow-hidden flex flex-col">
             <PanelHeader
               icon={Film}
               title="Clip Library"
-              subtitle="Select a clip to review, trim, or publish"
+              subtitle="Click to review • Use trash or checkboxes to delete"
               badge={<StatusBadge label={`${filteredClips.length}`} tone="royal" />}
+              actions={
+                filteredClips.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCheckedIds((prev) =>
+                        prev.length === filteredClips.length ? [] : filteredClips.map((c) => c.id),
+                      )
+                    }
+                    className="cf-bubble h-7 px-2.5 text-[10px]"
+                    title="Select all visible clips for bulk delete"
+                  >
+                    <CheckSquare className="w-3 h-3" />
+                    <span>{checkedIds.length === filteredClips.length ? 'Unselect' : 'Select'}</span>
+                  </button>
+                )
+              }
             />
 
             <div className="p-4 space-y-3 border-b border-[var(--cf-border)]">
-              {/* Compact Filter Tabs */}
-              <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] text-[11px]">
+              {/* Filter Bubble Strip */}
+              <div className="flex flex-wrap gap-1.5">
                 {(
                   [
                     ['all', 'All', tabCounts.all],
@@ -559,14 +728,10 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                     key={id}
                     type="button"
                     onClick={() => setLibraryTab(id)}
-                    className={`h-7 rounded-lg font-semibold flex items-center justify-center gap-1 cursor-pointer transition-colors ${
-                      libraryTab === id
-                        ? 'bg-[#1d4ed8] text-white'
-                        : 'text-[var(--cf-text-muted)] hover:text-[var(--cf-text)]'
-                    }`}
+                    className={libraryTab === id ? 'cf-bubble-active h-7 px-3 text-[11px]' : 'cf-bubble h-7 px-3 text-[11px]'}
                   >
                     <span>{label}</span>
-                    <span className="font-mono-code text-[10px] opacity-75">{count}</span>
+                    <span className="font-mono-code text-[10px] opacity-80">{count}</span>
                   </button>
                 ))}
               </div>
@@ -579,7 +744,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search clip titles or tags..."
-                    className="cf-input w-full h-9 pl-9 pr-3 rounded-xl text-xs"
+                    className="cf-input w-full h-9 pl-9 pr-3 rounded-full text-xs"
                   />
                 </div>
                 {sources.length > 1 && (
@@ -593,7 +758,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
             </div>
 
             {/* Scrollable Clip List */}
-            <div className="p-3 space-y-2.5 max-h-[680px] overflow-y-auto">
+            <div className="p-3 space-y-2.5 max-h-[700px] overflow-y-auto">
               {filteredClips.length === 0 ? (
                 <div className="py-10 px-4 text-center space-y-3">
                   <p className="text-xs text-[var(--cf-text-muted)]">No clips match this filter.</p>
@@ -604,7 +769,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                       setSearchQuery('');
                       setFilterSource('all');
                     }}
-                    className="cf-btn-secondary h-8 px-3 rounded-lg text-xs cursor-pointer"
+                    className="cf-bubble h-8 px-3.5 text-xs"
                   >
                     Reset Filter
                   </button>
@@ -612,25 +777,46 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
               ) : (
                 filteredClips.map((clip, idx) => {
                   const selected = activeClip?.id === clip.id;
-                  const thumbSrc = clip.thumbnailPath
-                    ? `cliforge-media://local?path=${encodeURIComponent(clip.thumbnailPath)}`
-                    : null;
+                  const isChecked = checkedIds.includes(clip.id);
+                  const thumbSrc = getClipThumbUrl(clip);
 
                   return (
                     <div
                       key={clip.id}
                       onClick={() => setSelectedId(clip.id)}
-                      className={`rounded-xl p-3 cursor-pointer transition-colors border flex gap-3 ${
-                        selected ? 'bg-[#172554] border-[#1d4ed8] text-white' : 'cf-card-interactive'
+                      className={`group rounded-xl p-3 cursor-pointer transition-colors border flex gap-3 ${
+                        selected
+                          ? 'bg-[#172554] border-[#1d4ed8] text-white'
+                          : 'bg-black border-[var(--cf-border)] hover:border-[var(--cf-border-strong)] hover:bg-[var(--cf-surface-hover)]'
                       }`}
                     >
-                      <div className="w-14 h-[74px] rounded-lg bg-black border border-white/10 overflow-hidden shrink-0 relative flex items-center justify-center">
+                      {/* Thumbnail with quick-select checkbox */}
+                      <div className="w-16 h-[78px] rounded-lg bg-black border border-white/10 overflow-hidden shrink-0 relative flex items-center justify-center">
                         {thumbSrc ? (
-                          <img src={thumbSrc} alt={clip.title} className="w-full h-full object-cover" />
+                          <img
+                            src={thumbSrc}
+                            alt={clip.title}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover"
+                          />
                         ) : (
                           <Play className="w-4 h-4 text-[#6b7280]" />
                         )}
-                        <span className="absolute bottom-1 right-1 px-1 py-0.5 rounded bg-black/85 text-white font-mono-code text-[9px] font-bold">
+
+                        <button
+                          type="button"
+                          onClick={(e) => toggleChecked(clip.id, e)}
+                          title="Select for bulk delete"
+                          className={`absolute top-1 left-1 w-5 h-5 rounded-full border flex items-center justify-center cursor-pointer transition-colors ${
+                            isChecked
+                              ? 'bg-[#1d4ed8] border-[#1d4ed8] text-white'
+                              : 'bg-black/75 border-white/30 text-transparent hover:border-white'
+                          }`}
+                        >
+                          <Check className="w-3 h-3" />
+                        </button>
+
+                        <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-full bg-black/85 text-white font-mono-code text-[9px] font-bold">
                           {Math.round(clip.durationSec)}s
                         </span>
                       </div>
@@ -641,13 +827,30 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                             <span className={`text-[10px] font-mono-code ${selected ? 'text-[#bfdbfe]' : 'text-[var(--cf-text-muted)]'}`}>
                               #{idx + 1} • {formatDuration(clip.startSec)}–{formatDuration(clip.endSec)}
                             </span>
-                            <span
-                              className={`text-[10px] font-mono-code font-bold px-1.5 py-0.5 rounded ${
-                                selected ? 'bg-white text-black' : 'bg-[#172554] text-white'
-                              }`}
-                            >
-                              {clip.viralScore}
-                            </span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <span
+                                className={`text-[10px] font-mono-code font-bold px-2 py-0.5 rounded-full ${
+                                  selected ? 'bg-white text-black' : 'bg-[#172554] text-white'
+                                }`}
+                              >
+                                {clip.viralScore}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setDeleteTarget({ mode: 'single', clip });
+                                }}
+                                title="Delete this clip"
+                                className={`w-6 h-6 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
+                                  selected
+                                    ? 'text-white/75 hover:bg-[#dc2626] hover:text-white'
+                                    : 'text-[var(--cf-text-muted)] hover:bg-[#dc2626] hover:text-white'
+                                }`}
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </div>
                           </div>
                           <h3 className={`text-xs font-bold leading-snug line-clamp-2 mt-1 ${selected ? 'text-white' : 'text-[var(--cf-text)]'}`}>
                             {clip.title}
@@ -688,17 +891,17 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
             </div>
           </div>
 
-          {/* RIGHT WORKSPACE: 3 Distinct, Spacious Pro Studio Panels */}
+          {/* RIGHT WORKSPACE: 3 Pure-Black Pro Studio Panels */}
           {activeClip && (
             <div className="xl:col-span-8 flex flex-col gap-5 min-w-0">
-              {/* PANEL 1: Clip Review & Preview */}
+              {/* PANEL 1: Clip Review, Viral Gauge & Precision Trim */}
               <div className="cf-card rounded-2xl overflow-hidden">
                 <PanelHeader
                   icon={Play}
-                  title="Clip Review & Preview"
+                  title="Clip Review & Viral Analysis"
                   subtitle={activeClip.sourceTitle || 'Imported Library Clip'}
                   badge={
-                    <span className="font-mono-code text-[11px] font-bold px-2 py-0.5 rounded-md bg-[var(--cf-surface)] border border-[var(--cf-border)] text-[var(--cf-text)]">
+                    <span className="font-mono-code text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-black border border-[var(--cf-border)] text-[var(--cf-text)]">
                       Clip {activeIndex + 1} / {filteredClips.length}
                     </span>
                   }
@@ -708,7 +911,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                         type="button"
                         disabled={filteredClips.length <= 1}
                         onClick={() => stepClip(-1)}
-                        className="cf-btn-secondary h-8 px-2.5 rounded-lg text-xs flex items-center gap-1 cursor-pointer"
+                        className="cf-bubble h-8 px-3 text-xs"
                       >
                         <ChevronLeft className="w-3.5 h-3.5" />
                         <span>Prev</span>
@@ -717,7 +920,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                         type="button"
                         disabled={filteredClips.length <= 1}
                         onClick={() => stepClip(1)}
-                        className="cf-btn-secondary h-8 px-2.5 rounded-lg text-xs flex items-center gap-1 cursor-pointer"
+                        className="cf-bubble h-8 px-3 text-xs"
                       >
                         <span>Next</span>
                         <ChevronRight className="w-3.5 h-3.5" />
@@ -731,7 +934,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                   <div className="md:col-span-5 flex flex-col items-center">
                     <div
                       className={`relative rounded-2xl overflow-hidden bg-black border border-[var(--cf-border-strong)] w-full ${
-                        activeClip.framingMode === 'original' ? 'aspect-video' : 'aspect-[9/16] max-w-[230px]'
+                        activeClip.framingMode === 'original' ? 'aspect-video' : 'aspect-[9/16] max-w-[235px]'
                       }`}
                     >
                       {videoPreviewUrl ? (
@@ -752,10 +955,10 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                       )}
                     </div>
 
-                    {/* Timecode Readout & File Link */}
-                    <div className="mt-3 w-full max-w-[250px] flex items-center justify-between text-[11px] font-mono-code px-3 py-2 rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] text-[var(--cf-text-muted)]">
+                    {/* Timecode Pill Strip */}
+                    <div className="mt-3 w-full max-w-[250px] flex items-center justify-between text-[11px] font-mono-code px-3.5 py-2 rounded-full bg-black border border-[var(--cf-border)] text-[var(--cf-text-muted)]">
                       <span>IN {formatDuration(activeClip.startSec)}</span>
-                      <span className="text-[var(--cf-text)] font-bold">{Math.round(activeClip.durationSec)}s</span>
+                      <span className="text-white font-bold">{Math.round(activeClip.durationSec)}s</span>
                       <span>OUT {formatDuration(activeClip.endSec)}</span>
                     </div>
 
@@ -763,72 +966,121 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                       <button
                         type="button"
                         onClick={() => void window.cliforge.shell.openPath(activeClip.outputPath!)}
-                        className="mt-2.5 text-xs font-semibold text-[#2563eb] hover:underline flex items-center gap-1.5 cursor-pointer"
+                        className="mt-2.5 cf-bubble h-8 px-3.5 text-xs"
                       >
-                        <FolderOpen className="w-3.5 h-3.5 shrink-0" />
+                        <FolderOpen className="w-3.5 h-3.5 text-[#3b82f6] shrink-0" />
                         <span>Reveal Rendered MP4</span>
                       </button>
                     )}
                   </div>
 
-                  {/* Viral Score Breakdown + Timeline Trim */}
+                  {/* Redesigned Viral Moment Review Gauge + Visual Timeline Trim */}
                   <div className="md:col-span-7 space-y-5">
-                    {/* Viral Score Review Card */}
-                    <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-4 space-y-3.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <Sparkles className="w-4 h-4 text-[#2563eb]" />
-                          <span className="text-xs font-bold text-[var(--cf-text)]">Viral Moment Review</span>
-                        </div>
-                        <span className="px-2.5 py-1 rounded-lg bg-[#172554] text-white font-mono-code text-xs font-bold">
-                          Score {activeClip.viralScore} / 100
-                        </span>
-                      </div>
+                    {(() => {
+                      const tier = getViralTier(activeClip.viralScore);
+                      const radius = 30;
+                      const circumference = 2 * Math.PI * radius;
+                      const offset = circumference - (Math.min(100, Math.max(0, activeClip.viralScore)) / 100) * circumference;
 
-                      <div className="grid grid-cols-2 gap-x-4 gap-y-2.5">
-                        {(
-                          [
-                            ['Hook Strength', activeClip.scoreBreakdown.hook],
-                            ['Audio Energy', activeClip.scoreBreakdown.energy],
-                            ['Pacing', activeClip.scoreBreakdown.pacing],
-                            ['Quotability', activeClip.scoreBreakdown.quotability],
-                          ] as Array<[string, number]>
-                        ).map(([label, val]) => (
-                          <div key={label} className="space-y-1">
-                            <div className="flex items-center justify-between text-[11px]">
-                              <span className="text-[var(--cf-text-muted)]">{label}</span>
-                              <span className="font-mono-code font-bold text-[var(--cf-text)]">{val}</span>
+                      return (
+                        <div className="rounded-2xl bg-black border border-[var(--cf-border)] p-5 space-y-4">
+                          <div className="flex items-center gap-4">
+                            {/* Crisp Flat SVG Ring Score Gauge (Zero Glow) */}
+                            <div className="relative w-[76px] h-[76px] shrink-0 flex items-center justify-center">
+                              <svg className="w-full h-full -rotate-90" viewBox="0 0 76 76">
+                                <circle
+                                  cx="38"
+                                  cy="38"
+                                  r={radius}
+                                  fill="none"
+                                  stroke="#1a2030"
+                                  strokeWidth="7"
+                                />
+                                <circle
+                                  cx="38"
+                                  cy="38"
+                                  r={radius}
+                                  fill="none"
+                                  stroke={tier.stroke}
+                                  strokeWidth="7"
+                                  strokeLinecap="round"
+                                  strokeDasharray={circumference}
+                                  strokeDashoffset={offset}
+                                />
+                              </svg>
+                              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                                <span className="font-display text-xl font-bold text-white leading-none tabular-nums">
+                                  {activeClip.viralScore}
+                                </span>
+                                <span className="text-[9px] font-mono-code text-[var(--cf-text-muted)]">/100</span>
+                              </div>
                             </div>
-                            <div className="h-1.5 rounded-full bg-[var(--cf-surface)] overflow-hidden">
-                              <div
-                                className="h-full bg-[#1d4ed8] rounded-full"
-                                style={{ width: `${Math.min(100, Math.max(8, val))}%` }}
-                              />
+
+                            <div className="min-w-0 flex-1 space-y-1.5">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                                  <Sparkles className="w-3.5 h-3.5 text-[#3b82f6]" />
+                                  <span>Viral Moment Review</span>
+                                </span>
+                                <span className={`text-[10px] font-mono-code font-bold px-2.5 py-0.5 rounded-full bg-[var(--cf-surface-2)] border border-[var(--cf-border)] ${tier.color}`}>
+                                  {tier.label}
+                                </span>
+                              </div>
+                              <p className="text-xs text-[var(--cf-text-2)] leading-relaxed">
+                                {activeClip.reason}
+                              </p>
                             </div>
                           </div>
-                        ))}
-                      </div>
 
-                      <p className="text-[11px] text-[var(--cf-text-muted)] pt-2 border-t border-[var(--cf-border)] leading-relaxed">
-                        {activeClip.reason}
-                      </p>
-                    </div>
+                          {/* 4 Sub-Score Metric Cards */}
+                          <div className="grid grid-cols-2 gap-2.5">
+                            {(
+                              [
+                                ['Hook Strength', activeClip.scoreBreakdown.hook, 'First 3s attention grab'],
+                                ['Audio Energy', activeClip.scoreBreakdown.energy, 'Peak volume & excitement'],
+                                ['Pacing', activeClip.scoreBreakdown.pacing, 'Retention flow speed'],
+                                ['Quotability', activeClip.scoreBreakdown.quotability, 'Shareable payoff lines'],
+                              ] as Array<[string, number, string]>
+                            ).map(([label, val, hint]) => (
+                              <div
+                                key={label}
+                                className="rounded-xl bg-[var(--cf-surface)] border border-[var(--cf-border)] p-3 space-y-1.5"
+                              >
+                                <div className="flex items-center justify-between text-[11px]">
+                                  <span className="font-semibold text-[var(--cf-text)]">{label}</span>
+                                  <span className="font-mono-code font-bold text-[#60a5fa] tabular-nums">{val}</span>
+                                </div>
+                                <div className="h-1.5 rounded-full bg-black overflow-hidden">
+                                  <div
+                                    className="h-full rounded-full transition-all duration-300"
+                                    style={{
+                                      width: `${Math.min(100, Math.max(8, val))}%`,
+                                      backgroundColor: val >= 84 ? '#16a34a' : val >= 70 ? '#1d4ed8' : '#d97706',
+                                    }}
+                                  />
+                                </div>
+                                <div className="text-[10px] text-[var(--cf-text-muted)] truncate">{hint}</div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                     {/* Visual Source Timeline & Precision Trim */}
-                    <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-4 space-y-3.5">
+                    <div className="rounded-2xl bg-black border border-[var(--cf-border)] p-4 space-y-3.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-[var(--cf-text)] flex items-center gap-1.5">
-                          <Scissors className="w-3.5 h-3.5 text-[#2563eb]" />
+                        <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                          <Scissors className="w-3.5 h-3.5 text-[#3b82f6]" />
                           <span>Timeline Trim Range</span>
                         </span>
                         <span className="text-[11px] font-mono-code text-[var(--cf-text-muted)]">
-                          Length: <strong className="text-[var(--cf-text)]">{Math.round(activeClip.durationSec)}s</strong>
+                          Length: <strong className="text-white">{Math.round(activeClip.durationSec)}s</strong>
                           {activeSource?.durationSec ? ` of ${formatDuration(activeSource.durationSec)}` : ''}
                         </span>
                       </div>
 
-                      {/* Visual Bar */}
-                      <div className="relative h-2.5 rounded-full bg-[var(--cf-surface)] border border-[var(--cf-border)] overflow-hidden">
+                      <div className="relative h-2.5 rounded-full bg-[var(--cf-surface-2)] border border-[var(--cf-border)] overflow-hidden">
                         <div
                           className="absolute top-0 bottom-0 bg-[#1d4ed8] rounded-full transition-all duration-150"
                           style={{ left: `${timelineRange.leftPct}%`, width: `${timelineRange.widthPct}%` }}
@@ -844,7 +1096,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                             <button
                               type="button"
                               onClick={() => commitTrim(String(Math.max(0, Number(startDraft) - 1)), endDraft)}
-                              className="cf-btn-secondary h-9 w-9 rounded-lg flex items-center justify-center shrink-0 cursor-pointer"
+                              className="cf-bubble h-9 w-9 p-0 shrink-0"
                             >
                               <Minus className="w-3.5 h-3.5" />
                             </button>
@@ -854,12 +1106,12 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                               value={startDraft}
                               onChange={(e) => setStartDraft(e.target.value)}
                               onBlur={() => commitTrim(startDraft, endDraft)}
-                              className="cf-input w-full h-9 px-2 rounded-lg text-xs font-mono-code text-center"
+                              className="cf-input w-full h-9 px-2 rounded-full text-xs font-mono-code text-center"
                             />
                             <button
                               type="button"
                               onClick={() => commitTrim(String(Number(startDraft) + 1), endDraft)}
-                              className="cf-btn-secondary h-9 w-9 rounded-lg flex items-center justify-center shrink-0 cursor-pointer"
+                              className="cf-bubble h-9 w-9 p-0 shrink-0"
                             >
                               <Plus className="w-3.5 h-3.5" />
                             </button>
@@ -874,7 +1126,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                             <button
                               type="button"
                               onClick={() => commitTrim(startDraft, String(Math.max(Number(startDraft) + 2, Number(endDraft) - 1)))}
-                              className="cf-btn-secondary h-9 w-9 rounded-lg flex items-center justify-center shrink-0 cursor-pointer"
+                              className="cf-bubble h-9 w-9 p-0 shrink-0"
                             >
                               <Minus className="w-3.5 h-3.5" />
                             </button>
@@ -884,12 +1136,12 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                               value={endDraft}
                               onChange={(e) => setEndDraft(e.target.value)}
                               onBlur={() => commitTrim(startDraft, endDraft)}
-                              className="cf-input w-full h-9 px-2 rounded-lg text-xs font-mono-code text-center"
+                              className="cf-input w-full h-9 px-2 rounded-full text-xs font-mono-code text-center"
                             />
                             <button
                               type="button"
                               onClick={() => commitTrim(startDraft, String(Number(endDraft) + 1))}
-                              className="cf-btn-secondary h-9 w-9 rounded-lg flex items-center justify-center shrink-0 cursor-pointer"
+                              className="cf-bubble h-9 w-9 p-0 shrink-0"
                             >
                               <Plus className="w-3.5 h-3.5" />
                             </button>
@@ -901,12 +1153,12 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                 </div>
               </div>
 
-              {/* PANEL 2: Framing & Caption Style */}
+              {/* PANEL 2: Framing & Caption Style with Bubble Presets */}
               <div className="cf-card rounded-2xl overflow-hidden">
                 <PanelHeader
                   icon={Sliders}
                   title="9:16 Framing & Burned-In Captions"
-                  subtitle="Choose how FFmpeg crops this clip and styles on-screen subtitles"
+                  subtitle="Configure vertical framing layout, crop pan position, and caption typography"
                 />
 
                 <div className="p-6 space-y-5">
@@ -921,7 +1173,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                             type="button"
                             onClick={() => void onUpdateClip(activeClip.id, { framingMode: f.mode })}
                             className={`p-3.5 rounded-xl border text-left cursor-pointer transition-colors ${
-                              active ? 'bg-[#172554] border-[#1d4ed8] text-white' : 'cf-card-interactive'
+                              active ? 'bg-[#172554] border-[#1d4ed8] text-white' : 'bg-black border-[var(--cf-border)] hover:border-[var(--cf-border-strong)]'
                             }`}
                           >
                             <div className="text-xs font-bold">{f.label}</div>
@@ -935,9 +1187,9 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                   </div>
 
                   {(activeClip.framingMode === 'smart_vertical' || activeClip.framingMode === 'split_gaming') && (
-                    <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-4 space-y-2">
+                    <div className="rounded-xl bg-black border border-[var(--cf-border)] p-4 space-y-2">
                       <div className="flex justify-between text-xs">
-                        <span className="font-bold text-[var(--cf-text)]">Horizontal Crop Pan</span>
+                        <span className="font-bold text-white">Horizontal Crop Pan</span>
                         <span className="font-mono-code font-bold text-[#3b82f6]">
                           {activeClip.cropOffsetX === 0
                             ? 'Center (0%)'
@@ -969,11 +1221,11 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                           key={styleKey}
                           type="button"
                           onClick={() => void onUpdateClip(activeClip.id, { captionStyle: styleKey })}
-                          className={`h-9 px-3.5 rounded-xl text-xs font-semibold border cursor-pointer transition-colors ${
+                          className={
                             activeCaptionStyle === styleKey
-                              ? 'bg-[#1d4ed8] border-[#1d4ed8] text-white'
-                              : 'cf-btn-secondary'
-                          }`}
+                              ? 'cf-bubble-active h-9 px-4 text-xs'
+                              : 'cf-bubble h-9 px-4 text-xs'
+                          }
                         >
                           {CAPTION_PREVIEW_STYLE[styleKey].label}
                         </button>
@@ -983,15 +1235,16 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                 </div>
               </div>
 
-              {/* PANEL 3: Post Metadata, Script & Publish Actions */}
+              {/* PANEL 3: Post Metadata, Smart Description Presets, Hashtag Bubbles & Publish Bar */}
               <div className="cf-card rounded-2xl overflow-hidden">
                 <PanelHeader
                   icon={FileText}
-                  title="Post Details & Transcript"
-                  subtitle="Customize the title, caption, and hashtags sent to YouTube Shorts, TikTok, or X"
+                  title="Post Details, Descriptions & Hashtags"
+                  subtitle="Craft scroll-stopping titles, descriptions, and bubble tags before rendering & publishing"
                 />
 
                 <div className="p-6 space-y-5">
+                  {/* Clip Title */}
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
                       <label className="text-xs font-bold text-[var(--cf-text)]">Clip Title</label>
@@ -1010,40 +1263,69 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                     />
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <label className="text-xs font-bold text-[var(--cf-text)] block mb-1.5">Post Caption / Description</label>
-                      <textarea
-                        rows={3}
-                        value={activeClip.captionText}
-                        onChange={(e) => void onUpdateClip(activeClip.id, { captionText: e.target.value })}
-                        className="cf-input w-full px-3.5 py-2.5 rounded-xl text-xs"
-                      />
-                    </div>
-                    <div className="space-y-3">
-                      <div>
-                        <label className="text-xs font-bold text-[var(--cf-text)] block mb-1.5">Hashtags</label>
-                        <input
-                          value={activeClip.hashtags}
-                          onChange={(e) => void onUpdateClip(activeClip.id, { hashtags: e.target.value })}
-                          className="cf-input w-full h-10 px-3.5 rounded-xl text-xs font-mono-code"
-                        />
+                  {/* Description with 1-Click Rewrite Bubble Presets */}
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="text-xs font-bold text-[var(--cf-text)]">Post Description / Caption</label>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[10px] font-mono-code text-[var(--cf-text-muted)] flex items-center gap-1">
+                          <Wand2 className="w-3 h-3 text-[#3b82f6]" />
+                          Quick Style:
+                        </span>
+                        {(
+                          [
+                            ['hook_question', 'Hook Question'],
+                            ['story_teaser', 'Story Teaser'],
+                            ['punchy_cta', 'Short CTA'],
+                          ] as Array<['hook_question' | 'story_teaser' | 'punchy_cta', string]>
+                        ).map(([preset, label]) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() =>
+                              void onUpdateClip(activeClip.id, {
+                                captionText: buildDescriptionPreset(preset, activeClip),
+                              })
+                            }
+                            className="cf-bubble h-7 px-2.5 text-[10px]"
+                          >
+                            {label}
+                          </button>
+                        ))}
                       </div>
-                      <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-3 text-xs text-[var(--cf-text-muted)] max-h-20 overflow-y-auto leading-relaxed">
-                        <strong className="text-[var(--cf-text-2)]">Transcript Note: </strong>
-                        {activeClip.transcriptExcerpt}
-                      </div>
                     </div>
+                    <textarea
+                      rows={4}
+                      value={activeClip.captionText}
+                      onChange={(e) => void onUpdateClip(activeClip.id, { captionText: e.target.value })}
+                      className="cf-input w-full px-3.5 py-2.5 rounded-xl text-xs leading-relaxed"
+                    />
+                  </div>
+
+                  {/* Interactive Hashtag Bubble Editor */}
+                  <div className="pt-2 border-t border-[var(--cf-border)]">
+                    <HashtagEditor
+                      value={activeClip.hashtags}
+                      clipTitle={activeClip.title}
+                      sourceTitle={activeClip.sourceTitle}
+                      onChange={(next) => void onUpdateClip(activeClip.id, { hashtags: next })}
+                    />
+                  </div>
+
+                  {/* Transcript / Detection Note */}
+                  <div className="rounded-xl bg-black border border-[var(--cf-border)] p-3.5 text-xs text-[var(--cf-text-muted)] max-h-24 overflow-y-auto leading-relaxed">
+                    <strong className="text-[var(--cf-text-2)]">Transcript / Detection Note: </strong>
+                    {activeClip.transcriptExcerpt}
                   </div>
 
                   {/* Render & Publish Action Strip */}
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[var(--cf-border)]">
                     <button
                       type="button"
-                      onClick={() => void onDeleteClip(activeClip.id)}
-                      className="h-10 px-3.5 rounded-xl text-xs font-medium text-[var(--cf-text-muted)] hover:bg-[#dc2626] hover:text-white flex items-center gap-2 cursor-pointer transition-colors"
+                      onClick={() => setDeleteTarget({ mode: 'single', clip: activeClip })}
+                      className="cf-bubble-danger h-10 px-4 text-xs"
                     >
-                      <Trash2 className="w-4 h-4 shrink-0" />
+                      <Trash2 className="w-3.5 h-3.5 shrink-0" />
                       <span>Delete Clip</span>
                     </button>
 
@@ -1052,7 +1334,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                         type="button"
                         onClick={() => void handleRender(activeClip.id)}
                         disabled={renderingId === activeClip.id || activeClip.status === 'rendering'}
-                        className="cf-btn-contrast h-10 px-5 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
+                        className="cf-bubble-contrast h-10 px-5 text-xs"
                       >
                         {renderingId === activeClip.id || activeClip.status === 'rendering' ? (
                           <>
@@ -1072,7 +1354,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                       <button
                         type="button"
                         onClick={() => openPublishModal('schedule_later')}
-                        className="cf-btn-secondary h-10 px-4 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
+                        className="cf-bubble h-10 px-4 text-xs"
                       >
                         <CalendarClock className="w-4 h-4 shrink-0" />
                         <span>Schedule</span>
@@ -1081,7 +1363,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                       <button
                         type="button"
                         onClick={() => openPublishModal('publish_now')}
-                        className="cf-btn-primary h-10 px-5 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
+                        className="cf-bubble-active h-10 px-5 text-xs"
                       >
                         <Zap className="w-4 h-4 shrink-0" />
                         <span>Publish Now</span>
@@ -1095,15 +1377,19 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
         </div>
       )}
 
-      {/* REDESIGNED PUBLISH NOW & WHERE TO SCHEDULE MODAL */}
+      {/* REDESIGNED PURE-BLACK PUBLISH NOW & WHERE TO SCHEDULE POP-UP */}
       {showPublishModal && activeClip && (
-        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+        <div
+          className="fixed inset-0 z-50 cf-modal-backdrop flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowPublishModal(false);
+          }}
+        >
           <form
             onSubmit={handlePublishOrScheduleSubmit}
             className="animate-cf-modal cf-card rounded-2xl w-full max-w-xl max-h-[92vh] flex flex-col border border-[var(--cf-border-strong)] overflow-hidden"
           >
-            {/* Modal Header */}
-            <div className="px-6 py-4 border-b border-[var(--cf-border)] bg-[var(--cf-surface-2)] flex items-center justify-between gap-3 shrink-0">
+            <div className="px-6 py-4 border-b border-[var(--cf-border)] bg-black flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-3 min-w-0">
                 <span className="w-10 h-10 rounded-xl bg-[#172554] border border-[#1d4ed8] text-white flex items-center justify-center shrink-0">
                   {publishMode === 'publish_now' ? <Zap className="w-5 h-5" /> : <CalendarClock className="w-5 h-5" />}
@@ -1112,7 +1398,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                   <div className="text-[10px] font-mono-code font-bold uppercase tracking-wider text-[#3b82f6]">
                     Distribution & Publishing
                   </div>
-                  <h2 className="font-display text-base font-bold text-[var(--cf-text)] truncate">
+                  <h2 className="font-display text-base font-bold text-white truncate">
                     {activeClip.title}
                   </h2>
                 </div>
@@ -1120,27 +1406,26 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
               <button
                 type="button"
                 onClick={() => setShowPublishModal(false)}
-                className="h-8 w-8 rounded-lg flex items-center justify-center text-[var(--cf-text-muted)] hover:text-[var(--cf-text)] hover:bg-[var(--cf-surface-hover)] cursor-pointer shrink-0"
+                className="h-8 w-8 rounded-full bg-[var(--cf-surface-2)] border border-[var(--cf-border)] flex items-center justify-center text-[var(--cf-text-muted)] hover:text-white cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="p-6 space-y-5 overflow-y-auto">
-              {/* Render Readiness Gate */}
               {!activeClip.outputPath && (
                 <div className="rounded-xl border border-[#d97706] bg-[var(--cf-warn-bg)] p-4 flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-start gap-2.5 min-w-0 flex-1">
                     <AlertCircle className="w-4 h-4 text-[#f59e0b] shrink-0 mt-0.5" />
                     <div className="text-xs text-[var(--cf-text)] leading-relaxed">
-                      <strong>Clip needs rendering first.</strong> Export the 9:16 MP4 video before publishing or scheduling.
+                      <strong>Clip needs rendering first.</strong> Export the 9:16 MP4 before publishing or scheduling.
                     </div>
                   </div>
                   <button
                     type="button"
                     disabled={renderingId === activeClip.id}
                     onClick={() => void handleRender(activeClip.id)}
-                    className="cf-btn-primary h-8 px-3.5 rounded-lg text-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
+                    className="cf-bubble-active h-8 px-3.5 text-xs shrink-0"
                   >
                     {renderingId === activeClip.id && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                     <span>{renderingId === activeClip.id ? `Rendering ${activeClip.renderProgress}%` : 'Render 9:16 MP4 Now'}</span>
@@ -1148,7 +1433,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                 </div>
               )}
 
-              {/* STEP 1: Where to Publish / Schedule */}
+              {/* STEP 1: Where to Publish */}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-[var(--cf-text)]">1. Where to Publish (Target Accounts)</span>
@@ -1166,7 +1451,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                 </div>
 
                 {accounts.length === 0 ? (
-                  <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-4 text-xs text-[var(--cf-text-muted)] flex items-center justify-between gap-3">
+                  <div className="rounded-xl bg-black border border-[var(--cf-border)] p-4 text-xs text-[var(--cf-text-muted)] flex items-center justify-between gap-3">
                     <span>Connect YouTube, TikTok, or X in Social Accounts first.</span>
                     <button
                       type="button"
@@ -1174,7 +1459,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                         setShowPublishModal(false);
                         onGoToAccounts();
                       }}
-                      className="cf-btn-primary h-8 px-3 rounded-lg text-xs shrink-0 cursor-pointer"
+                      className="cf-bubble-active h-8 px-3.5 text-xs shrink-0"
                     >
                       Connect Account
                     </button>
@@ -1190,7 +1475,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                           className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border cursor-pointer transition-colors ${
                             checked
                               ? 'bg-[#172554] border-[#1d4ed8] text-white'
-                              : 'bg-[var(--cf-surface-2)] border-[var(--cf-border)] text-[var(--cf-text)]'
+                              : 'bg-black border-[var(--cf-border)] text-[var(--cf-text)] hover:border-[var(--cf-border-strong)]'
                           }`}
                         >
                           <span className="flex items-center gap-3 text-xs font-semibold min-w-0">
@@ -1221,13 +1506,13 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                 )}
 
                 {hasSelectedStudioAccount && (
-                  <p className="text-[11px] text-[var(--cf-text-muted)] leading-relaxed bg-[var(--cf-surface-2)] border border-[var(--cf-border)] rounded-xl px-3.5 py-2.5">
-                    <strong className="text-[var(--cf-text)]">Studio Upload Mode:</strong> Opens your signed-in Studio upload screen with the MP4 highlighted and caption copied. For 100% hands-free background uploads to YouTube, connect <strong className="text-[var(--cf-text)]">Free YouTube OAuth</strong> in Social Accounts.
+                  <p className="text-[11px] text-[var(--cf-text-muted)] leading-relaxed bg-black border border-[var(--cf-border)] rounded-xl px-3.5 py-2.5">
+                    <strong className="text-white">Studio Upload Mode:</strong> Opens your signed-in Studio upload screen with the MP4 highlighted and caption copied. Connect <strong className="text-white">Free YouTube OAuth</strong> in Social Accounts for hands-free background uploads.
                   </p>
                 )}
               </div>
 
-              {/* STEP 2: Publish Now vs Schedule for Later */}
+              {/* STEP 2: Publish Now vs Schedule */}
               <div className="space-y-2.5">
                 <div className="text-xs font-bold text-[var(--cf-text)]">2. Action Mode</div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1237,7 +1522,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                     className={`p-3.5 rounded-xl border text-left cursor-pointer transition-colors ${
                       publishMode === 'publish_now'
                         ? 'bg-[#172554] border-[#1d4ed8] text-white'
-                        : 'cf-card-interactive'
+                        : 'bg-black border-[var(--cf-border)] hover:border-[var(--cf-border-strong)]'
                     }`}
                   >
                     <div className="flex items-center gap-2 text-xs font-bold">
@@ -1245,7 +1530,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                       <span>Publish Now</span>
                     </div>
                     <p className={`text-[11px] mt-1 leading-relaxed ${publishMode === 'publish_now' ? 'text-[#bfdbfe]' : 'text-[var(--cf-text-muted)]'}`}>
-                      Uploads immediately right now (or opens Studio Upload ready to drop).
+                      Uploads immediately right now to your selected channel(s).
                     </p>
                   </button>
 
@@ -1255,7 +1540,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                     className={`p-3.5 rounded-xl border text-left cursor-pointer transition-colors ${
                       publishMode === 'schedule_later'
                         ? 'bg-[#172554] border-[#1d4ed8] text-white'
-                        : 'cf-card-interactive'
+                        : 'bg-black border-[var(--cf-border)] hover:border-[var(--cf-border-strong)]'
                     }`}
                   >
                     <div className="flex items-center gap-2 text-xs font-bold">
@@ -1263,25 +1548,25 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                       <span>Schedule for Later</span>
                     </div>
                     <p className={`text-[11px] mt-1 leading-relaxed ${publishMode === 'schedule_later' ? 'text-[#bfdbfe]' : 'text-[var(--cf-text-muted)]'}`}>
-                      Pick a daily peak slot or exact date inside Scheduler & Queue.
+                      Choose a daily peak slot or custom date in Scheduler & Queue.
                     </p>
                   </button>
                 </div>
               </div>
 
-              {/* WHERE & WHEN TO SCHEDULE (Expanded cleanly when Schedule is selected) */}
+              {/* WHERE & WHEN TO SCHEDULE */}
               {publishMode === 'schedule_later' && (
-                <div className="animate-cf-dropdown rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-4 space-y-3.5">
+                <div className="animate-cf-dropdown rounded-xl bg-black border border-[var(--cf-border)] p-4 space-y-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-[var(--cf-text)] flex items-center gap-1.5">
-                      <Clock className="w-3.5 h-3.5 text-[#2563eb]" />
+                    <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-[#3b82f6]" />
                       <span>Where & When to Schedule</span>
                     </span>
                     <div className="flex items-center gap-1.5">
                       {autoSlots.map((slot) => (
                         <span
                           key={slot}
-                          className="font-mono-code text-[10px] font-semibold px-2 py-0.5 rounded-md bg-[var(--cf-surface)] border border-[var(--cf-border)] text-[var(--cf-text-2)]"
+                          className="font-mono-code text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--cf-surface-2)] border border-[var(--cf-border)] text-[var(--cf-text-2)]"
                         >
                           {slot}
                         </span>
@@ -1289,26 +1574,18 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
                       onClick={() => setScheduleSlotMode('auto_slot')}
-                      className={`h-9 px-3 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
-                        scheduleSlotMode === 'auto_slot'
-                          ? 'bg-[#1d4ed8] border-[#1d4ed8] text-white'
-                          : 'cf-btn-secondary'
-                      }`}
+                      className={scheduleSlotMode === 'auto_slot' ? 'cf-bubble-active h-9 px-4 text-xs' : 'cf-bubble h-9 px-4 text-xs'}
                     >
                       Next Open Peak Slot
                     </button>
                     <button
                       type="button"
                       onClick={() => setScheduleSlotMode('custom')}
-                      className={`h-9 px-3 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
-                        scheduleSlotMode === 'custom'
-                          ? 'bg-[#1d4ed8] border-[#1d4ed8] text-white'
-                          : 'cf-btn-secondary'
-                      }`}
+                      className={scheduleSlotMode === 'custom' ? 'cf-bubble-active h-9 px-4 text-xs' : 'cf-bubble h-9 px-4 text-xs'}
                     >
                       Custom Date & Time
                     </button>
@@ -1331,10 +1608,10 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                 </div>
               )}
 
-              {/* STEP 3: Visibility */}
+              {/* STEP 3: Visibility Bubbles */}
               <div className="space-y-2">
                 <div className="text-xs font-bold text-[var(--cf-text)]">3. Visibility</div>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="flex flex-wrap gap-2">
                   {(
                     [
                       ['PUBLIC', 'Public'],
@@ -1346,9 +1623,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                       key={val}
                       type="button"
                       onClick={() => setPrivacyLevel(val)}
-                      className={`h-9 rounded-xl text-xs font-semibold border cursor-pointer transition-colors ${
-                        privacyLevel === val ? 'bg-[#1d4ed8] border-[#1d4ed8] text-white' : 'cf-btn-secondary'
-                      }`}
+                      className={privacyLevel === val ? 'cf-bubble-active h-9 px-5 text-xs' : 'cf-bubble h-9 px-5 text-xs'}
                     >
                       {label}
                     </button>
@@ -1357,19 +1632,18 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
               </div>
             </div>
 
-            {/* Footer */}
-            <div className="px-6 py-4 border-t border-[var(--cf-border)] bg-[var(--cf-surface-2)] flex justify-end gap-2.5 shrink-0">
+            <div className="px-6 py-4 border-t border-[var(--cf-border)] bg-black flex justify-end gap-2.5 shrink-0">
               <button
                 type="button"
                 onClick={() => setShowPublishModal(false)}
-                className="cf-btn-secondary h-10 px-4 rounded-xl text-xs cursor-pointer"
+                className="cf-bubble h-10 px-4 text-xs"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={submittingPublish || !activeClip.outputPath || targetAccIds.length === 0}
-                className="cf-btn-primary h-10 px-5 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
+                className="cf-bubble-active h-10 px-5 text-xs"
               >
                 {submittingPublish ? (
                   <>
@@ -1390,6 +1664,63 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* CLEAN PURE-BLACK CONFIRM DELETE CLIP(S) POP-UP */}
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-50 cf-modal-backdrop flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setDeleteTarget(null);
+          }}
+        >
+          <div className="animate-cf-modal cf-card rounded-2xl w-full max-w-md border border-[var(--cf-border-strong)] overflow-hidden">
+            <div className="px-5 py-4 bg-black border-b border-[var(--cf-border)] flex items-center gap-3">
+              <span className="w-9 h-9 rounded-xl bg-[#dc2626] text-white flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-4 h-4" />
+              </span>
+              <div className="min-w-0">
+                <h3 className="font-display text-sm font-bold text-white">
+                  {deleteTarget.mode === 'single'
+                    ? 'Delete This Clip?'
+                    : `Delete ${deleteTarget.ids.length} Selected Clips?`}
+                </h3>
+                <p className="text-[11px] text-[var(--cf-text-muted)] truncate">
+                  {deleteTarget.mode === 'single'
+                    ? deleteTarget.clip.title
+                    : 'Removes selected clips from Clip Library and any queued slots'}
+                </p>
+              </div>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <p className="text-xs text-[var(--cf-text-2)] leading-relaxed">
+                {deleteTarget.mode === 'single'
+                  ? 'This clip will be removed from your Clip Studio library. Your original source video remains untouched so you can re-detect anytime.'
+                  : `${deleteTarget.ids.length} clip(s) will be removed from Clip Studio. Your original source videos remain safe in Ingest & Watchlist.`}
+              </p>
+
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDeleteTarget(null)}
+                  className="cf-bubble h-9 px-4 text-xs"
+                >
+                  Keep Clips
+                </button>
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => void handleConfirmDelete()}
+                  className="cf-bubble-danger h-9 px-4 text-xs"
+                >
+                  {deleting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                  <span>{deleting ? 'Deleting...' : 'Delete'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

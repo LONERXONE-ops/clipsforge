@@ -13,7 +13,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/LONERXONE-ops/clipsforge/ci.yml?branch=main&style=for-the-badge&label=CI%20Build)](https://github.com/LONERXONE-ops/clipsforge/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-172554?style=for-the-badge)](LICENSE)
 
-[**Download Latest Windows App (v2.4.0)**](https://github.com/LONERXONE-ops/clipsforge/releases/latest) · [**Changelog**](CHANGELOG.md) · [**OAuth Sharing Relay**](relay/README.md) · [**Contributing**](CONTRIBUTING.md)
+[**Download Latest Windows App (v2.5.0)**](https://github.com/LONERXONE-ops/clipsforge/releases/latest) · [**Changelog**](CHANGELOG.md) · [**OAuth Sharing Relay**](relay/README.md) · [**Contributing**](CONTRIBUTING.md)
 
 </div>
 
@@ -35,15 +35,15 @@ flowchart LR
 
 ---
 
-## Key Features (`v2.4.0`)
+## Key Features (`v2.5.0`)
 
 | Module | What It Does |
 | :--- | :--- |
-| **Solid Architectural UI & Settings-Only Customization** | Strictly flat, solid colors (**Pure Black `#000000`**, **Royal Dark Blue `#172554` / `#1D4ED8`**, **Crisp White `#FFFFFF`**) with refined `<PageHeader />` & `<PanelHeader />` section framing across every tab. All workspace customization (theme, sidebar rail, spacing density, dock visibility, default framing & captions) lives cleanly in **Settings**. |
+| **True Pure-Black Solid Design & Bubble Controls** | Deep pure-black workspace (`#000000` canvas, `#08090D` surfaces) paired with **Royal Dark Blue (`#172554` / `#1D4ED8`)** and **Crisp White (`#FFFFFF`)**, tactile **bubble buttons** (`.cf-bubble`), refined pop-up modals with backdrop blur, `<PageHeader />` / `<PanelHeader />` section framing, and all customization consolidated in **Settings**. |
 | **Resilient Ingest & Autopilot Watchlist** | 1-click `yt-dlp` & Deno JS runtime installers + automatic Node.js/Deno JS runtime detection (`--js-runtimes`) + bundled `FFmpeg`/`FFprobe`. Two-phase video downloading isolates optional English captions (`en-orig,en`) so YouTube HTTP 429 caption rate limits never abort a video download, paired with plain-English error diagnostics and 1-click Retry. |
-| **Dual Viral Clipping Engine** | **Fast Local Engine** (instant caption parsing + FFmpeg `ebur128` audio peak scanning + 4-axis viral scoring that runs smoothly on 8 GB RAM without a GPU) **plus** an authentic **Local `ClipsAI` Python Bridge** (`resources/clipsai_worker.py`) and optional **Groq / OpenAI / Gemini** hook boost. |
-| **Redesigned Clip Studio, Review & Instant Publish** | Spacious, unclipped multi-panel editor with framed **Clip Library**, **Clip Review & Preview** (4-axis Viral Score breakdown bars + visual timeline range + precision trim steppers), **9:16 Framing & Captions**, **Post Details & Transcript**, plus a redesigned **Publish Now / Schedule** modal with explicit **Where to Publish**, **Publish Now**, and **Where & When to Schedule** controls. |
-| **Honest Publishing & Verified Social Accounts** | Real YouTube channel PFPs, names, canonical `@handles`, subscriber/view counts, live Studio sign-in detection, and transparent upload tracking: **Direct Free YouTube OAuth / Postiz** uploads automatically in the background, while **Studio Sign-In** opens your signed-in Studio upload screen with your MP4 highlighted, caption copied, and a Guided Upload Handoff modal (`Awaiting Studio Upload` → `Mark as Published`). |
+| **Dual Viral Clipping Engine + Smart Copy & Draft Thumbnails** | **Fast Local Engine** + **Local `ClipsAI` Python Bridge** + optional **Groq / OpenAI / Gemini** hook boost. Automatically extracts real frame thumbnails for every detected draft clip, writes punchier titles & descriptions, and pulls topic hashtags directly from the source video. |
+| **Overhauled Clip Studio, Viral Gauge & Hashtag Bubbles** | Flat SVG **Viral Score Ring Gauge** + 4 sub-score metric cards, 1-click description style presets (`Hook Question`, `Story Teaser`, `Short CTA`), interactive **Hashtag Bubble Editor** with quick-add topic bubbles, single & **multi-select bulk clip deletion** with confirmation pop-ups, and a redesigned **Publish Now / Where to Schedule** modal. |
+| **Exact Connector Walkthroughs & Accurate Live Analytics** | Collapsible per-step accordion guides inside the Connect Wizard tailored to **Google Auth Platform (YouTube)**, **TikTok Developer Portal**, **X Developer Portal**, and **Postiz**. Automatically deduplicates upgraded Studio→OAuth accounts, syncs accurate subscribers/followers, total views, video counts, and displays **real uploaded video thumbnails** across Analytics & Scheduler. |
 | **Multi-Account Analytics Monitor** | Real-time tracking of Views, Followers/Subscribers, Likes, Comments, Shares, Engagement Rate, 7D/14D/30D trajectory line charts, Best Posting Hours bar chart, and Top Performing Clips leaderboard. |
 | **Built-In Updates Section** | Checks `LONERXONE-ops/clipsforge` GitHub Releases automatically, shows full release notes, downloads updated Windows `.exe` installers in-app with live progress, and installs with 1 click. |
 
@@ -63,8 +63,8 @@ flowchart LR
 
 Download directly from the [**Latest GitHub Release**](https://github.com/LONERXONE-ops/clipsforge/releases/latest):
 
-1. **`Cliforge-Setup-2.4.0.exe`** — Standard Windows Installer (recommended for daily use; creates Desktop & Start Menu shortcuts and upgrades cleanly).
-2. **`Cliforge-Portable-2.4.0.exe`** — Zero-install Portable App (double-click to run immediately or share easily without installing).
+1. **`Cliforge-Setup-2.5.0.exe`** — Standard Windows Installer (recommended for daily use; creates Desktop & Start Menu shortcuts and upgrades cleanly).
+2. **`Cliforge-Portable-2.5.0.exe`** — Zero-install Portable App (double-click to run immediately or share easily without installing).
 
 ---
 

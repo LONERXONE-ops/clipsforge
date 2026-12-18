@@ -29,17 +29,21 @@ export class AnalyticsMonitorService {
   }
 
   async repairAndHydrateAccounts(): Promise<number> {
+    let updated = this.db.deduplicateAccounts();
     const accounts = this.db.listAccounts();
-    let updated = 0;
 
     for (const acc of accounts) {
-      if (!accountNeedsRepairOrHydration(acc)) continue;
+      const needsSync = accountNeedsRepairOrHydration(acc) || acc.connectionType === 'oauth_direct';
+      if (!needsSync) continue;
       try {
         await this.syncAccount(acc);
         updated++;
       } catch {
         // Fallback: at least strip mangled URL/query strings from handle & displayName
-        if (acc.platform === 'youtube' || acc.platform === 'tiktok' || acc.platform === 'x') {
+        if (
+          accountNeedsRepairOrHydration(acc) &&
+          (acc.platform === 'youtube' || acc.platform === 'tiktok' || acc.platform === 'x')
+        ) {
           const rawInput = String(acc.metadata?.channelUrl || acc.handle || '');
           const norm = normalizeSocialInput(acc.platform as ConnectablePlatform, rawInput);
           this.db.updateAccountProfile(acc.id, {
@@ -65,10 +69,10 @@ export class AnalyticsMonitorService {
         try {
           const stats = await this.ytdlp.fetchPublicChannelStats(account.platform as ConnectablePlatform, rawTarget);
           const likesSum = stats.recentVideos.reduce((s, v) => s + v.likes, 0);
-          const eng = stats.totalViews > 0 ? Number(((likesSum / stats.totalViews) * 100).toFixed(2)) : account.engagementRate;
-          const followers = stats.followers || account.followers;
-          const totalViews = stats.totalViews || account.totalViews;
+          const followers = stats.verified ? stats.followers : (stats.followers || account.followers);
+          const totalViews = stats.verified ? stats.totalViews : Math.max(stats.totalViews, account.totalViews);
           const totalLikes = likesSum || account.totalLikes;
+          const eng = totalViews > 0 ? Number(((totalLikes / totalViews) * 100).toFixed(2)) : 0;
 
           const updated = this.db.updateAccountProfile(account.id, {
             displayName: stats.displayName || account.displayName,
@@ -107,6 +111,8 @@ export class AnalyticsMonitorService {
               platform: account.platform,
               externalPostId: v.id,
               title: v.title,
+              thumbnailUrl: v.thumbnailUrl,
+              postUrl: v.postUrl,
               publishedAt: v.publishedAt,
               views: v.views,
               likes: v.likes,
@@ -167,16 +173,17 @@ export class AnalyticsMonitorService {
       if (!ch) throw new Error('Unable to fetch YouTube channel statistics');
 
       const followers = Number(ch.statistics?.subscriberCount ?? 0);
-      const totalViews = Number(ch.statistics?.viewCount ?? 0);
+      const channelViews = Number(ch.statistics?.viewCount ?? 0);
       let recentLikes = 0;
       let recentComments = 0;
       let recentViews = 0;
+      let fetchedCount = 0;
 
-      // Fetch latest 15 uploaded videos/Shorts stats via uploads playlist
+      // Fetch latest 30 uploaded videos/Shorts stats + real thumbnails via uploads playlist
       const uploadsPlaylistId = ch.contentDetails?.relatedPlaylists?.uploads;
       if (uploadsPlaylistId) {
         const plRes = await fetch(
-          `https://www.googleapis.com/youtube/v3/playlistItems?part=contentDetails&maxResults=15&playlistId=${encodeURIComponent(uploadsPlaylistId)}`,
+          `https://www.googleapis.com/youtube/v3/playlistItems?part=contentDetails&maxResults=30&playlistId=${encodeURIComponent(uploadsPlaylistId)}`,
           { headers: { Authorization: `Bearer ${token}` } },
         );
         const plJson: any = await plRes.json();
@@ -191,9 +198,15 @@ export class AnalyticsMonitorService {
           );
           const vidJson: any = await vidRes.json();
           for (const v of vidJson?.items ?? []) {
+            fetchedCount++;
             const vViews = Number(v.statistics?.viewCount ?? 0);
             const vLikes = Number(v.statistics?.likeCount ?? 0);
             const vComments = Number(v.statistics?.commentCount ?? 0);
+            const vThumb =
+              v.snippet?.thumbnails?.medium?.url ||
+              v.snippet?.thumbnails?.high?.url ||
+              v.snippet?.thumbnails?.default?.url ||
+              `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`;
             recentViews += vViews;
             recentLikes += vLikes;
             recentComments += vComments;
@@ -204,6 +217,8 @@ export class AnalyticsMonitorService {
               platform: 'youtube',
               externalPostId: v.id,
               title: v.snippet?.title || 'YouTube Short',
+              thumbnailUrl: vThumb,
+              postUrl: `https://www.youtube.com/watch?v=${v.id}`,
               publishedAt: v.snippet?.publishedAt || now,
               views: vViews,
               likes: vLikes,
@@ -217,11 +232,16 @@ export class AnalyticsMonitorService {
         }
       }
 
+      const totalViews = Math.max(channelViews, recentViews);
+      const videoCount = Math.max(Number(ch.statistics?.videoCount ?? 0), fetchedCount);
+      const customHandle = ch.snippet?.customUrl
+        ? (String(ch.snippet.customUrl).startsWith('@') ? String(ch.snippet.customUrl) : `@${ch.snippet.customUrl}`)
+        : account.handle;
       const engRate = recentViews > 0 ? Number((((recentLikes + recentComments) / recentViews) * 100).toFixed(2)) : 0;
       const updated = this.db.updateAccountProfile(account.id, {
         displayName: ch.snippet?.title || account.displayName,
-        handle: ch.snippet?.customUrl || account.handle,
-        avatarUrl: ch.snippet?.thumbnails?.medium?.url || ch.snippet?.thumbnails?.default?.url || account.avatarUrl,
+        handle: customHandle,
+        avatarUrl: ch.snippet?.thumbnails?.medium?.url || ch.snippet?.thumbnails?.high?.url || ch.snippet?.thumbnails?.default?.url || account.avatarUrl,
         followers,
         totalViews,
         totalLikes: recentLikes,
@@ -229,7 +249,8 @@ export class AnalyticsMonitorService {
         status: 'connected',
         metadata: {
           channelId: ch.id,
-          videoCount: Number(ch.statistics?.videoCount ?? 0),
+          channelUrl: customHandle.startsWith('@') ? `https://www.youtube.com/${customHandle}` : `https://www.youtube.com/channel/${ch.id}`,
+          videoCount,
           profileVerified: true,
         },
       });
@@ -263,7 +284,7 @@ export class AnalyticsMonitorService {
       let videoShares = 0;
 
       const listRes = await fetch(
-        'https://open.tiktokapis.com/v2/video/list/?fields=id,title,create_time,view_count,like_count,comment_count,share_count',
+        'https://open.tiktokapis.com/v2/video/list/?fields=id,title,create_time,cover_image_url,share_url,view_count,like_count,comment_count,share_count',
         {
           method: 'POST',
           headers: {
@@ -291,6 +312,8 @@ export class AnalyticsMonitorService {
             platform: 'tiktok',
             externalPostId: String(v.id),
             title: v.title || 'TikTok Clip',
+            thumbnailUrl: v.cover_image_url || '',
+            postUrl: v.share_url || '',
             publishedAt: v.create_time ? new Date(Number(v.create_time) * 1000).toISOString() : now,
             views,
             likes,

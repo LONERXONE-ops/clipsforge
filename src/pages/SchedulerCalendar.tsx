@@ -67,12 +67,13 @@ export const SchedulerCalendar: React.FC<SchedulerCalendarProps> = ({
             {(['all', 'youtube', 'tiktok', 'x'] as const).map((pf) => (
               <button
                 key={pf}
+                type="button"
                 onClick={() => setPlatformFilter(pf)}
-                className={`h-9 px-3.5 rounded-xl text-xs font-semibold capitalize border cursor-pointer transition-colors ${
+                className={
                   platformFilter === pf
-                    ? 'bg-[#1d4ed8] border-[#1d4ed8] text-white'
-                    : 'cf-btn-secondary'
-                }`}
+                    ? 'cf-bubble-active h-9 px-4 text-xs capitalize'
+                    : 'cf-bubble h-9 px-4 text-xs capitalize'
+                }
               >
                 {pf === 'all' ? 'All' : pf}
               </button>
@@ -143,9 +144,22 @@ export const SchedulerCalendar: React.FC<SchedulerCalendarProps> = ({
                     <div key={post.id} className="p-5 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-4">
                         <div className="flex items-center gap-4 min-w-0 flex-1">
-                          <span className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${platformBadgeClass(post.platform)}`}>
-                            <PlatformIcon platform={post.platform} className="w-5 h-5" />
-                          </span>
+                          {post.clipThumbnailPath ? (
+                            <div className="relative w-12 h-16 rounded-xl overflow-hidden bg-black border border-[var(--cf-border-strong)] shrink-0">
+                              <img
+                                src={`cliforge-media://local?path=${encodeURIComponent(post.clipThumbnailPath)}`}
+                                alt={post.title}
+                                className="w-full h-full object-cover"
+                              />
+                              <span className={`absolute bottom-1 right-1 w-4 h-4 rounded-md border flex items-center justify-center ${platformBadgeClass(post.platform)}`}>
+                                <PlatformIcon platform={post.platform} className="w-2.5 h-2.5" />
+                              </span>
+                            </div>
+                          ) : (
+                            <span className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${platformBadgeClass(post.platform)}`}>
+                              <PlatformIcon platform={post.platform} className="w-5 h-5" />
+                            </span>
+                          )}
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2.5">
                               <h3 className="text-sm font-bold text-[var(--cf-text)] truncate">{post.title}</h3>

@@ -39,6 +39,8 @@ export interface PublicChannelStatsResult {
   recentVideos: Array<{
     id: string;
     title: string;
+    thumbnailUrl: string;
+    postUrl: string;
     views: number;
     likes: number;
     publishedAt: string;
@@ -345,9 +347,20 @@ export class YtDlpService {
             for (const e of entries) {
               if (!e || !e.id || seenIds.has(String(e.id))) continue;
               seenIds.add(String(e.id));
+              const vidId = String(e.id);
+              const thumbs: any[] = Array.isArray(e.thumbnails) ? e.thumbnails : [];
+              const thumbUrl =
+                (thumbs.length > 0 ? String(thumbs[thumbs.length - 1]?.url || '') : '') ||
+                (platform === 'youtube' ? `https://i.ytimg.com/vi/${vidId}/hqdefault.jpg` : '');
+              const postUrl =
+                String(e.webpage_url || e.url || '') ||
+                (platform === 'youtube' ? `https://www.youtube.com/watch?v=${vidId}` : profile.channelUrl);
+
               recentVideos.push({
-                id: String(e.id),
+                id: vidId,
                 title: String(e.title || 'Clip'),
+                thumbnailUrl: thumbUrl,
+                postUrl,
                 views: Number(e.view_count ?? 0),
                 likes: Number(e.like_count ?? 0),
                 publishedAt: e.upload_date

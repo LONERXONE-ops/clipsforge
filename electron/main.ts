@@ -318,6 +318,11 @@ function registerIpcHandlers(): void {
     db.deleteClip(clipId);
     return true;
   });
+  ipcMain.handle('clips:deleteBatch', (_e, clipIds: string[]) => {
+    const removed = db.deleteClipsBatch(clipIds);
+    emitToRenderer({ type: 'clip_update', timestamp: new Date().toISOString() });
+    return removed;
+  });
   ipcMain.handle('clips:importFiles', async (_e, filePaths: string[]) => {
     const settings = db.getSettings(defaultOutputDir);
     const rootDir = settings.outputDirectory || defaultOutputDir;
@@ -389,9 +394,18 @@ function registerIpcHandlers(): void {
 
   // Social Accounts & Connectors
   ipcMain.handle('accounts:list', () => db.listAccounts());
-  ipcMain.handle('accounts:connectOAuth', (_e, platform: 'youtube' | 'tiktok' | 'x') =>
-    oauth.startOAuthConnect(platform),
-  );
+  ipcMain.handle('accounts:connectOAuth', async (_e, platform: 'youtube' | 'tiktok' | 'x') => {
+    const acc = await oauth.startOAuthConnect(platform);
+    db.deduplicateAccounts();
+    try {
+      const synced = await analytics.syncAccount(acc);
+      emitToRenderer({ type: 'analytics_update', timestamp: new Date().toISOString() });
+      return synced;
+    } catch {
+      emitToRenderer({ type: 'analytics_update', timestamp: new Date().toISOString() });
+      return acc;
+    }
+  });
   ipcMain.handle('accounts:connectPublicChannel', async (_e, platform: 'youtube' | 'tiktok' | 'x', handleOrUrl: string) => {
     const clean = handleOrUrl.trim();
     if (!clean) throw new Error('Enter a channel @handle or full channel URL.');
@@ -406,7 +420,15 @@ function registerIpcHandlers(): void {
     let followers = 0;
     let totalViews = 0;
     let videoCount = 0;
-    let recentVideos: Array<{ id: string; title: string; views: number; likes: number; publishedAt: string }> = [];
+    let recentVideos: Array<{
+      id: string;
+      title: string;
+      thumbnailUrl: string;
+      postUrl: string;
+      views: number;
+      likes: number;
+      publishedAt: string;
+    }> = [];
 
     try {
       const stats = await ytdlp.fetchPublicChannelStats(platform, clean);
@@ -467,6 +489,8 @@ function registerIpcHandlers(): void {
         platform,
         externalPostId: v.id,
         title: v.title,
+        thumbnailUrl: v.thumbnailUrl,
+        postUrl: v.postUrl,
         publishedAt: v.publishedAt,
         views: v.views,
         likes: v.likes,
@@ -522,7 +546,15 @@ function registerIpcHandlers(): void {
       let totalLikes = 0;
       let engagementRate = 0;
       let videoCount = 0;
-      let recentVideos: Array<{ id: string; title: string; views: number; likes: number; publishedAt: string }> = [];
+      let recentVideos: Array<{
+      id: string;
+      title: string;
+      thumbnailUrl: string;
+      postUrl: string;
+      views: number;
+      likes: number;
+      publishedAt: string;
+    }> = [];
 
       // Immediately pull real channel name, PFP, canonical @handle, and stats when a handle/URL was supplied
       if (normalized) {

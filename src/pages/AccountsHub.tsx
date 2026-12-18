@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   BadgeCheck,
   BookOpen,
+  Check,
   ChevronDown,
   Copy,
   ExternalLink,
@@ -11,6 +13,7 @@ import {
   Loader2,
   MonitorPlay,
   PlugZap,
+  Plus,
   RefreshCw,
   ShieldCheck,
   Trash2,
@@ -19,7 +22,7 @@ import {
 import type { AppSettings, SocialAccount } from '../types/cliforge';
 import { formatCompact, PlatformIcon, platformBadgeClass } from '../components/PlatformIcon';
 import { AccountAvatar, formatRelativeSyncTime, getAccountConnectionSummary } from '../components/AccountAvatar';
-import { EmptyPlaceholder, InlineErrorCard } from '../components/FeedbackUI';
+import { InlineErrorCard } from '../components/FeedbackUI';
 import { PageHeader, PanelHeader } from '../components/SectionHeader';
 import { StatusBadge } from '../components/SelectDropdown';
 import { cleanErrorMessage } from '../utils/errors';
@@ -40,85 +43,183 @@ interface AccountsHubProps {
 type ConnectPlatform = 'youtube' | 'tiktok' | 'x';
 type ModalTab = 'quick_studio' | 'direct_oauth' | 'postiz';
 
-const PLATFORM_META: Record<
-  ConnectPlatform,
-  {
-    name: string;
-    shortDesc: string;
-    placeholder: string;
-    consoleName: string;
-    consoleUrl: string;
-    quickSteps: string[];
-    oauthSteps: string[];
-    postizSteps: string[];
-  }
-> = {
+interface StepItem {
+  title: string;
+  badge?: string;
+  detail: string;
+}
+
+interface PlatformGuideSpec {
+  name: string;
+  shortDesc: string;
+  freeSummary: string;
+  placeholder: string;
+  consoleName: string;
+  consoleUrl: string;
+  oauthBadge: string;
+  oauthNote: string;
+  quickSteps: StepItem[];
+  oauthSteps: StepItem[];
+  postizSteps: StepItem[];
+}
+
+const PLATFORM_META: Record<ConnectPlatform, PlatformGuideSpec> = {
   youtube: {
     name: 'YouTube Shorts',
-    shortDesc: 'Track real Shorts views by handle, open YouTube Studio inside Cliforge, or enable OAuth auto-upload.',
+    shortDesc: '100% free automatic Shorts uploads via YouTube OAuth, or zero-key Studio Sign-In + live channel stats.',
+    freeSummary: 'Free Direct OAuth (≈6 Shorts/day) • Zero-Key Studio',
     placeholder: '@yourchannel or https://www.youtube.com/@yourchannel',
     consoleName: 'Google Cloud Console',
-    consoleUrl: 'https://console.cloud.google.com/apis/credentials',
+    consoleUrl: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com',
+    oauthBadge: '100% Free • No Credit Card',
+    oauthNote:
+      'Google locks uploads from new unverified personal projects to Private by default — videos appear immediately in YouTube Studio Content → Shorts ready to flip Public in 1 click.',
     quickSteps: [
-      'Type your YouTube @handle (e.g. @yourchannel) or paste your full channel URL below.',
-      'Click "Link & Sync Channel" to immediately pull real public video views into Analytics — zero API keys needed.',
-      'Or click "Open Studio Sign-In" to sign into YouTube Studio directly inside Cliforge so you can upload rendered clips in 1 click.',
+      {
+        title: 'Enter your @handle or channel link',
+        badge: 'Zero Keys',
+        detail: 'Paste @yourchannel or your full YouTube share URL (Cliforge automatically cleans ?si= links and fetches your real channel PFP, name, subscribers, and views).',
+      },
+      {
+        title: 'Choose Link & Sync or Studio Sign-In',
+        detail: '"Link & Sync Channel" monitors live public stats. "Open Studio Sign-In" logs into YouTube Studio inside Cliforge so Publish Now opens your direct upload dialog with the MP4 highlighted.',
+      },
     ],
     oauthSteps: [
-      '100% FREE on Google Cloud (no credit card & no Postiz subscription needed — 10,000 free API units/day ≈ 6 auto-uploaded Shorts/day).',
-      'Open Google Cloud Console (link below), create/select a project, and enable "YouTube Data API v3".',
-      'Go to APIs & Services → Credentials → Create Credentials → OAuth Client ID (Web Application), paste the Redirect URI below into "Authorized redirect URIs", and add your Gmail as a Test User under OAuth Consent Screen.',
-      'Paste your Client ID & Client Secret below and click "Save & Sign In with YouTube Shorts" to unlock true 1-click automatic background uploads.',
+      {
+        title: 'Enable YouTube Data API v3 (Skip Billing Trial)',
+        badge: 'Free Tier',
+        detail: 'Open Google Cloud Console below, create or select a project, search "YouTube Data API v3" and click Enable. Click Dismiss on any "$300 free trial" banner — no credit card is needed (10,000 free API units/day ≈ 6 Shorts uploads/day).',
+      },
+      {
+        title: 'Set Up Google Auth Platform (Consent Screen)',
+        detail: 'In the left menu click "OAuth consent screen" → click "Get started". Enter App name "Cliforge", pick your Gmail, select Audience: "External", enter your Gmail under Contact Info, agree to the policy, and click Create.',
+      },
+      {
+        title: 'Add Yourself as a Test User (Prevents Error 403)',
+        badge: 'Required',
+        detail: 'In the Google Auth Platform left sidebar click "Audience" → scroll to "Test users" → click "+ Add users" → enter the exact Gmail that owns your YouTube channel → Save.',
+      },
+      {
+        title: 'Create Web Client & Paste Redirect URI',
+        detail: 'Click "Clients" on the left → "+ Create client" → Application type: "Web application" → Name: "Cliforge Desktop" → under "Authorized redirect URIs" click "+ Add URI" and paste the exact Redirect URI below → Create.',
+      },
+      {
+        title: 'Paste Keys & Sign In (Leave Relay Blank)',
+        detail: 'Copy your Client ID and Client Secret into the fields below, leave Optional HTTPS Relay URL blank, and click "Save & Sign In". When Google shows "Google hasn\'t verified this app", click Continue (normal for your own personal project) and check the YouTube permissions.',
+      },
     ],
     postizSteps: [
-      'Note: Postiz Cloud (postiz.com) requires a paid subscription (or you can self-host open-source Postiz for free with Docker). If you want free automatic YouTube uploads without Postiz, use the "OAuth Auto-Post" tab instead.',
-      'Sign into Postiz and link your YouTube channel there, then open Postiz Settings → API Keys and copy your Public API Key.',
-      'Paste the key below and click Import — Cliforge automatically discovers your channels and unlocks scheduled auto-uploading.',
+      {
+        title: 'Understand Postiz Pricing First',
+        badge: 'Paid Cloud / Free Docker',
+        detail: 'Postiz Cloud (postiz.com) requires a paid subscription. Self-hosting Postiz is free with Docker. For 100% free automatic YouTube uploads without Postiz, use the "OAuth Auto-Post" tab instead.',
+      },
+      {
+        title: 'Connect & Copy Public API Key',
+        detail: 'Link your YouTube channel inside Postiz, open Postiz Settings → API Keys, copy your Public API Key, and paste it below.',
+      },
     ],
   },
   tiktok: {
     name: 'TikTok',
-    shortDesc: 'Track your TikTok profile, launch TikTok Studio inside Cliforge, or enable Content Posting API.',
-    placeholder: '@yourtiktokhandle',
+    shortDesc: 'Instant zero-key TikTok Studio upload assistant & profile tracking, or Content Posting API via HTTPS relay.',
+    freeSummary: 'Zero-Key Studio • API Requires HTTPS Relay',
+    placeholder: '@yourtiktokhandle or https://www.tiktok.com/@handle',
     consoleName: 'TikTok Developer Portal',
     consoleUrl: 'https://developers.tiktok.com/apps/',
+    oauthBadge: 'Needs HTTPS Relay',
+    oauthNote:
+      'TikTok blocks localhost redirect URLs (127.0.0.1) and requires an HTTPS callback URL plus app review before direct public posting (unaudited apps upload into your TikTok Drafts Inbox for 1-tap posting).',
     quickSteps: [
-      'Enter your TikTok @username below.',
-      'Click "Link & Sync Channel" to register your profile and track public views with zero developer setup.',
-      'Click "Open Studio Sign-In" to sign into TikTok Studio inside Cliforge so Publish Now opens your upload studio alongside your rendered MP4.',
+      {
+        title: 'Enter your TikTok @username',
+        badge: 'Easiest',
+        detail: 'Paste your @handle or profile link. Cliforge cleans the URL and pulls available public profile info.',
+      },
+      {
+        title: 'Use Built-In TikTok Studio Sign-In',
+        detail: 'Click "Open Studio Sign-In" to log into TikTok Studio inside Cliforge — no developer app or audit wait required. Clicking Publish Now opens TikTok Studio Upload with your rendered 9:16 MP4 highlighted and caption copied.',
+      },
     ],
     oauthSteps: [
-      'Open TikTok Developer Portal and create an app with "Login Kit" and "Content Posting API" products added.',
-      'TikTok requires an HTTPS Redirect URI — deploy the included relay/ folder to Vercel and register https://your-relay.vercel.app/api/oauth/callback/tiktok.',
-      'Paste your Client Key, Client Secret, and Relay URL below, then click Save & Sign In.',
-      'Note: Until TikTok approves your app audit, direct API posts land in your TikTok Drafts/Private inbox for 1-tap publishing.',
+      {
+        title: 'Create a TikTok Developer App',
+        detail: 'Sign into TikTok for Developers (link below), click "Manage apps" → "Connect an app", and enter Cliforge as your app name.',
+      },
+      {
+        title: 'Add Login Kit & Content Posting API Products',
+        badge: 'Required',
+        detail: 'Inside your TikTok app dashboard, click "+ Add products" and enable both "Login Kit" and "Content Posting API" (select Direct Post / Inbox scopes: user.info.basic, user.info.stats, video.list, video.publish).',
+      },
+      {
+        title: 'Deploy the Free Vercel HTTPS Relay',
+        badge: 'Important',
+        detail: 'TikTok does not accept http://127.0.0.1 callbacks. Deploy the included relay/ folder to Vercel (free hobby plan) and add https://your-relay.vercel.app/api/oauth/callback/tiktok as your TikTok Redirect URI.',
+      },
+      {
+        title: 'Paste Client Key, Secret & Relay URL Below',
+        detail: 'Copy your Client Key and Client Secret from TikTok Sandbox/Production, paste your Vercel Relay URL below, and click Save & Sign In. Unaudited apps automatically deliver uploads safely to your TikTok Drafts Inbox.',
+      },
     ],
     postizSteps: [
-      'Connect your TikTok account inside Postiz (already audited for direct TikTok publishing).',
-      'Copy your Postiz Public API Key from Postiz Settings.',
-      'Paste it below — Cliforge imports your TikTok account immediately with full auto-scheduling.',
+      {
+        title: 'Skip TikTok Audit via Postiz (Optional)',
+        badge: 'Paid Cloud',
+        detail: 'Postiz Cloud already has an audited TikTok app for direct scheduling (paid subscription required). If you prefer staying 100% free, use the "Instant (No Keys)" TikTok Studio tab.',
+      },
+      {
+        title: 'Paste Postiz API Key',
+        detail: 'Connect TikTok inside Postiz, copy your Public API Key from Postiz Settings, and paste it below.',
+      },
     ],
   },
   x: {
     name: 'X (Twitter)',
-    shortDesc: 'Sign into X directly inside Cliforge Studio, track your handle, or configure OAuth 2.0 video posting.',
-    placeholder: '@yourxhandle',
+    shortDesc: 'Free built-in X Studio Sign-In for instant video posting, or direct X API v2 OAuth 2.0 video uploads.',
+    freeSummary: 'Zero-Key X Studio (Free) • API v2 OAuth 2.0',
+    placeholder: '@yourxhandle or https://x.com/yourhandle',
     consoleName: 'X Developer Portal',
     consoleUrl: 'https://developer.x.com/en/portal/dashboard',
+    oauthBadge: 'OAuth 2.0 PKCE',
+    oauthNote:
+      'X Developer Portal requires setting a Website URL in User Authentication Settings, and X API video upload/read analytics quotas depend on your X Developer API tier (Studio Sign-In is 100% free with no API limits).',
     quickSteps: [
-      'Enter your X @handle below.',
-      'Click "Open Studio Sign-In" to sign into X inside Cliforge\'s persisted browser window (zero API keys or X API credits needed).',
-      'Whenever you click Publish Now on a clip, Cliforge opens X Compose with your rendered MP4 folder highlighted.',
+      {
+        title: 'Enter your X @handle',
+        badge: '100% Free',
+        detail: 'Paste @handle or your x.com profile link — zero X API credits or developer portal setup needed.',
+      },
+      {
+        title: 'Sign Into X Inside Cliforge Studio',
+        detail: 'Click "Open Studio Sign-In" to sign into X in a persistent Cliforge window. Publish Now opens X Compose with your MP4 highlighted and post text + hashtags copied.',
+      },
     ],
     oauthSteps: [
-      'Open X Developer Portal → select your App → User Authentication Settings → Enable OAuth 2.0 (Read and Write).',
-      'Add the Redirect URI shown below to your App Callback URLs.',
-      'Copy your OAuth 2.0 Client ID (and optional Client Secret) below and click Save & Sign In.',
-      'Note: X API posting uses pay-per-use developer credits in the X Developer Console.',
+      {
+        title: 'Open X Developer Portal & Select Your App',
+        detail: 'Open developer.x.com (link below), create a Project & App if you do not have one, and open your App settings.',
+      },
+      {
+        title: 'Configure User Authentication Settings',
+        badge: 'Required',
+        detail: 'Under "User authentication settings" click Set up / Edit → App permissions: choose "Read and write" → Type of App: choose "Web App, Automated App or Bot".',
+      },
+      {
+        title: 'Add Callback URI & Website URL',
+        detail: 'In "Callback URI / Redirect URL", paste the exact URI shown below (http://127.0.0.1:48291/oauth/callback/x). For Website URL, X requires any valid https:// link (e.g. your X profile URL). Click Save.',
+      },
+      {
+        title: 'Copy OAuth 2.0 Client ID & Secret',
+        detail: 'Switch to the "Keys and tokens" tab → scroll to "OAuth 2.0 Client ID and Client Secret" (NOT API Key/Consumer Key!) → paste them below and click Save & Sign In.',
+      },
     ],
     postizSteps: [
-      'Connect your X account inside Postiz.',
-      'Copy your Postiz Public API Key and paste it below to import your X handle for automatic scheduled posting.',
+      {
+        title: 'Connect X via Postiz (Optional)',
+        badge: 'Paid Cloud',
+        detail: 'If you already use Postiz Cloud (paid subscription) or self-host Postiz, connect X inside Postiz and paste your Public API Key below.',
+      },
     ],
   },
 };
@@ -133,42 +234,45 @@ const METHOD_GUIDES: Array<{
   steps: string[];
 }> = [
   {
-    id: 'method_instant',
-    badge: 'Free • Guided Upload',
-    badgeTone: 'success',
-    title: 'Method 1 — Instant Channel Monitor & Built-In Studio Sign-In',
-    summary: 'Works immediately with zero API keys. Monitors live public views & opens your signed-in Studio upload screen with your MP4 highlighted and caption copied.',
-    bestFor: 'Getting started in 10 seconds, monitoring YouTube/TikTok stats, and assisted drag-and-drop uploading inside Cliforge Studio.',
+    id: 'method_oauth',
+    badge: 'Recommended • Free YT Auto-Post',
+    badgeTone: 'royal',
+    title: 'Direct OAuth 2.0 (Automatic Background Uploads + Exact Analytics)',
+    summary:
+      'Uploads rendered 9:16 MP4s straight into YouTube Shorts (100% free via Google Cloud API, no credit card), TikTok, or X in the background and pulls exact subscribers, views, likes, comments, and video thumbnails.',
+    bestFor: 'Creators who want true 1-click Publish Now & scheduled auto-posting on YouTube without paying for Postiz.',
     steps: [
-      'Click Connect on YouTube Shorts, TikTok, or X above.',
-      'Stay on the "Instant (No Keys)" tab and enter your @handle or channel URL.',
-      'Click "Link & Sync Channel" to monitor views, or "Open Studio Sign-In" to sign into your real account inside Cliforge.',
+      'Click Connect on YouTube Shorts, TikTok, or X above and switch to the "OAuth Auto-Post" tab.',
+      'Open each collapsible step dropdown inside the modal (updated for Google Auth Platform, TikTok Developer Portal, and X Developer Portal).',
+      'Copy the exact Redirect URI, paste your Client ID & Secret, and complete browser sign-in.',
     ],
   },
   {
-    id: 'method_oauth',
-    badge: 'Free Auto-Upload',
-    badgeTone: 'royal',
-    title: 'Method 2 — Direct OAuth 2.0 (100% Free YouTube Auto-Upload)',
-    summary: 'Uploads MP4s directly in the background to YouTube Data API v3 (100% free tier, no credit card or subscription), TikTok FILE_UPLOAD API, and X API v2 with tokens encrypted via Windows DPAPI.',
-    bestFor: 'True 1-click automatic background uploads to YouTube Shorts without paying for any third-party scheduler.',
+    id: 'method_instant',
+    badge: 'Zero Keys • Instant Setup',
+    badgeTone: 'success',
+    title: 'Instant Channel Link & Built-In Studio Sign-In (Guided Upload)',
+    summary:
+      'Works immediately with zero developer portals. Fetches your real channel PFP, name, subscribers, and public views — and opens your signed-in Studio upload screen with your MP4 highlighted and caption copied.',
+    bestFor: 'Getting started in 10 seconds on YouTube, TikTok, or X without touching any developer portal.',
     steps: [
-      'Click Connect on YouTube Shorts above and switch to the "OAuth Auto-Post" tab.',
-      'Enable "YouTube Data API v3" in Google Cloud Console (free), create an OAuth Client ID, and paste the Cliforge Redirect URI.',
-      'Paste your Client ID & Client Secret and click Save & Sign In — Publish Now will now upload directly into YouTube Shorts automatically.',
+      'Click Connect on a platform card above and stay on "Instant (No Keys)".',
+      'Paste your @handle or full channel URL (Cliforge automatically cleans share links).',
+      'Click "Link & Sync Channel" for live public stats, or "Open Studio Sign-In" to log into your creator studio inside Cliforge.',
     ],
   },
   {
     id: 'method_postiz',
     badge: 'Paid Cloud / Free Docker',
     badgeTone: 'neutral',
-    title: 'Method 3 — Postiz 1-Click Bridge (Optional Third-Party Scheduler)',
-    summary: 'Connect YouTube, TikTok, X, and Reels with a single API key. Postiz Cloud is a paid subscription service; self-hosting Postiz is free with Docker.',
-    bestFor: 'Users who already pay for Postiz Cloud or self-host Postiz and want all platforms routed through one API key.',
+    title: 'Postiz Bridge (Optional All-in-One Third-Party Scheduler)',
+    summary:
+      'Routes YouTube, TikTok, X, and Reels through a single Postiz Public API key. Postiz Cloud requires a paid subscription; self-hosting Postiz is free with Docker.',
+    bestFor: 'Creators who already subscribe to Postiz Cloud or run a self-hosted Postiz server.',
     steps: [
-      'Sign into your Postiz Cloud account (paid subscription) or self-hosted Postiz server and link your channels.',
-      'Go to Postiz Settings → API and copy your Public API Key.',
-      'Paste your key in the Postiz Bridge section below and click "Import Channels".',
+      'Sign into your Postiz workspace and connect your channels there.',
+      'Copy your Public API Key from Postiz Settings → API.',
+      'Paste the key into the Postiz Bridge card below and click Import Channels.',
     ],
   },
 ];
@@ -187,11 +291,12 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
 }) => {
   const [modalPlatform, setModalPlatform] = useState<ConnectPlatform | null>(null);
   const [modalTab, setModalTab] = useState<ModalTab>('quick_studio');
-  const [modalGuideOpen, setModalGuideOpen] = useState(true);
-  const [openGuideId, setOpenGuideId] = useState<string | null>('method_instant');
+  const [openStepIdx, setOpenStepIdx] = useState<number | null>(0);
+  const [openGuideId, setOpenGuideId] = useState<string | null>(null);
   const [modalError, setModalError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [refreshingId, setRefreshingId] = useState<string | null>(null);
+  const [confirmDisconnect, setConfirmDisconnect] = useState<SocialAccount | null>(null);
 
   const [handleInput, setHandleInput] = useState('');
   const [clientIdInput, setClientIdInput] = useState('');
@@ -213,6 +318,17 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
     }
   }, [settings]);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setModalPlatform(null);
+        setConfirmDisconnect(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   const isOAuthConfigured = (p: ConnectPlatform): boolean => {
     if (!settings) return false;
     if (p === 'youtube') return settings.hasYoutubeClientCreds;
@@ -226,8 +342,8 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
     setClientIdInput('');
     setClientSecretInput('');
     setModalPlatform(p);
-    setModalGuideOpen(true);
-    setModalTab(preferredTab ?? (isOAuthConfigured(p) ? 'direct_oauth' : 'quick_studio'));
+    setOpenStepIdx(0);
+    setModalTab(preferredTab ?? (p === 'youtube' || isOAuthConfigured(p) ? 'direct_oauth' : 'quick_studio'));
   };
 
   const handleQuickChannelConnect = async (e: React.FormEvent) => {
@@ -306,6 +422,14 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
     }
   };
 
+  const activeModalSteps: StepItem[] = modalPlatform
+    ? modalTab === 'quick_studio'
+      ? PLATFORM_META[modalPlatform].quickSteps
+      : modalTab === 'direct_oauth'
+        ? PLATFORM_META[modalPlatform].oauthSteps
+        : PLATFORM_META[modalPlatform].postizSteps
+    : [];
+
   return (
     <div className="animate-cf-page cf-page-wrap flex flex-col cf-section-gap">
       {/* Page Header */}
@@ -313,7 +437,7 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
         eyebrow="Account Integrations"
         icon={Link2}
         title="Social Accounts & Connectors"
-        subtitle="Connect YouTube Shorts, TikTok, and X via Free Direct OAuth (auto-upload), Zero-Key Studio Sign-In (guided upload + stats), or optional Postiz Bridge."
+        subtitle="Connect YouTube Shorts, TikTok, and X with clear step-by-step dropdown guides, live channel PFPs, and accurate analytics."
         badge={
           <StatusBadge
             label={`${accounts.length} Connected`}
@@ -322,6 +446,255 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
           />
         }
       />
+
+      {/* Connected Accounts Roster — Prominently Featured First */}
+      <div className="cf-card rounded-2xl overflow-hidden">
+        <PanelHeader
+          icon={BadgeCheck}
+          title={`Connected Accounts (${accounts.length})`}
+          subtitle="Verified channel identities, live upload mode, and real-time audience metrics"
+          actions={
+            <div className="flex items-center gap-2">
+              {(['youtube', 'tiktok', 'x'] as ConnectPlatform[]).map((pf) => (
+                <button
+                  key={pf}
+                  type="button"
+                  onClick={() => openConnector(pf)}
+                  className="cf-bubble h-8 px-3 text-[11px]"
+                >
+                  <PlatformIcon platform={pf} className="w-3.5 h-3.5" />
+                  <span className="capitalize">+ {pf === 'x' ? 'X' : pf}</span>
+                </button>
+              ))}
+            </div>
+          }
+        />
+
+        <div className="p-6">
+          {accounts.length === 0 ? (
+            /* Redesigned Pure-Black Empty Connected Accounts Placeholder */
+            <div className="rounded-2xl bg-black border border-[var(--cf-border)] p-8 text-center space-y-6">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[var(--cf-surface-2)] border border-[var(--cf-border)] text-[11px] font-mono-code text-[#3b82f6]">
+                <span className="w-2 h-2 rounded-full bg-[#1d4ed8]" />
+                <span>READY TO LINK YOUR CHANNELS</span>
+              </div>
+
+              <div className="max-w-lg mx-auto space-y-2">
+                <h3 className="font-display text-xl font-bold text-[var(--cf-text)]">
+                  Connect your first social channel
+                </h3>
+                <p className="text-xs text-[var(--cf-text-muted)] leading-relaxed">
+                  Link YouTube Shorts, TikTok, or X to pull your real profile picture, track live subscribers & views, and publish vertical clips straight from Clip Studio.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => openConnector('youtube', 'direct_oauth')}
+                  className="cf-bubble-active h-10 px-5 text-xs"
+                >
+                  <PlatformIcon platform="youtube" className="w-4 h-4" />
+                  <span>Connect YouTube (Free Auto-Upload)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openConnector('tiktok', 'quick_studio')}
+                  className="cf-bubble h-10 px-4 text-xs"
+                >
+                  <PlatformIcon platform="tiktok" className="w-4 h-4" />
+                  <span>Connect TikTok</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openConnector('x', 'quick_studio')}
+                  className="cf-bubble h-10 px-4 text-xs"
+                >
+                  <PlatformIcon platform="x" className="w-3.5 h-3.5" />
+                  <span>Connect X</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 cf-grid-gap">
+              {accounts.map((acc, idx) => {
+                const summary = getAccountConnectionSummary(acc);
+                const channelUrl = typeof acc.metadata?.channelUrl === 'string' ? acc.metadata.channelUrl : '';
+                const videoCount = Number(acc.metadata?.videoCount ?? 0);
+                const isRefreshing = refreshingId === acc.id;
+                const isDirectApi = acc.connectionType === 'oauth_direct' || acc.connectionType === 'postiz_bridge';
+
+                return (
+                  <div
+                    key={acc.id}
+                    className={`cf-stagger-${Math.min(4, idx + 1)} rounded-2xl bg-black border border-[var(--cf-border)] hover:border-[var(--cf-border-strong)] p-5 flex flex-col justify-between gap-4 transition-colors`}
+                  >
+                    <div className="space-y-4">
+                      {/* Identity Row */}
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3.5 min-w-0">
+                          <AccountAvatar account={acc} size="lg" />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <h3 className="text-sm font-bold text-white truncate">{acc.displayName}</h3>
+                              {summary.isVerified && (
+                                <span title="Verified channel profile">
+                                  <BadgeCheck className="w-4 h-4 text-[#2563eb] shrink-0" />
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1.5 mt-0.5 text-xs text-[var(--cf-text-muted)]">
+                              <span className="truncate font-mono-code text-[11px]">{acc.handle}</span>
+                              <span>•</span>
+                              <span className="shrink-0 font-semibold text-[var(--cf-text-2)]">{summary.platformName}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            disabled={isRefreshing}
+                            onClick={async () => {
+                              setRefreshingId(acc.id);
+                              try {
+                                await onRefreshAccount(acc.id);
+                              } finally {
+                                setRefreshingId(null);
+                              }
+                            }}
+                            className="h-8 w-8 rounded-full bg-[var(--cf-surface-2)] border border-[var(--cf-border)] flex items-center justify-center text-[var(--cf-text-muted)] hover:text-white hover:border-[var(--cf-border-strong)] cursor-pointer transition-colors"
+                            title="Refresh channel PFP, subscribers, views & uploaded videos"
+                          >
+                            <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-[#2563eb]' : ''}`} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDisconnect(acc)}
+                            className="h-8 w-8 rounded-full bg-[var(--cf-surface-2)] border border-[var(--cf-border)] flex items-center justify-center text-[var(--cf-text-muted)] hover:bg-[#dc2626] hover:border-[#dc2626] hover:text-white cursor-pointer transition-colors"
+                            title="Disconnect account"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Connection Status & Capability Well */}
+                      <div className="rounded-xl bg-[var(--cf-surface)] border border-[var(--cf-border)] px-3.5 py-2.5 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <StatusBadge
+                            label={summary.badgeLabel}
+                            tone={summary.tone}
+                            pulse={summary.tone === 'success'}
+                          />
+                          <span className="text-[10px] font-mono-code text-[var(--cf-text-muted)]">
+                            {formatRelativeSyncTime(acc.lastSyncedAt)}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[var(--cf-text-muted)] leading-snug">
+                          {summary.capabilityText}
+                        </p>
+                      </div>
+
+                      {/* 4-Stat Live Metrics Grid */}
+                      <div className="grid grid-cols-4 gap-1.5 rounded-xl bg-[var(--cf-surface)] border border-[var(--cf-border)] p-2.5 text-center">
+                        <div>
+                          <div className="font-mono-code text-xs font-bold text-[var(--cf-text)] tabular-nums">
+                            {formatCompact(acc.followers)}
+                          </div>
+                          <div className="text-[9px] uppercase tracking-wider text-[var(--cf-text-muted)] mt-0.5">
+                            {acc.platform === 'youtube' ? 'Subs' : 'Fols'}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="font-mono-code text-xs font-bold text-[var(--cf-text)] tabular-nums">
+                            {formatCompact(acc.totalViews)}
+                          </div>
+                          <div className="text-[9px] uppercase tracking-wider text-[var(--cf-text-muted)] mt-0.5">Views</div>
+                        </div>
+                        <div>
+                          <div className="font-mono-code text-xs font-bold text-[var(--cf-text)] tabular-nums">
+                            {formatCompact(videoCount)}
+                          </div>
+                          <div className="text-[9px] uppercase tracking-wider text-[var(--cf-text-muted)] mt-0.5">Videos</div>
+                        </div>
+                        <div>
+                          <div className="font-mono-code text-xs font-bold text-[#16a34a] tabular-nums">
+                            {acc.engagementRate}%
+                          </div>
+                          <div className="text-[9px] uppercase tracking-wider text-[var(--cf-text-muted)] mt-0.5">Eng</div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Footer Actions */}
+                    <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-[var(--cf-border)]">
+                      {channelUrl ? (
+                        <button
+                          type="button"
+                          onClick={() => void window.cliforge.shell.openExternal(channelUrl)}
+                          className="cf-bubble h-7 px-2.5 text-[11px]"
+                        >
+                          <Globe className="w-3 h-3" />
+                          <span>Channel</span>
+                        </button>
+                      ) : (
+                        <span />
+                      )}
+
+                      {acc.platform !== 'postiz' && !isDirectApi ? (
+                        <button
+                          type="button"
+                          onClick={() => openConnector(acc.platform as ConnectPlatform, 'direct_oauth')}
+                          className="cf-bubble-active h-7 px-3 text-[11px]"
+                        >
+                          <KeyRound className="w-3 h-3" />
+                          <span>Enable Auto-Upload</span>
+                        </button>
+                      ) : acc.platform !== 'postiz' ? (
+                        <button
+                          type="button"
+                          onClick={() => void onOpenStudioLogin(acc.platform as ConnectPlatform, acc.handle, acc.id)}
+                          className="cf-bubble h-7 px-2.5 text-[11px]"
+                        >
+                          <span>Studio</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              })}
+
+              {/* Add Another Account Pure-Black Placeholder Card */}
+              <div className="rounded-2xl bg-black border border-dashed border-[var(--cf-border-strong)] p-5 flex flex-col items-center justify-center text-center gap-4 min-h-[240px]">
+                <span className="w-11 h-11 rounded-2xl bg-[#172554] border border-[#1d4ed8] text-white flex items-center justify-center">
+                  <Plus className="w-5 h-5" />
+                </span>
+                <div>
+                  <h3 className="text-sm font-bold text-[var(--cf-text)]">Add Another Channel</h3>
+                  <p className="text-[11px] text-[var(--cf-text-muted)] mt-1 max-w-[210px] leading-relaxed">
+                    Link multiple YouTube, TikTok, or X accounts to cross-post clips and track growth together.
+                  </p>
+                </div>
+                <div className="flex flex-wrap justify-center gap-2">
+                  {(['youtube', 'tiktok', 'x'] as ConnectPlatform[]).map((pf) => (
+                    <button
+                      key={pf}
+                      type="button"
+                      onClick={() => openConnector(pf)}
+                      className="cf-bubble h-8 px-3 text-[11px]"
+                    >
+                      <PlatformIcon platform={pf} className="w-3.5 h-3.5" />
+                      <span className="capitalize">{pf === 'x' ? 'X' : pf}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
 
       {/* Platform Connector Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 cf-grid-gap">
@@ -333,7 +706,7 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
           return (
             <div
               key={pf}
-              className={`cf-card cf-stagger-${idx + 1} rounded-2xl p-6 flex flex-col justify-between gap-6`}
+              className={`cf-card cf-stagger-${idx + 1} rounded-2xl p-6 flex flex-col justify-between gap-5`}
             >
               <div>
                 <div className="flex items-center justify-between gap-3">
@@ -341,45 +714,50 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                     <PlatformIcon platform={pf} className="w-5 h-5" />
                   </span>
                   <StatusBadge
-                    label={connectedCount > 0 ? `${connectedCount} Linked` : oauthReady ? 'OAuth Ready' : 'Not Connected'}
+                    label={connectedCount > 0 ? `${connectedCount} Linked` : oauthReady ? 'OAuth Ready' : meta.oauthBadge}
                     tone={connectedCount > 0 ? 'success' : oauthReady ? 'royal' : 'neutral'}
                     pulse={connectedCount > 0}
                   />
                 </div>
-                <h2 className="font-display text-base font-bold text-[var(--cf-text)] mt-5">
+                <h2 className="font-display text-base font-bold text-[var(--cf-text)] mt-4">
                   {meta.name}
                 </h2>
                 <p className="text-xs text-[var(--cf-text-muted)] mt-1.5 leading-relaxed">
                   {meta.shortDesc}
                 </p>
+                <div className="mt-3 inline-flex items-center px-2.5 py-1 rounded-full bg-black border border-[var(--cf-border)] text-[10px] font-mono-code text-[var(--cf-text-2)]">
+                  {meta.freeSummary}
+                </div>
               </div>
 
-              <button
-                onClick={() => openConnector(pf)}
-                className="cf-btn-primary w-full h-10 rounded-xl text-xs flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <Link2 className="w-4 h-4 shrink-0" />
-                <span>Connect {meta.name}</span>
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => openConnector(pf, pf === 'youtube' ? 'direct_oauth' : 'quick_studio')}
+                  className="cf-btn-primary flex-1 h-10 rounded-xl text-xs flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Link2 className="w-4 h-4 shrink-0" />
+                  <span>Connect {meta.name}</span>
+                </button>
+              </div>
             </div>
           );
         })}
       </div>
 
-      {/* Expandable Dropdown Instructions for Every Connection Method */}
-      <div className="space-y-3">
-        <div className="flex items-center gap-2">
-          <BookOpen className="w-4 h-4 text-[#2563eb]" />
-          <h2 className="font-display text-base font-bold text-[var(--cf-text)]">
-            Connection Methods & Step-by-Step Instructions
-          </h2>
-        </div>
+      {/* Collapsible Connection Method Guides */}
+      <div className="cf-card rounded-2xl overflow-hidden">
+        <PanelHeader
+          icon={BookOpen}
+          title="Connection Methods & Setup Guide"
+          subtitle="Expand any method below to compare free auto-upload, zero-key studio, and Postiz"
+        />
 
-        <div className="space-y-2.5">
+        <div className="divide-y divide-[var(--cf-border)]">
           {METHOD_GUIDES.map((guide) => {
             const isOpen = openGuideId === guide.id;
             return (
-              <div key={guide.id} className="cf-card rounded-2xl overflow-hidden">
+              <div key={guide.id}>
                 <button
                   type="button"
                   onClick={() => setOpenGuideId(isOpen ? null : guide.id)}
@@ -397,16 +775,16 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                 </button>
 
                 {isOpen && (
-                  <div className="animate-cf-dropdown px-6 pb-5 pt-2 border-t border-[var(--cf-border)] space-y-4">
+                  <div className="animate-cf-dropdown px-6 pb-5 pt-2 bg-black/50 space-y-4">
                     <p className="text-xs text-[var(--cf-text-2)] leading-relaxed">{guide.summary}</p>
                     <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-4 space-y-2.5">
-                      <div className="text-[11px] font-mono-code uppercase tracking-wider text-[var(--cf-text-muted)]">
-                        How To Set It Up
+                      <div className="text-[10px] font-mono-code uppercase tracking-wider text-[var(--cf-text-muted)]">
+                        Quick Overview
                       </div>
                       <ol className="space-y-2 text-xs text-[var(--cf-text-2)]">
                         {guide.steps.map((step, i) => (
                           <li key={step} className="flex items-start gap-2.5">
-                            <span className="w-5 h-5 rounded-md bg-[#172554] text-white font-mono-code text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                            <span className="w-5 h-5 rounded-full bg-[#172554] text-white font-mono-code text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
                               {i + 1}
                             </span>
                             <span className="leading-relaxed">{step}</span>
@@ -425,12 +803,12 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
         </div>
       </div>
 
-      {/* Postiz All-in-One Bridge */}
+      {/* Postiz Optional Bridge */}
       <form onSubmit={handlePostizConnect} className="cf-card rounded-2xl overflow-hidden">
         <PanelHeader
           icon={PlugZap}
           title="Postiz Bridge (Optional)"
-          subtitle="Postiz Cloud requires a paid subscription (or free self-hosting with Docker). For free YouTube auto-uploads, use Direct YouTube OAuth above."
+          subtitle="Postiz Cloud requires a paid subscription (or free Docker self-hosting). For free YouTube auto-uploads, use Direct YouTube OAuth above."
           badge={settings?.hasPostizApiKey ? <StatusBadge label="API Key Saved" tone="success" /> : <StatusBadge label="Optional" tone="neutral" />}
         />
 
@@ -439,7 +817,7 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
             type="password"
             value={postizKey}
             onChange={(e) => setPostizKey(e.target.value)}
-            placeholder="Paste Postiz API Key..."
+            placeholder="Paste Postiz Public API Key..."
             className="cf-input md:col-span-5 h-10 px-3.5 rounded-xl text-xs"
           />
           <input
@@ -460,213 +838,62 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
         </div>
       </form>
 
-      {/* Connected Accounts Roster */}
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="font-display text-base font-bold text-[var(--cf-text)]">
-              Connected Accounts ({accounts.length})
-            </h2>
-            <p className="text-xs text-[var(--cf-text-muted)] mt-0.5">
-              Verified channel names, profile pictures, and live connection status for each linked account.
-            </p>
-          </div>
-        </div>
-
-        {accounts.length === 0 ? (
-          <EmptyPlaceholder
-            icon={Link2}
-            title="No social accounts linked yet"
-            description="Choose YouTube Shorts, TikTok, or X above to link your real account. You can start with zero API keys using Instant Channel Monitor or Built-In Studio Sign-In."
-            steps={[
-              { title: 'Pick Platform', detail: 'Click Connect on YouTube Shorts, TikTok, or X above.' },
-              { title: 'Follow Built-In Guide', detail: 'Expand the step-by-step dropdown for your chosen method.' },
-              { title: 'Publish & Monitor', detail: 'Schedule rendered clips and track live views in Analytics.' },
-            ]}
-            primaryLabel="Connect YouTube Shorts"
-            onPrimary={() => openConnector('youtube')}
-          />
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 cf-grid-gap">
-            {accounts.map((acc) => {
-              const summary = getAccountConnectionSummary(acc);
-              const channelUrl = typeof acc.metadata?.channelUrl === 'string' ? acc.metadata.channelUrl : '';
-              const isRefreshing = refreshingId === acc.id;
-
-              return (
-                <div key={acc.id} className="cf-card rounded-2xl p-5 flex flex-col justify-between gap-4">
-                  <div className="space-y-4">
-                    {/* Top Row: Real Channel PFP + Name + Handle + Actions */}
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-3.5 min-w-0">
-                        <AccountAvatar account={acc} size="lg" />
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <h3 className="text-sm font-bold text-[var(--cf-text)] truncate">{acc.displayName}</h3>
-                            {summary.isVerified && (
-                              <span title="Verified channel profile">
-                                <BadgeCheck className="w-4 h-4 text-[#2563eb] shrink-0" />
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-2 mt-0.5 text-xs text-[var(--cf-text-muted)]">
-                            <span className="truncate font-mono-code text-[11px]">{acc.handle}</span>
-                            <span>•</span>
-                            <span className="shrink-0 font-medium text-[var(--cf-text-2)]">{summary.platformName}</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          disabled={isRefreshing}
-                          onClick={async () => {
-                            setRefreshingId(acc.id);
-                            try {
-                              await onRefreshAccount(acc.id);
-                            } finally {
-                              setRefreshingId(null);
-                            }
-                          }}
-                          className="h-8 w-8 rounded-lg flex items-center justify-center text-[var(--cf-text-muted)] hover:bg-[var(--cf-surface-2)] hover:text-[var(--cf-text)] cursor-pointer transition-colors"
-                          title="Refresh channel PFP, name, and live stats"
-                        >
-                          <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-[#2563eb]' : ''}`} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void onDeleteAccount(acc.id)}
-                          className="h-8 w-8 rounded-lg flex items-center justify-center text-[var(--cf-text-muted)] hover:bg-[#dc2626] hover:text-white cursor-pointer transition-colors"
-                          title="Disconnect account"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Connection Status Clarity Box */}
-                    <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] px-3.5 py-2.5 space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <StatusBadge
-                          label={summary.badgeLabel}
-                          tone={summary.tone}
-                          pulse={summary.tone === 'success'}
-                        />
-                        <span className="text-[10px] font-mono-code text-[var(--cf-text-muted)]">
-                          {formatRelativeSyncTime(acc.lastSyncedAt)}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-[var(--cf-text-muted)] leading-snug">
-                        {summary.capabilityText}
-                      </p>
-                    </div>
-
-                    {/* Metrics */}
-                    <div className="grid grid-cols-3 gap-2 rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-3 text-center">
-                      <div>
-                        <div className="font-mono-code text-xs font-bold text-[var(--cf-text)]">{formatCompact(acc.followers)}</div>
-                        <div className="text-[10px] text-[var(--cf-text-muted)] mt-0.5">
-                          {acc.platform === 'youtube' ? 'Subscribers' : 'Followers'}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="font-mono-code text-xs font-bold text-[var(--cf-text)]">{formatCompact(acc.totalViews)}</div>
-                        <div className="text-[10px] text-[var(--cf-text-muted)] mt-0.5">Views</div>
-                      </div>
-                      <div>
-                        <div className="font-mono-code text-xs font-bold text-[#16a34a]">{acc.engagementRate}%</div>
-                        <div className="text-[10px] text-[var(--cf-text-muted)] mt-0.5">Eng Rate</div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Footer Actions */}
-                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--cf-border)]">
-                    {channelUrl ? (
-                      <button
-                        type="button"
-                        onClick={() => void window.cliforge.shell.openExternal(channelUrl)}
-                        className="text-xs font-medium text-[var(--cf-text-muted)] hover:text-[var(--cf-text)] flex items-center gap-1 cursor-pointer transition-colors"
-                      >
-                        <Globe className="w-3.5 h-3.5" />
-                        <span>View Channel</span>
-                      </button>
-                    ) : (
-                      <span />
-                    )}
-
-                    {acc.platform !== 'postiz' && (
-                      <button
-                        type="button"
-                        onClick={() => void onOpenStudioLogin(acc.platform as ConnectPlatform, acc.handle, acc.id)}
-                        className="text-[#2563eb] hover:underline flex items-center gap-1 cursor-pointer font-semibold text-xs"
-                      >
-                        <span>{acc.metadata?.studioSignedIn ? 'Open Studio' : 'Sign In via Studio'}</span>
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* Guided Connect Account Modal with Per-Method Dropdown Instructions */}
+      {/* REDESIGNED GUIDED CONNECT MODAL WITH COLLAPSIBLE STEP DROPDOWNS */}
       {modalPlatform && (
-        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-          <div className="animate-cf-modal cf-card rounded-2xl w-full max-w-xl max-h-[90vh] flex flex-col border border-[var(--cf-border-strong)] overflow-hidden">
-            <div className="px-6 py-5 border-b border-[var(--cf-border)] flex items-center justify-between gap-4 shrink-0">
+        <div
+          className="fixed inset-0 z-50 cf-modal-backdrop flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setModalPlatform(null);
+          }}
+        >
+          <div className="animate-cf-modal cf-card rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col border border-[var(--cf-border-strong)] overflow-hidden">
+            {/* Modal Header */}
+            <div className="px-6 py-4 border-b border-[var(--cf-border)] bg-black flex items-center justify-between gap-4 shrink-0">
               <div className="flex items-center gap-3.5">
                 <span className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${platformBadgeClass(modalPlatform)}`}>
                   <PlatformIcon platform={modalPlatform} className="w-5 h-5" />
                 </span>
                 <div>
-                  <h2 className="font-display text-base font-bold text-[var(--cf-text)]">
+                  <div className="text-[10px] font-mono-code font-bold uppercase tracking-wider text-[#3b82f6]">
+                    Connector Setup Wizard
+                  </div>
+                  <h2 className="font-display text-base font-bold text-white">
                     Connect {PLATFORM_META[modalPlatform].name}
                   </h2>
-                  <p className="text-xs text-[var(--cf-text-muted)] mt-0.5">
-                    Pick a connection method and follow the dropdown instructions
-                  </p>
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => setModalPlatform(null)}
-                className="h-8 w-8 rounded-lg flex items-center justify-center text-[var(--cf-text-muted)] hover:text-[var(--cf-text)] hover:bg-[var(--cf-surface-2)] cursor-pointer"
+                className="h-8 w-8 rounded-full bg-[var(--cf-surface-2)] border border-[var(--cf-border)] flex items-center justify-center text-[var(--cf-text-muted)] hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="px-6 pt-5 shrink-0">
-              <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] text-xs">
-                {(
-                  [
-                    ['quick_studio', 'Instant (No Keys)'],
-                    ['direct_oauth', 'OAuth Auto-Post'],
-                    ['postiz', 'Postiz Bridge'],
-                  ] as Array<[ModalTab, string]>
-                ).map(([tabId, label]) => (
-                  <button
-                    key={tabId}
-                    type="button"
-                    onClick={() => {
-                      setModalTab(tabId);
-                      setModalError(null);
-                      setModalGuideOpen(true);
-                    }}
-                    className={`h-9 rounded-lg font-semibold cursor-pointer transition-colors ${
-                      modalTab === tabId
-                        ? 'bg-[#1d4ed8] text-white'
-                        : 'text-[var(--cf-text-muted)] hover:text-[var(--cf-text)]'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+            {/* Bubble Method Switcher */}
+            <div className="px-6 pt-4 pb-3 border-b border-[var(--cf-border)] bg-[var(--cf-surface)] flex flex-wrap items-center gap-2 shrink-0">
+              {(
+                [
+                  ['direct_oauth', 'OAuth Auto-Post', ShieldCheck],
+                  ['quick_studio', 'Instant (No Keys)', Globe],
+                  ['postiz', 'Postiz Bridge', PlugZap],
+                ] as Array<[ModalTab, string, React.FC<{ className?: string }>]>
+              ).map(([tabId, label, Icon]) => (
+                <button
+                  key={tabId}
+                  type="button"
+                  onClick={() => {
+                    setModalTab(tabId);
+                    setModalError(null);
+                    setOpenStepIdx(0);
+                  }}
+                  className={modalTab === tabId ? 'cf-bubble-active h-9 px-4 text-xs' : 'cf-bubble h-9 px-4 text-xs'}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span>{label}</span>
+                </button>
+              ))}
             </div>
 
             <div className="p-6 space-y-5 overflow-y-auto">
@@ -678,84 +905,97 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                 />
               )}
 
-              {/* Collapsible Dropdown Instructions Inside Modal */}
-              <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => setModalGuideOpen((v) => !v)}
-                  className="w-full px-4 py-3 flex items-center justify-between gap-2 text-xs font-bold text-[var(--cf-text)] hover:bg-[var(--cf-surface-hover)] transition-colors cursor-pointer"
-                >
-                  <span className="flex items-center gap-2">
-                    {modalTab === 'quick_studio' ? (
-                      <Globe className="w-4 h-4 text-[#2563eb]" />
-                    ) : modalTab === 'direct_oauth' ? (
-                      <ShieldCheck className="w-4 h-4 text-[#2563eb]" />
-                    ) : (
-                      <PlugZap className="w-4 h-4 text-[#2563eb]" />
-                    )}
-                    <span>
-                      Step-by-Step Instructions ({PLATFORM_META[modalPlatform].name})
-                    </span>
+              {/* Collapsible Per-Step Accordion Guide (Clean, never walls of text!) */}
+              <div className="rounded-2xl bg-black border border-[var(--cf-border)] overflow-hidden">
+                <div className="px-4 py-3 border-b border-[var(--cf-border)] bg-[var(--cf-surface-2)] flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[var(--cf-text)]">
+                    Exact Setup Walkthrough ({activeModalSteps.length} Steps) — Click Any Step
                   </span>
-                  <ChevronDown
-                    className={`w-4 h-4 text-[var(--cf-text-muted)] transition-transform duration-150 ${
-                      modalGuideOpen ? 'rotate-180 text-[#2563eb]' : ''
-                    }`}
-                  />
-                </button>
+                  {modalTab === 'direct_oauth' && (
+                    <StatusBadge label={PLATFORM_META[modalPlatform].oauthBadge} tone="royal" />
+                  )}
+                </div>
 
-                {modalGuideOpen && (
-                  <div className="animate-cf-dropdown px-4 pb-4 pt-2 border-t border-[var(--cf-border)] space-y-3">
-                    <ol className="space-y-2 text-xs text-[var(--cf-text-2)]">
-                      {(modalTab === 'quick_studio'
-                        ? PLATFORM_META[modalPlatform].quickSteps
-                        : modalTab === 'direct_oauth'
-                          ? PLATFORM_META[modalPlatform].oauthSteps
-                          : PLATFORM_META[modalPlatform].postizSteps
-                      ).map((step, idx) => (
-                        <li key={step} className="flex items-start gap-2.5">
-                          <span className="w-5 h-5 rounded-md bg-[#172554] text-white font-mono-code text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
-                            {idx + 1}
-                          </span>
-                          <span className="leading-relaxed">{step}</span>
-                        </li>
-                      ))}
-                    </ol>
-
-                    {modalTab === 'direct_oauth' && (
-                      <div className="space-y-2 pt-1">
-                        <div className="flex items-center justify-between gap-2 font-mono-code text-[11px] bg-[var(--cf-input-bg)] border border-[var(--cf-border)] rounded-lg px-3 py-2">
-                          <span className="truncate text-[var(--cf-text-2)]">{redirects[modalPlatform]}</span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              void navigator.clipboard.writeText(redirects[modalPlatform]);
-                              setCopied(true);
-                              setTimeout(() => setCopied(false), 1500);
-                            }}
-                            className="px-2.5 py-1 rounded-md bg-[#1d4ed8] text-white flex items-center gap-1 shrink-0 cursor-pointer"
-                          >
-                            <Copy className="w-3 h-3" /> {copied ? 'Copied' : 'Copy URI'}
-                          </button>
-                        </div>
+                <div className="divide-y divide-[var(--cf-border)]">
+                  {activeModalSteps.map((step, idx) => {
+                    const expanded = openStepIdx === idx;
+                    return (
+                      <div key={step.title}>
                         <button
                           type="button"
-                          onClick={() => void window.cliforge.shell.openExternal(PLATFORM_META[modalPlatform].consoleUrl)}
-                          className="text-xs text-[#2563eb] hover:underline font-semibold flex items-center gap-1.5 cursor-pointer"
+                          onClick={() => setOpenStepIdx(expanded ? null : idx)}
+                          className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[var(--cf-surface-hover)] transition-colors cursor-pointer"
                         >
-                          <span>Open {PLATFORM_META[modalPlatform].consoleName}</span>
-                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            <span
+                              className={`w-5 h-5 rounded-full font-mono-code text-[10px] font-bold flex items-center justify-center shrink-0 ${
+                                expanded ? 'bg-[#1d4ed8] text-white' : 'bg-[var(--cf-surface-2)] text-[var(--cf-text-muted)]'
+                              }`}
+                            >
+                              {idx + 1}
+                            </span>
+                            <span className="text-xs font-semibold text-[var(--cf-text)] truncate">{step.title}</span>
+                            {step.badge && (
+                              <span className="text-[10px] font-mono-code px-2 py-0.5 rounded-full bg-[#172554] text-[#93c5fd] shrink-0">
+                                {step.badge}
+                              </span>
+                            )}
+                          </span>
+                          <ChevronDown
+                            className={`w-4 h-4 text-[var(--cf-text-muted)] shrink-0 transition-transform duration-150 ${
+                              expanded ? 'rotate-180 text-[#2563eb]' : ''
+                            }`}
+                          />
                         </button>
+                        {expanded && (
+                          <div className="animate-cf-dropdown px-4 pb-3.5 pl-11 text-xs text-[var(--cf-text-2)] leading-relaxed">
+                            {step.detail}
+                          </div>
+                        )}
                       </div>
-                    )}
+                    );
+                  })}
+                </div>
+
+                {modalTab === 'direct_oauth' && (
+                  <div className="px-4 py-3.5 border-t border-[var(--cf-border)] bg-[var(--cf-surface)] space-y-2.5">
+                    <div className="flex items-center justify-between gap-2 font-mono-code text-[11px] bg-black border border-[var(--cf-border)] rounded-xl px-3 py-2">
+                      <span className="truncate text-[var(--cf-text-2)]">{redirects[modalPlatform]}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard.writeText(redirects[modalPlatform]);
+                          setCopied(true);
+                          setTimeout(() => setCopied(false), 1600);
+                        }}
+                        className="cf-bubble-active h-7 px-3 text-[11px] shrink-0"
+                      >
+                        {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                        <span>{copied ? 'Copied' : 'Copy URI'}</span>
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void window.cliforge.shell.openExternal(PLATFORM_META[modalPlatform].consoleUrl)}
+                        className="text-xs text-[#3b82f6] hover:underline font-semibold flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <span>Open {PLATFORM_META[modalPlatform].consoleName}</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-[var(--cf-text-muted)] leading-relaxed pt-1 border-t border-[var(--cf-border)]">
+                      <strong className="text-[var(--cf-text-2)]">Good to know:</strong> {PLATFORM_META[modalPlatform].oauthNote}
+                    </p>
                   </div>
                 )}
               </div>
 
+              {/* TAB 1: Instant Zero-Key */}
               {modalTab === 'quick_studio' && (
                 <form onSubmit={handleQuickChannelConnect} className="space-y-4">
                   <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-[var(--cf-text)]">
+                    <label className="text-xs font-bold text-[var(--cf-text)]">
                       {PLATFORM_META[modalPlatform].name} Handle or Channel URL
                     </label>
                     <input
@@ -766,7 +1006,7 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                       required
                     />
                     <p className="text-[11px] text-[var(--cf-text-muted)] leading-relaxed">
-                      Paste your <span className="font-mono-code">@handle</span> or full channel share link — Cliforge automatically cleans the URL and pulls your real channel name, profile picture, and stats.
+                      Paste your <span className="font-mono-code">@handle</span> or share link — Cliforge automatically cleans the URL and pulls your channel name, profile picture, and stats.
                     </p>
                   </div>
 
@@ -792,43 +1032,46 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                 </form>
               )}
 
+              {/* TAB 2: Direct OAuth Auto-Post */}
               {modalTab === 'direct_oauth' && (
                 <form onSubmit={handleSaveAndConnectOAuth} className="space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
                     <label className="space-y-1.5">
-                      <span className="text-[var(--cf-text-muted)] font-medium">
+                      <span className="text-[var(--cf-text)] font-semibold">
                         {modalPlatform === 'tiktok' ? 'Client Key' : 'Client ID'}
                       </span>
                       <input
                         value={clientIdInput}
                         onChange={(e) => setClientIdInput(e.target.value)}
                         placeholder={isOAuthConfigured(modalPlatform) ? '•••••••• (Saved)' : 'Paste Client ID'}
-                        className="cf-input w-full h-10 px-3 rounded-xl"
+                        className="cf-input w-full h-10 px-3.5 rounded-xl"
                       />
                     </label>
                     <label className="space-y-1.5">
-                      <span className="text-[var(--cf-text-muted)] font-medium">Client Secret</span>
+                      <span className="text-[var(--cf-text)] font-semibold">Client Secret</span>
                       <input
                         type="password"
                         value={clientSecretInput}
                         onChange={(e) => setClientSecretInput(e.target.value)}
                         placeholder={isOAuthConfigured(modalPlatform) ? '•••••••• (Saved)' : 'Paste Client Secret'}
-                        className="cf-input w-full h-10 px-3 rounded-xl"
+                        className="cf-input w-full h-10 px-3.5 rounded-xl"
                       />
                     </label>
                   </div>
 
-                  <label className="block space-y-1.5 text-xs">
-                    <span className="text-[var(--cf-text-muted)] font-medium">
-                      Optional HTTPS Relay URL (required for TikTok production)
-                    </span>
-                    <input
-                      value={relayUrl}
-                      onChange={(e) => setRelayUrl(e.target.value)}
-                      placeholder="https://your-relay.vercel.app"
-                      className="cf-input w-full h-10 px-3 rounded-xl font-mono-code"
-                    />
-                  </label>
+                  {modalPlatform === 'tiktok' && (
+                    <label className="block space-y-1.5 text-xs">
+                      <span className="text-[var(--cf-text)] font-semibold">
+                        HTTPS Relay URL (Required by TikTok)
+                      </span>
+                      <input
+                        value={relayUrl}
+                        onChange={(e) => setRelayUrl(e.target.value)}
+                        placeholder="https://your-relay.vercel.app"
+                        className="cf-input w-full h-10 px-3.5 rounded-xl font-mono-code"
+                      />
+                    </label>
+                  )}
 
                   <button
                     type="submit"
@@ -850,6 +1093,7 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                 </form>
               )}
 
+              {/* TAB 3: Postiz Bridge */}
               {modalTab === 'postiz' && (
                 <form onSubmit={handlePostizConnect} className="space-y-4">
                   <div className="space-y-3 text-xs">
@@ -857,7 +1101,7 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                       type="password"
                       value={postizKey}
                       onChange={(e) => setPostizKey(e.target.value)}
-                      placeholder="Paste Postiz API Key..."
+                      placeholder="Paste Postiz Public API Key..."
                       className="cf-input w-full h-10 px-3.5 rounded-xl"
                       required
                     />
@@ -878,6 +1122,56 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                   </button>
                 </form>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Clean Confirm Disconnect Pop-Up */}
+      {confirmDisconnect && (
+        <div
+          className="fixed inset-0 z-50 cf-modal-backdrop flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setConfirmDisconnect(null);
+          }}
+        >
+          <div className="animate-cf-modal cf-card rounded-2xl w-full max-w-md border border-[var(--cf-border-strong)] overflow-hidden">
+            <div className="px-5 py-4 bg-black border-b border-[var(--cf-border)] flex items-center gap-3">
+              <span className="w-9 h-9 rounded-xl bg-[#dc2626] text-white flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-4 h-4" />
+              </span>
+              <div>
+                <h3 className="font-display text-sm font-bold text-white">Disconnect Account?</h3>
+                <p className="text-[11px] text-[var(--cf-text-muted)]">
+                  {confirmDisconnect.displayName} ({confirmDisconnect.handle})
+                </p>
+              </div>
+            </div>
+            <div className="p-5 space-y-4">
+              <p className="text-xs text-[var(--cf-text-2)] leading-relaxed">
+                This removes the account connection, local OAuth tokens, and queued posts for this channel from Cliforge. Your videos already uploaded to {confirmDisconnect.platform.toUpperCase()} are not affected.
+              </p>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDisconnect(null)}
+                  className="cf-bubble h-9 px-4 text-xs"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const id = confirmDisconnect.id;
+                    setConfirmDisconnect(null);
+                    await onDeleteAccount(id);
+                  }}
+                  className="cf-bubble-danger h-9 px-4 text-xs"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Disconnect</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>

@@ -205,6 +205,15 @@ export class CliforgeDatabase {
       DELETE FROM scheduled_posts WHERE account_id IN (SELECT id FROM social_accounts WHERE connection_type = 'demo_sandbox');
       DELETE FROM social_accounts WHERE connection_type = 'demo_sandbox';
     `);
+
+    // Safe additive migrations for existing user SQLite databases
+    const ppCols = this.queryAll<{ name: string }>('PRAGMA table_info(post_performance)').map((c) => c.name);
+    if (!ppCols.includes('thumbnail_url')) {
+      this.db.run("ALTER TABLE post_performance ADD COLUMN thumbnail_url TEXT NOT NULL DEFAULT ''");
+    }
+    if (!ppCols.includes('post_url')) {
+      this.db.run("ALTER TABLE post_performance ADD COLUMN post_url TEXT NOT NULL DEFAULT ''");
+    }
   }
 
   private queryAll<T = Record<string, SqlValue>>(sql: string, params: SqlValue[] = []): T[] {
@@ -507,6 +516,17 @@ export class CliforgeDatabase {
     this.exec('DELETE FROM clips WHERE id = ?', [id]);
   }
 
+  deleteClipsBatch(ids: string[]): number {
+    let removed = 0;
+    for (const id of ids) {
+      if (!id) continue;
+      this.exec('DELETE FROM scheduled_posts WHERE clip_id = ?', [id]);
+      this.exec('DELETE FROM clips WHERE id = ?', [id]);
+      removed++;
+    }
+    return removed;
+  }
+
   private mapClip(r: Record<string, any>): ClipItem {
     let breakdown = { hook: 80, energy: 78, pacing: 82, quotability: 76 };
     let cues = [];
@@ -684,20 +704,39 @@ export class CliforgeDatabase {
     engagementRate?: number;
     metadata?: Record<string, unknown>;
   }): SocialAccount {
-    const existing = input.id
+    let existing = input.id
       ? this.getAccountRaw(input.id)
       : this.queryOne<Record<string, any>>(
           'SELECT * FROM social_accounts WHERE platform = ? AND external_account_id = ?',
           [input.platform, input.externalAccountId],
         );
 
+    // Prevent duplicate cards when upgrading a Studio/Public handle to OAuth (or matching by handle/channelId)
+    if (!existing && input.handle) {
+      const normHandle = input.handle.trim().toLowerCase();
+      const inputChanId = typeof input.metadata?.channelId === 'string' ? input.metadata.channelId : input.externalAccountId;
+      const allSamePlatform = this.listAccounts().filter((a) => a.platform === input.platform);
+      const match = allSamePlatform.find((a) => {
+        const aHandle = (a.handle || '').trim().toLowerCase();
+        const aChanId = typeof a.metadata?.channelId === 'string' ? a.metadata.channelId : a.externalAccountId;
+        return (normHandle && aHandle === normHandle) || (inputChanId && aChanId && aChanId === inputChanId);
+      });
+      if (match) {
+        existing = this.getAccountRaw(match.id);
+      }
+    }
+
     const id = existing ? (existing as any).id : input.id ?? crypto.randomUUID();
     const now = new Date().toISOString();
 
     if (existing) {
+      const mergedMetadata = {
+        ...((existing as any).metadata ?? {}),
+        ...(input.metadata ?? {}),
+      };
       this.exec(
         `UPDATE social_accounts SET
-          display_name = ?, handle = ?, avatar_url = ?, connection_type = ?, status = ?,
+          display_name = ?, handle = ?, avatar_url = ?, external_account_id = ?, connection_type = ?, status = ?,
           access_token_enc = COALESCE(?, access_token_enc),
           refresh_token_enc = COALESCE(?, refresh_token_enc),
           token_expires_at = COALESCE(?, token_expires_at),
@@ -707,18 +746,19 @@ export class CliforgeDatabase {
         [
           input.displayName,
           input.handle,
-          input.avatarUrl ?? (existing as any).avatar_url ?? '',
+          input.avatarUrl || (existing as any).avatar_url || (existing as any).avatarUrl || '',
+          input.externalAccountId || (existing as any).external_account_id || (existing as any).externalAccountId || '',
           input.connectionType,
           input.status,
           input.accessTokenEnc ?? null,
           input.refreshTokenEnc ?? null,
           input.tokenExpiresAt ?? null,
           input.followers ?? (existing as any).followers ?? 0,
-          input.totalViews ?? (existing as any).total_views ?? 0,
-          input.totalLikes ?? (existing as any).total_likes ?? 0,
-          input.engagementRate ?? (existing as any).engagement_rate ?? 0,
+          input.totalViews ?? (existing as any).total_views ?? (existing as any).totalViews ?? 0,
+          input.totalLikes ?? (existing as any).total_likes ?? (existing as any).totalLikes ?? 0,
+          input.engagementRate ?? (existing as any).engagement_rate ?? (existing as any).engagementRate ?? 0,
           now,
-          JSON.stringify(input.metadata ?? {}),
+          JSON.stringify(mergedMetadata),
           id,
         ],
       );
@@ -821,6 +861,44 @@ export class CliforgeDatabase {
     this.exec('DELETE FROM post_performance WHERE account_id = ?', [id]);
     this.exec('DELETE FROM scheduled_posts WHERE account_id = ?', [id]);
     this.exec('DELETE FROM social_accounts WHERE id = ?', [id]);
+  }
+
+  /**
+   * Deduplicates multiple cards pointing to the same social channel (e.g. a Studio Sign-In card
+   * and an OAuth card for the same YouTube channel) so Analytics never double-counts followers/views.
+   */
+  deduplicateAccounts(): number {
+    const priority: Record<SocialAccount['connectionType'], number> = {
+      oauth_direct: 4,
+      postiz_bridge: 3,
+      studio_session: 2,
+      public_channel: 1,
+    };
+    const accounts = this.listAccounts();
+    const groups = new Map<string, SocialAccount[]>();
+
+    for (const acc of accounts) {
+      const chanId = typeof acc.metadata?.channelId === 'string' && acc.metadata.channelId ? acc.metadata.channelId : '';
+      const key = `${acc.platform}::${(chanId || acc.handle || acc.id).toLowerCase()}`;
+      const list = groups.get(key) ?? [];
+      list.push(acc);
+      groups.set(key, list);
+    }
+
+    let mergedCount = 0;
+    for (const list of groups.values()) {
+      if (list.length <= 1) continue;
+      const sorted = [...list].sort((a, b) => (priority[b.connectionType] ?? 0) - (priority[a.connectionType] ?? 0));
+      const keeper = sorted[0];
+      for (const dup of sorted.slice(1)) {
+        this.exec('UPDATE scheduled_posts SET account_id = ? WHERE account_id = ?', [keeper.id, dup.id]);
+        this.exec('UPDATE analytics_snapshots SET account_id = ? WHERE account_id = ?', [keeper.id, dup.id]);
+        this.exec('DELETE FROM post_performance WHERE account_id = ?', [dup.id]);
+        this.exec('DELETE FROM social_accounts WHERE id = ?', [dup.id]);
+        mergedCount++;
+      }
+    }
+    return mergedCount;
   }
 
   private mapAccount(r: Record<string, any>): SocialAccount {
@@ -1019,10 +1097,13 @@ export class CliforgeDatabase {
     if (existing) {
       this.exec(
         `UPDATE post_performance SET
-          title = ?, views = ?, likes = ?, comments = ?, shares = ?, avg_watch_sec = ?, engagement_rate = ?, synced_at = ?
+          title = ?, thumbnail_url = COALESCE(NULLIF(?, ''), thumbnail_url), post_url = COALESCE(NULLIF(?, ''), post_url),
+          views = ?, likes = ?, comments = ?, shares = ?, avg_watch_sec = ?, engagement_rate = ?, synced_at = ?
         WHERE id = ?`,
         [
           item.title,
+          item.thumbnailUrl ?? '',
+          item.postUrl ?? '',
           item.views,
           item.likes,
           item.comments,
@@ -1036,9 +1117,9 @@ export class CliforgeDatabase {
     } else {
       this.exec(
         `INSERT INTO post_performance (
-          id, scheduled_post_id, account_id, platform, external_post_id, title, published_at,
+          id, scheduled_post_id, account_id, platform, external_post_id, title, thumbnail_url, post_url, published_at,
           views, likes, comments, shares, avg_watch_sec, engagement_rate, synced_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           crypto.randomUUID(),
           item.scheduledPostId,
@@ -1046,6 +1127,8 @@ export class CliforgeDatabase {
           item.platform,
           item.externalPostId,
           item.title,
+          item.thumbnailUrl ?? '',
+          item.postUrl ?? '',
           item.publishedAt,
           item.views,
           item.likes,
@@ -1061,8 +1144,8 @@ export class CliforgeDatabase {
 
   listPostPerformance(accountId?: string): PostPerformance[] {
     const sql = accountId
-      ? 'SELECT * FROM post_performance WHERE account_id = ? ORDER BY views DESC LIMIT 50'
-      : 'SELECT * FROM post_performance ORDER BY views DESC LIMIT 50';
+      ? 'SELECT * FROM post_performance WHERE account_id = ? ORDER BY views DESC, published_at DESC LIMIT 50'
+      : 'SELECT * FROM post_performance ORDER BY views DESC, published_at DESC LIMIT 50';
     const rows = this.queryAll<Record<string, any>>(sql, accountId ? [accountId] : []);
     return rows.map((r) => ({
       id: r.id,
@@ -1071,6 +1154,8 @@ export class CliforgeDatabase {
       platform: r.platform,
       externalPostId: r.external_post_id,
       title: r.title,
+      thumbnailUrl: r.thumbnail_url ?? '',
+      postUrl: r.post_url ?? '',
       publishedAt: r.published_at,
       views: Number(r.views ?? 0),
       likes: Number(r.likes ?? 0),
