@@ -42,9 +42,17 @@ jobs:
           npm run build
 
       - name: Package Windows Installer & Portable .exe
+        shell: pwsh
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: npx electron-builder --win --x64 --publish never
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          npx electron-builder --win --x64 --dir --publish never
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npx electron-builder --win nsis --x64 --publish never --prepackaged release/win-unpacked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npx electron-builder --win portable --x64 --publish never --prepackaged release/win-unpacked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -55,14 +63,14 @@ jobs:
             ## Cliforge ${{ github.ref_name }} — Windows PC Release
 
             Download either build below (no Python, Docker, or FFmpeg manual installation required):
-            - **`Cliforge-Setup-*.exe`** — Full Windows Installer with Desktop & Start Menu shortcuts.
-            - **`Cliforge-Portable-*.exe`** — Single-file portable app you can run or share immediately.
+            - **`Cliforge-Setup-*.exe`** — Full Windows Installer with Desktop & Start Menu shortcuts (recommended for daily use).
+            - **`Cliforge-Portable-*.exe`** — Single-file portable app you can run or share immediately without installing.
 
             ### Highlights
-            - Crisp solid **Pure Black (`#000000`) • Royal Dark Blue (`#172554` / `#1D4ED8`) • Pure White (`#FFFFFF`)** redesign with zero glows and 1-click Dark/Light canvas switching
-            - Collapsible **Slim Icon Rail / Expanded Sidebar**, top **Layout Controls**, persistent **Bottom Status Dock**, and upgraded solid Cliforge logo
-            - Zero-key **Instant Channel Monitor & Built-In Studio Sign-In** alongside Direct OAuth 2.0 and Postiz Bridge
-            - Built-in **Updates** section connected directly to GitHub Releases for 1-click future upgrades
+            - **Fixed `yt-dlp` YouTube Extraction & Subtitle HTTP 429 Crashes:** Automatic Node.js / Deno JS runtime detection (`--js-runtimes`) + 1-click Deno installer, plus two-phase downloading that isolates optional English captions (`en-orig,en`) so caption rate-limits never abort a video download.
+            - **Real YouTube Channel Profile Pictures (PFPs), Names & Verified Account Status:** Automatically cleans pasted URLs (`?si=...`), fetches real YouTube channel PFPs, exact names, canonical `@handles`, subscriber/view counts, live Studio sign-in verification, and auto-repairs previously saved accounts on launch.
+            - **Plain-English Error Diagnostics & 1-Click Retry:** Actionable explanations, fix hints, Retry buttons, and expandable technical logs across Ingest, Engine Activity, and Scheduler.
+            - **Multi-Clip Studio Library, Solid Black/Royal Blue/White UI & Built-In Updates:** Switch between clips cleanly in Studio Split or Library Grid, and stay updated via the in-app **Updates** tab.
           files: |
             release/Cliforge-Setup-*.exe
             release/Cliforge-Portable-*.exe
