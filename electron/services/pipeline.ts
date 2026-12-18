@@ -98,11 +98,17 @@ export class PipelineOrchestrator {
 
       const rootDir = this.getOutputRoot();
       this.log(`Downloading "${meta.title}"...`, 'info', sourceId);
-      const downloaded = await this.ytdlp.downloadSource(params.url, sourceId, rootDir, (pct) => {
-        const mapped = Math.round(10 + pct * 0.55);
-        this.db.updateSource(sourceId, { progress: mapped });
-        this.emit({ type: 'source_update', id: sourceId, progress: mapped, timestamp: new Date().toISOString() });
-      });
+      const downloaded = await this.ytdlp.downloadSource(
+        params.url,
+        sourceId,
+        rootDir,
+        (pct) => {
+          const mapped = Math.round(10 + pct * 0.55);
+          this.db.updateSource(sourceId, { progress: mapped });
+          this.emit({ type: 'source_update', id: sourceId, progress: mapped, timestamp: new Date().toISOString() });
+        },
+        (msg, lvl) => this.log(msg, lvl ?? 'info', sourceId),
+      );
 
       this.db.updateSource(sourceId, {
         localVideoPath: downloaded.videoPath,
@@ -121,13 +127,46 @@ export class PipelineOrchestrator {
         targetAccountIds: params.targetAccountIds,
       });
     } catch (err: any) {
+      const rawMsg = String(err?.message || 'Failed to ingest video');
+      const shortLog = rawMsg.length > 220 ? `${rawMsg.slice(0, 217)}...` : rawMsg;
       this.db.updateSource(sourceId, {
         status: 'error',
-        errorMessage: err.message || 'Failed to ingest video',
+        errorMessage: rawMsg,
       });
-      this.log(`Ingest error: ${err.message}`, 'error', sourceId);
+      this.log(`Ingest failed: ${shortLog}`, 'error', sourceId);
       this.emit({ type: 'source_update', id: sourceId, timestamp: new Date().toISOString() });
     }
+  }
+
+  async retrySource(sourceId: string): Promise<SourceVideo> {
+    const source = this.db.getSource(sourceId);
+    if (!source) throw new Error('Source video not found.');
+    const settings = this.db.getSettings(this.defaultOutputDir);
+
+    if (source.platform === 'local' && source.localVideoPath) {
+      await this.reanalyzeSource(sourceId);
+      return this.db.getSource(sourceId)!;
+    }
+
+    const reset = this.db.updateSource(sourceId, {
+      status: 'downloading',
+      progress: 3,
+      errorMessage: null,
+    })!;
+    this.emit({ type: 'source_update', id: sourceId, progress: 3, timestamp: new Date().toISOString() });
+
+    void this.runUrlPipeline(
+      sourceId,
+      {
+        url: source.url,
+        autoMode: source.autoMode,
+        framingMode: settings.defaultFraming,
+        captionStyle: settings.defaultCaptionStyle,
+      },
+      settings.defaultFraming,
+      settings.defaultCaptionStyle,
+    );
+    return reset;
   }
 
   async ingestLocalFile(filePath: string, autoMode = false): Promise<SourceVideo> {

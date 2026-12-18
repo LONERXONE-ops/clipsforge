@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  AlertCircle,
   FolderOpen,
   Plus,
   Radio,
@@ -15,7 +14,8 @@ import type {
   WatchlistChannel,
 } from '../types/cliforge';
 import { formatDuration, PlatformIcon, platformBadgeClass } from '../components/PlatformIcon';
-import { EmptyPlaceholder } from '../components/FeedbackUI';
+import { AccountAvatar } from '../components/AccountAvatar';
+import { EmptyPlaceholder, StructuredErrorBox } from '../components/FeedbackUI';
 import { SelectDropdown, StatusBadge, ToggleSwitch, type DropdownOption } from '../components/SelectDropdown';
 
 interface IngestWatchlistProps {
@@ -30,6 +30,7 @@ interface IngestWatchlistProps {
   }) => Promise<void>;
   onPickLocalVideo: (autoMode: boolean) => Promise<void>;
   onReanalyzeSource: (id: string) => Promise<void>;
+  onRetrySource: (id: string) => Promise<void>;
   onDeleteSource: (id: string) => Promise<void>;
   onCreateWatchlist: (
     input: Omit<WatchlistChannel, 'id' | 'createdAt' | 'lastCheckedAt' | 'lastVideoId'>,
@@ -66,6 +67,7 @@ export const IngestWatchlist: React.FC<IngestWatchlistProps> = ({
   onIngestUrl,
   onPickLocalVideo,
   onReanalyzeSource,
+  onRetrySource,
   onDeleteSource,
   onCreateWatchlist,
   onToggleWatchlist,
@@ -77,6 +79,7 @@ export const IngestWatchlist: React.FC<IngestWatchlistProps> = ({
   const [framing, setFraming] = useState<FramingMode>('smart_vertical');
   const [captionStyle, setCaptionStyle] = useState<CaptionStyle>('royal_solid');
   const [submitting, setSubmitting] = useState(false);
+  const [retryingId, setRetryingId] = useState<string | null>(null);
 
   const [showAddWatch, setShowAddWatch] = useState(false);
   const [chName, setChName] = useState('');
@@ -291,8 +294,9 @@ export const IngestWatchlist: React.FC<IngestWatchlistProps> = ({
                         selected ? 'bg-[#1d4ed8] border-[#1d4ed8] text-white' : 'cf-btn-secondary'
                       }`}
                     >
-                      <PlatformIcon platform={acc.platform} className="w-3.5 h-3.5 shrink-0" />
-                      <span>{acc.handle}</span>
+                      <AccountAvatar account={acc} size="xs" />
+                      <span>{acc.displayName}</span>
+                      <span className="opacity-70 font-mono-code text-[10px]">{acc.handle}</span>
                     </button>
                   );
                 })}
@@ -425,81 +429,97 @@ export const IngestWatchlist: React.FC<IngestWatchlistProps> = ({
             {sources.map((src) => {
               const active = src.status === 'downloading' || src.status === 'analyzing';
               return (
-                <div key={src.id} className="cf-card rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
-                  <div className="flex items-center gap-4 min-w-0 flex-1">
-                    {src.thumbnailUrl ? (
-                      <img
-                        src={src.thumbnailUrl}
-                        alt={src.title}
-                        className="w-24 h-14 rounded-xl object-cover bg-black border border-[var(--cf-border)] shrink-0"
-                      />
-                    ) : (
-                      <div className="w-24 h-14 rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] flex items-center justify-center shrink-0">
-                        <PlatformIcon platform={src.platform} className="w-5 h-5 text-[var(--cf-text-muted)]" />
-                      </div>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2.5">
-                        <span className={`text-[10px] uppercase font-mono-code font-bold px-2 py-0.5 rounded-md border shrink-0 ${platformBadgeClass(src.platform)}`}>
-                          {src.platform}
-                        </span>
-                        <h3 className="text-sm font-bold text-[var(--cf-text)] truncate">{src.title}</h3>
-                      </div>
-                      <div className="flex items-center gap-3 text-xs text-[var(--cf-text-muted)] mt-1">
-                        <span>{src.channelName || 'Source'}</span>
-                        {src.durationSec > 0 && <span className="font-mono-code">{formatDuration(src.durationSec)}</span>}
-                        {src.autoMode && <span className="text-[#2563eb] font-semibold">Autopilot</span>}
-                      </div>
-                      {active && (
-                        <div className="mt-2.5 w-full max-w-md h-2 bg-[var(--cf-surface-2)] rounded-full overflow-hidden">
-                          <div
-                            className="h-full cf-progress-active transition-all duration-300"
-                            style={{ width: `${Math.max(6, src.progress)}%` }}
-                          />
+                <div key={src.id} className="cf-card rounded-2xl p-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex items-center gap-4 min-w-0 flex-1">
+                      {src.thumbnailUrl ? (
+                        <img
+                          src={src.thumbnailUrl}
+                          alt={src.title}
+                          referrerPolicy="no-referrer"
+                          className="w-24 h-14 rounded-xl object-cover bg-black border border-[var(--cf-border)] shrink-0"
+                        />
+                      ) : (
+                        <div className="w-24 h-14 rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] flex items-center justify-center shrink-0">
+                          <PlatformIcon platform={src.platform} className="w-5 h-5 text-[var(--cf-text-muted)]" />
                         </div>
                       )}
-                      {src.errorMessage && (
-                        <p className="text-xs text-[#ef4444] mt-1.5 flex items-center gap-1.5">
-                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                          <span>{src.errorMessage}</span>
-                        </p>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2.5">
+                          <span className={`text-[10px] uppercase font-mono-code font-bold px-2 py-0.5 rounded-md border shrink-0 ${platformBadgeClass(src.platform)}`}>
+                            {src.platform}
+                          </span>
+                          <h3 className="text-sm font-bold text-[var(--cf-text)] truncate">{src.title}</h3>
+                        </div>
+                        <div className="flex items-center gap-3 text-xs text-[var(--cf-text-muted)] mt-1">
+                          <span>{src.channelName || 'Source'}</span>
+                          {src.durationSec > 0 && <span className="font-mono-code">{formatDuration(src.durationSec)}</span>}
+                          {src.autoMode && <span className="text-[#2563eb] font-semibold">Autopilot</span>}
+                        </div>
+                        {active && (
+                          <div className="mt-2.5 w-full max-w-md h-2 bg-[var(--cf-surface-2)] rounded-full overflow-hidden">
+                            <div
+                              className="h-full cf-progress-active transition-all duration-300"
+                              style={{ width: `${Math.max(6, src.progress)}%` }}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <StatusBadge
+                        label={
+                          src.status === 'downloading'
+                            ? `Downloading ${src.progress}%`
+                            : src.status === 'analyzing'
+                              ? 'Detecting Clips'
+                              : src.status === 'error'
+                                ? 'Needs Attention'
+                                : src.status
+                        }
+                        tone={
+                          src.status === 'ready'
+                            ? 'success'
+                            : src.status === 'error'
+                              ? 'danger'
+                              : 'royal'
+                        }
+                        pulse={active}
+                      />
+                      {src.localVideoPath && (
+                        <button
+                          onClick={() => void onReanalyzeSource(src.id)}
+                          className="cf-btn-secondary h-8 px-3 rounded-lg text-xs cursor-pointer"
+                        >
+                          Re-Detect
+                        </button>
                       )}
+                      <button
+                        onClick={() => void onDeleteSource(src.id)}
+                        className="h-8 w-8 rounded-lg flex items-center justify-center text-[var(--cf-text-muted)] hover:bg-[#dc2626] hover:text-white cursor-pointer transition-colors"
+                        title="Remove source"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2.5 shrink-0">
-                    <StatusBadge
-                      label={
-                        src.status === 'downloading'
-                          ? `Downloading ${src.progress}%`
-                          : src.status === 'analyzing'
-                            ? 'Detecting Clips'
-                            : src.status
-                      }
-                      tone={
-                        src.status === 'ready'
-                          ? 'success'
-                          : src.status === 'error'
-                            ? 'danger'
-                            : 'royal'
-                      }
-                      pulse={active}
+                  {src.errorMessage && (
+                    <StructuredErrorBox
+                      rawError={src.errorMessage}
+                      retryLabel="Retry Download"
+                      retrying={retryingId === src.id}
+                      onRetry={async () => {
+                        setRetryingId(src.id);
+                        try {
+                          await onRetrySource(src.id);
+                        } finally {
+                          setRetryingId(null);
+                        }
+                      }}
                     />
-                    {src.localVideoPath && (
-                      <button
-                        onClick={() => void onReanalyzeSource(src.id)}
-                        className="cf-btn-secondary h-8 px-3 rounded-lg text-xs cursor-pointer"
-                      >
-                        Re-Detect
-                      </button>
-                    )}
-                    <button
-                      onClick={() => void onDeleteSource(src.id)}
-                      className="h-8 w-8 rounded-lg flex items-center justify-center text-[var(--cf-text-muted)] hover:bg-[#dc2626] hover:text-white cursor-pointer transition-colors"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
+                  )}
                 </div>
               );
             })}

@@ -13,6 +13,7 @@ import {
 import { BarChart3, Eye, Heart, RefreshCw, TrendingUp, Users } from 'lucide-react';
 import type { AnalyticsOverview, SocialAccount } from '../types/cliforge';
 import { formatCompact, PlatformIcon, platformBadgeClass } from '../components/PlatformIcon';
+import { AccountAvatar } from '../components/AccountAvatar';
 import { EmptyPlaceholder } from '../components/FeedbackUI';
 import { StatusBadge } from '../components/SelectDropdown';
 
@@ -101,14 +102,15 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
             <button
               key={acc.id}
               onClick={() => setSelectedAccountId(acc.id)}
-              className={`h-9 px-4 rounded-xl text-xs font-semibold border flex items-center gap-2 cursor-pointer transition-colors ${
+              className={`h-9 px-3.5 rounded-xl text-xs font-semibold border flex items-center gap-2 cursor-pointer transition-colors ${
                 selectedAccountId === acc.id
                   ? 'bg-[#1d4ed8] border-[#1d4ed8] text-white'
                   : 'cf-btn-secondary'
               }`}
             >
-              <PlatformIcon platform={acc.platform} className="w-3.5 h-3.5 shrink-0" />
-              <span>{acc.handle}</span>
+              <AccountAvatar account={acc} size="xs" />
+              <span className="truncate max-w-[140px]">{acc.displayName}</span>
+              <span className="opacity-70 font-mono-code text-[10px]">{acc.handle}</span>
             </button>
           ))}
         </div>

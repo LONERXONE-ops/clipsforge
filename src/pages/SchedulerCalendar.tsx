@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  AlertCircle,
   CalendarClock,
   Clock,
   ExternalLink,
@@ -9,7 +8,7 @@ import {
 } from 'lucide-react';
 import type { ScheduledPost, SocialPlatform } from '../types/cliforge';
 import { PlatformIcon, platformBadgeClass } from '../components/PlatformIcon';
-import { EmptyPlaceholder } from '../components/FeedbackUI';
+import { EmptyPlaceholder, StructuredErrorBox } from '../components/FeedbackUI';
 import { StatusBadge } from '../components/SelectDropdown';
 
 interface SchedulerCalendarProps {
@@ -147,10 +146,7 @@ export const SchedulerCalendar: React.FC<SchedulerCalendarProps> = ({
                           <span className="font-mono-code truncate max-w-sm">{post.hashtags}</span>
                         </div>
                         {post.errorMessage && (
-                          <p className="text-xs text-[#ef4444] mt-1.5 flex items-center gap-1.5">
-                            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                            <span>{post.errorMessage}</span>
-                          </p>
+                          <StructuredErrorBox rawError={post.errorMessage} />
                         )}
                       </div>
                     </div>

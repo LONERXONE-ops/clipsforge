@@ -223,6 +223,10 @@ export interface BinaryStatus {
   ytDlpInstalled: boolean;
   ytDlpVersion: string | null;
   ytDlpPath: string;
+  jsRuntimeInstalled: boolean;
+  jsRuntimeName: 'deno' | 'node' | 'bun' | null;
+  jsRuntimeVersion: string | null;
+  jsRuntimePath: string | null;
   ffmpegInstalled: boolean;
   ffmpegPath: string;
   ffprobeInstalled: boolean;

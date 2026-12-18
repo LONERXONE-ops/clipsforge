@@ -3,6 +3,7 @@ import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { BinaryManager } from './binaries';
+import { fetchPublicChannelProfile, type ConnectablePlatform } from './profileFetcher';
 import type { SourcePlatform } from '../../src/types/cliforge';
 
 const execFileAsync = promisify(execFile);
@@ -25,6 +26,41 @@ export interface ChannelFeedItem {
   durationSec: number;
 }
 
+export interface PublicChannelStatsResult {
+  displayName: string;
+  handle: string;
+  avatarUrl: string;
+  channelUrl: string;
+  channelId: string | null;
+  verified: boolean;
+  followers: number;
+  totalViews: number;
+  videoCount: number;
+  recentVideos: Array<{
+    id: string;
+    title: string;
+    views: number;
+    likes: number;
+    publishedAt: string;
+  }>;
+}
+
+function extractReadableYtDlpError(stderr: string, code: number | null): string {
+  const lines = stderr
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const errorLines = lines.filter((l) => /^ERROR:/i.test(l));
+  if (errorLines.length > 0) {
+    return errorLines[errorLines.length - 1];
+  }
+  const nonWarning = lines.filter((l) => !/^WARNING:/i.test(l));
+  if (nonWarning.length > 0) {
+    return nonWarning[nonWarning.length - 1];
+  }
+  return `yt-dlp exited with code ${code ?? 1}: ${stderr.slice(-300).trim()}`;
+}
+
 export class YtDlpService {
   constructor(private binaries: BinaryManager) {}
 
@@ -32,6 +68,16 @@ export class YtDlpService {
     const existing = await this.binaries.resolveYtDlpPath();
     if (existing) return existing;
     return this.binaries.installOrUpdateYtDlp();
+  }
+
+  private async getBaseArgs(): Promise<string[]> {
+    const jsArgs = await this.binaries.resolveYtDlpJsRuntimeArgs();
+    const ffmpegDir = path.dirname(this.binaries.getFfmpegPath());
+    const args = [...jsArgs];
+    if (ffmpegDir && fs.existsSync(ffmpegDir)) {
+      args.push('--ffmpeg-location', ffmpegDir);
+    }
+    return args;
   }
 
   detectPlatform(url: string): SourcePlatform {
@@ -43,23 +89,29 @@ export class YtDlpService {
 
   async probeUrl(url: string): Promise<ProbedVideoMeta> {
     const bin = await this.ensureBinary();
-    const { stdout } = await execFileAsync(
-      bin,
-      ['--dump-single-json', '--no-download', '--no-playlist', '--no-warnings', url],
-      { timeout: 45_000, maxBuffer: 25 * 1024 * 1024 },
-    );
+    const baseArgs = await this.getBaseArgs();
+    try {
+      const { stdout } = await execFileAsync(
+        bin,
+        [...baseArgs, '--dump-single-json', '--no-download', '--no-playlist', '--no-warnings', url],
+        { timeout: 45_000, maxBuffer: 25 * 1024 * 1024 },
+      );
 
-    const data = JSON.parse(stdout);
-    return {
-      url,
-      platform: this.detectPlatform(url),
-      title: data.title || 'Untitled Video',
-      channelName: data.channel || data.uploader || 'Unknown Creator',
-      channelUrl: data.channel_url || data.uploader_url || '',
-      durationSec: Number(data.duration ?? 0),
-      thumbnailUrl: data.thumbnail || '',
-      videoId: data.id || String(Date.now()),
-    };
+      const data = JSON.parse(stdout);
+      return {
+        url,
+        platform: this.detectPlatform(url),
+        title: data.title || 'Untitled Video',
+        channelName: data.channel || data.uploader || 'Unknown Creator',
+        channelUrl: data.channel_url || data.uploader_url || '',
+        durationSec: Number(data.duration ?? 0),
+        thumbnailUrl: data.thumbnail || '',
+        videoId: data.id || String(Date.now()),
+      };
+    } catch (err: any) {
+      const stderr = String(err?.stderr || err?.message || '');
+      throw new Error(extractReadableYtDlpError(stderr, err?.code ?? 1));
+    }
   }
 
   async probeLocalFile(filePath: string): Promise<ProbedVideoMeta> {
@@ -89,49 +141,52 @@ export class YtDlpService {
     };
   }
 
+  /**
+   * Downloads video cleanly in Phase 1 (isolated from subtitle errors) and fetches English captions
+   * best-effort in Phase 2 so YouTube subtitle HTTP 429 rate-limits never abort a video download.
+   */
   async downloadSource(
     url: string,
     sourceId: string,
     workspaceDir: string,
     onProgress?: (pct: number, detail?: string) => void,
+    onLog?: (message: string, level?: 'info' | 'warn' | 'success') => void,
   ): Promise<{ videoPath: string; transcriptPath: string | null }> {
     const bin = await this.ensureBinary();
-    const ffmpegPath = this.binaries.getFfmpegPath();
+    const baseArgs = await this.getBaseArgs();
     const targetDir = path.join(workspaceDir, 'sources', sourceId);
     fs.mkdirSync(targetDir, { recursive: true });
 
     const outTemplate = path.join(targetDir, 'source.%(ext)s');
-    const args = [
+    const videoArgs = [
+      ...baseArgs,
       '--no-playlist',
       '--newline',
       '--progress',
-      '--ffmpeg-location',
-      path.dirname(ffmpegPath),
+      '--retries',
+      '3',
+      '--fragment-retries',
+      '3',
       '-f',
-      'bestvideo[ext=mp4][height<=1080]+bestaudio[ext=m4a]/best[ext=mp4][height<=1080]/best',
+      'bestvideo[ext=mp4][height<=1080]+bestaudio[ext=m4a]/bestvideo[height<=1080]+bestaudio/best[ext=mp4][height<=1080]/best',
       '--merge-output-format',
       'mp4',
-      '--write-auto-subs',
-      '--write-subs',
-      '--sub-langs',
-      'en.*,en',
-      '--sub-format',
-      'vtt/srt/best',
       '-o',
       outTemplate,
       url,
     ];
 
+    // Phase 1: Video download (never crashes on subtitle rate limits)
     await new Promise<void>((resolve, reject) => {
-      const child = spawn(bin, args, { windowsHide: true });
+      const child = spawn(bin, videoArgs, { windowsHide: true });
       let stderr = '';
 
       const parseLine = (line: string) => {
         const match = line.match(/\[download\]\s+(\d+(?:\.\d+)?)%/);
         if (match && onProgress) {
-          onProgress(Math.min(99, Number(match[1])), line.trim());
+          onProgress(Math.min(92, Number(match[1]) * 0.92), line.trim());
         } else if (line.includes('[Merger]') && onProgress) {
-          onProgress(98, 'Merging audio & video streams...');
+          onProgress(94, 'Merging audio & video streams...');
         }
       };
 
@@ -152,17 +207,69 @@ export class YtDlpService {
       child.on('error', reject);
       child.on('close', (code) => {
         if (code === 0) resolve();
-        else reject(new Error(`yt-dlp exited with code ${code}: ${stderr.slice(-500)}`));
+        else reject(new Error(extractReadableYtDlpError(stderr, code)));
       });
     });
 
-    const files = fs.readdirSync(targetDir);
-    const videoFile = files.find((f) => /\.(mp4|mkv|webm|mov)$/i.test(f));
+    const filesAfterVideo = fs.readdirSync(targetDir);
+    const videoFile = filesAfterVideo.find((f) => /\.(mp4|mkv|webm|mov)$/i.test(f));
     if (!videoFile) {
-      throw new Error('yt-dlp finished but no video file was found in output folder');
+      throw new Error('yt-dlp finished downloading, but no video file was saved to the workspace folder.');
     }
 
-    const subtitleFile = files.find((f) => /\.(vtt|srt|json3)$/i.test(f)) ?? null;
+    // Phase 2: Best-effort single-track English captions (non-fatal if YouTube returns HTTP 429 or no subs exist)
+    if (onProgress) onProgress(96, 'Fetching English captions (optional)...');
+    let subtitleFile: string | null = null;
+    try {
+      const captionTemplate = path.join(targetDir, 'captions.%(ext)s');
+      await execFileAsync(
+        bin,
+        [
+          ...baseArgs,
+          '--skip-download',
+          '--no-playlist',
+          '--ignore-errors',
+          '--no-warnings',
+          '--write-subs',
+          '--write-auto-subs',
+          '--sub-langs',
+          'en-orig,en',
+          '--sub-format',
+          'vtt/srt/best',
+          '--sleep-requests',
+          '1',
+          '-o',
+          captionTemplate,
+          url,
+        ],
+        { timeout: 30_000, maxBuffer: 10 * 1024 * 1024 },
+      );
+
+      const filesAfterSubs = fs.readdirSync(targetDir);
+      // Prefer en-orig or en VTT/SRT
+      subtitleFile =
+        filesAfterSubs.find((f) => /\.en-orig\.(vtt|srt|json3)$/i.test(f)) ??
+        filesAfterSubs.find((f) => /\.en\.(vtt|srt|json3)$/i.test(f)) ??
+        filesAfterSubs.find((f) => /\.(vtt|srt|json3)$/i.test(f)) ??
+        null;
+    } catch (subErr: any) {
+      const subMsg = String(subErr?.stderr || subErr?.message || '');
+      if (subMsg.includes('429')) {
+        onLog?.(
+          'YouTube temporarily rate-limited subtitle downloads (HTTP 429) — video downloaded cleanly; using local audio-energy viral detection.',
+          'warn',
+        );
+      } else {
+        onLog?.(
+          'No English caption track available — video downloaded cleanly; using local audio-energy viral detection.',
+          'info',
+        );
+      }
+      // Check if a partial/valid subtitle file was still written before exit
+      const filesAfterSubs = fs.readdirSync(targetDir);
+      subtitleFile = filesAfterSubs.find((f) => /\.(vtt|srt|json3)$/i.test(f)) ?? null;
+    }
+
     if (onProgress) onProgress(100, 'Download complete');
 
     return {
@@ -173,6 +280,7 @@ export class YtDlpService {
 
   async fetchChannelLatestVideos(channelUrl: string, limit = 3): Promise<ChannelFeedItem[]> {
     const bin = await this.ensureBinary();
+    const baseArgs = await this.getBaseArgs();
     const normalizedUrl =
       channelUrl.includes('youtube.com') && !channelUrl.endsWith('/videos') && !channelUrl.includes('/watch')
         ? `${channelUrl.replace(/\/$/, '')}/videos`
@@ -180,7 +288,7 @@ export class YtDlpService {
 
     const { stdout } = await execFileAsync(
       bin,
-      ['--flat-playlist', '--dump-single-json', '--playlist-end', String(limit), '--no-warnings', normalizedUrl],
+      [...baseArgs, '--flat-playlist', '--dump-single-json', '--playlist-end', String(limit), '--no-warnings', normalizedUrl],
       { timeout: 35_000, maxBuffer: 15 * 1024 * 1024 },
     );
 
@@ -198,74 +306,75 @@ export class YtDlpService {
   }
 
   /**
-   * Fetches real public channel metadata & recent video view counts using yt-dlp (zero API keys required).
+   * Fetches real public channel identity (Name, PFP avatar, canonical @handle, subscribers, total views)
+   * PLUS recent uploaded videos/Shorts via yt-dlp — with zero API keys required.
    */
-  async fetchPublicChannelStats(platform: 'youtube' | 'tiktok' | 'x', handleOrUrl: string): Promise<{
-    displayName: string;
-    handle: string;
-    channelUrl: string;
-    followers: number;
-    totalViews: number;
-    recentVideos: Array<{
-      id: string;
-      title: string;
-      views: number;
-      likes: number;
-      publishedAt: string;
-    }>;
-  }> {
-    const clean = handleOrUrl.trim();
-    const handleOnly = clean.startsWith('@') ? clean : `@${clean.replace(/^https?:\/\/[^/]+\/@?/i, '').split(/[/?]/)[0]}`;
-    let targetUrl = clean;
+  async fetchPublicChannelStats(platform: ConnectablePlatform, handleOrUrl: string): Promise<PublicChannelStatsResult> {
+    const profile = await fetchPublicChannelProfile(platform, handleOrUrl);
 
-    if (!/^https?:\/\//i.test(clean)) {
-      if (platform === 'youtube') targetUrl = `https://www.youtube.com/${handleOnly}/shorts`;
-      else if (platform === 'tiktok') targetUrl = `https://www.tiktok.com/${handleOnly}`;
-      else targetUrl = `https://x.com/${handleOnly.replace(/^@/, '')}`;
-    } else if (platform === 'youtube' && !clean.endsWith('/videos') && !clean.endsWith('/shorts')) {
-      targetUrl = `${clean.replace(/\/$/, '')}/videos`;
+    let recentVideos: PublicChannelStatsResult['recentVideos'] = [];
+    let ytDlpFollowers = 0;
+    let ytDlpDisplayName = '';
+
+    if (platform === 'youtube' || platform === 'tiktok') {
+      try {
+        const bin = await this.ensureBinary();
+        const baseArgs = await this.getBaseArgs();
+
+        const targetUrls =
+          platform === 'youtube'
+            ? [`${profile.channelUrl.replace(/\/$/, '')}/videos`, `${profile.channelUrl.replace(/\/$/, '')}/shorts`]
+            : [profile.channelUrl];
+
+        const seenIds = new Set<string>();
+        for (const listUrl of targetUrls) {
+          try {
+            const { stdout } = await execFileAsync(
+              bin,
+              [...baseArgs, '--flat-playlist', '--dump-single-json', '--playlist-end', '10', '--no-warnings', listUrl],
+              { timeout: 25_000, maxBuffer: 15 * 1024 * 1024 },
+            );
+            const parsed = JSON.parse(stdout);
+            if (!ytDlpDisplayName && (parsed.channel || parsed.uploader)) {
+              ytDlpDisplayName = String(parsed.channel || parsed.uploader).replace(/ - (Videos|Shorts)$/i, '');
+            }
+            if (parsed.channel_follower_count) {
+              ytDlpFollowers = Math.max(ytDlpFollowers, Number(parsed.channel_follower_count));
+            }
+            const entries: any[] = Array.isArray(parsed.entries) ? parsed.entries : [];
+            for (const e of entries) {
+              if (!e || !e.id || seenIds.has(String(e.id))) continue;
+              seenIds.add(String(e.id));
+              recentVideos.push({
+                id: String(e.id),
+                title: String(e.title || 'Clip'),
+                views: Number(e.view_count ?? 0),
+                likes: Number(e.like_count ?? 0),
+                publishedAt: e.upload_date
+                  ? `${String(e.upload_date).slice(0, 4)}-${String(e.upload_date).slice(4, 6)}-${String(e.upload_date).slice(6, 8)}T12:00:00Z`
+                  : new Date().toISOString(),
+              });
+            }
+          } catch {
+            // Channel may have no Shorts or no Videos tab yet — ignore and try next tab cleanly
+          }
+        }
+      } catch {
+        // Profile HTML data still stands on its own even if yt-dlp isn't installed yet!
+      }
     }
 
-    // For X or if yt-dlp cannot fetch public profile stats, gracefully register handle cleanly
-    if (platform === 'x') {
-      return {
-        displayName: handleOnly.replace(/^@/, ''),
-        handle: handleOnly,
-        channelUrl: targetUrl,
-        followers: 0,
-        totalViews: 0,
-        recentVideos: [],
-      };
-    }
-
-    const bin = await this.ensureBinary();
-    const { stdout } = await execFileAsync(
-      bin,
-      ['--flat-playlist', '--dump-single-json', '--playlist-end', '12', '--no-warnings', targetUrl],
-      { timeout: 40_000, maxBuffer: 20 * 1024 * 1024 },
-    );
-
-    const parsed = JSON.parse(stdout);
-    const entries: any[] = Array.isArray(parsed.entries) ? parsed.entries : [];
-    const recentVideos = entries
-      .filter((e) => e && e.id)
-      .map((e) => ({
-        id: String(e.id),
-        title: String(e.title || 'Clip'),
-        views: Number(e.view_count ?? 0),
-        likes: Number(e.like_count ?? 0),
-        publishedAt: e.upload_date
-          ? `${String(e.upload_date).slice(0, 4)}-${String(e.upload_date).slice(4, 6)}-${String(e.upload_date).slice(6, 8)}T12:00:00Z`
-          : new Date().toISOString(),
-      }));
-
-    const totalViews = recentVideos.reduce((s, v) => s + v.views, 0);
+    const recentViewsSum = recentVideos.reduce((s, v) => s + v.views, 0);
     return {
-      displayName: String(parsed.channel || parsed.uploader || parsed.title || handleOnly).replace(/ - (Videos|Shorts)$/i, ''),
-      handle: String(parsed.uploader_id || handleOnly),
-      channelUrl: targetUrl,
-      followers: Number(parsed.channel_follower_count ?? 0),
-      totalViews,
+      displayName: profile.displayName || ytDlpDisplayName || profile.handle.replace(/^@/, ''),
+      handle: profile.handle,
+      avatarUrl: profile.avatarUrl,
+      channelUrl: profile.channelUrl,
+      channelId: profile.channelId,
+      verified: profile.verified || recentVideos.length > 0,
+      followers: Math.max(profile.followers, ytDlpFollowers),
+      totalViews: Math.max(profile.totalViews, recentViewsSum),
+      videoCount: Math.max(profile.videoCount, recentVideos.length),
       recentVideos,
     };
   }

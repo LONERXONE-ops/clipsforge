@@ -267,7 +267,7 @@ export class OAuthConnectorService {
         platform: 'youtube',
         displayName: snippet.title || 'YouTube Channel',
         handle: snippet.customUrl || `@${(snippet.title || 'channel').toLowerCase().replace(/\s+/g, '')}`,
-        avatarUrl: snippet.thumbnails?.default?.url || '',
+        avatarUrl: snippet.thumbnails?.medium?.url || snippet.thumbnails?.high?.url || snippet.thumbnails?.default?.url || '',
         externalAccountId: ch?.id || `yt_${Date.now()}`,
         connectionType: 'oauth_direct',
         status: 'connected',

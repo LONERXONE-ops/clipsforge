@@ -29,6 +29,7 @@ import type {
   SourceVideo,
 } from '../types/cliforge';
 import { formatDuration, PlatformIcon } from '../components/PlatformIcon';
+import { AccountAvatar, getAccountConnectionSummary } from '../components/AccountAvatar';
 import { EmptyPlaceholder } from '../components/FeedbackUI';
 import { SelectDropdown, StatusBadge, type DropdownOption } from '../components/SelectDropdown';
 
@@ -881,16 +882,17 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
               <div className="space-y-2 max-h-44 overflow-y-auto">
                 {accounts.map((acc) => {
                   const checked = targetAccIds.includes(acc.id);
+                  const summary = getAccountConnectionSummary(acc);
                   return (
                     <label
                       key={acc.id}
-                      className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl border cursor-pointer transition-colors ${
+                      className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border cursor-pointer transition-colors ${
                         checked
                           ? 'bg-[#172554] border-[#1d4ed8] text-white'
                           : 'bg-[var(--cf-surface-2)] border-[var(--cf-border)] text-[var(--cf-text)]'
                       }`}
                     >
-                      <span className="flex items-center gap-3 text-xs font-semibold">
+                      <span className="flex items-center gap-3 text-xs font-semibold min-w-0">
                         <input
                           type="checkbox"
                           checked={checked}
@@ -899,15 +901,16 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                               prev.includes(acc.id) ? prev.filter((x) => x !== acc.id) : [...prev, acc.id],
                             )
                           }
-                          className="accent-[#1d4ed8]"
+                          className="accent-[#1d4ed8] shrink-0"
                         />
-                        <PlatformIcon platform={acc.platform} className="w-4 h-4 shrink-0" />
-                        <span>
-                          {acc.displayName} ({acc.handle})
+                        <AccountAvatar account={acc} size="sm" />
+                        <span className="min-w-0">
+                          <span className="block truncate">{acc.displayName}</span>
+                          <span className="block text-[10px] font-mono-code opacity-75 truncate">{acc.handle}</span>
                         </span>
                       </span>
-                      <span className="text-[10px] font-mono-code uppercase opacity-75">
-                        {acc.connectionType.replace('_', ' ')}
+                      <span className="text-[10px] font-mono-code uppercase opacity-80 shrink-0">
+                        {summary.badgeLabel}
                       </span>
                     </label>
                   );

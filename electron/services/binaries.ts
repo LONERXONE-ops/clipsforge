@@ -11,6 +11,12 @@ function fixAsarPath(binPath: string): string {
   return binPath.replace('app.asar', 'app.asar.unpacked');
 }
 
+export interface DetectedJsRuntime {
+  name: 'deno' | 'node' | 'bun' | null;
+  path: string | null;
+  version: string | null;
+}
+
 export class BinaryManager {
   private binDir: string;
 
@@ -45,6 +51,10 @@ export class BinaryManager {
     return path.join(this.binDir, process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp');
   }
 
+  getManagedDenoPath(): string {
+    return path.join(this.binDir, process.platform === 'win32' ? 'deno.exe' : 'deno');
+  }
+
   async resolveYtDlpPath(): Promise<string | null> {
     const managed = this.getManagedYtDlpPath();
     if (fs.existsSync(managed)) return managed;
@@ -57,6 +67,119 @@ export class BinaryManager {
       /* not in PATH */
     }
     return null;
+  }
+
+  /**
+   * Detects an installed JavaScript runtime (Deno, Node.js, or Bun) for yt-dlp's YouTube EJS solver.
+   * Modern yt-dlp only enables Deno by default; passing `--js-runtimes node:<path>` removes JS runtime warnings
+   * and restores full YouTube format extraction on machines with Node.js.
+   */
+  async detectJsRuntime(): Promise<DetectedJsRuntime> {
+    const whichCmd = process.platform === 'win32' ? 'where' : 'which';
+
+    const probeCandidate = async (
+      name: 'deno' | 'node' | 'bun',
+      exePath: string,
+      versionArgs: string[],
+    ): Promise<DetectedJsRuntime | null> => {
+      if (!exePath || !fs.existsSync(exePath)) return null;
+      try {
+        const { stdout } = await execFileAsync(exePath, versionArgs, { timeout: 3500 });
+        const firstLine = stdout.trim().split(/\r?\n/)[0]?.trim() || '';
+        const verMatch = firstLine.match(/v?(\d+\.\d+\.\d+)/);
+        return {
+          name,
+          path: exePath,
+          version: verMatch ? verMatch[1] : firstLine.slice(0, 24) || 'ready',
+        };
+      } catch {
+        return null;
+      }
+    };
+
+    // 1. Cliforge-managed Deno binary
+    const managedDeno = this.getManagedDenoPath();
+    const managedResult = await probeCandidate('deno', managedDeno, ['--version']);
+    if (managedResult) return managedResult;
+
+    // 2. System Deno, Node.js, or Bun in PATH
+    const searchOrder: Array<{ name: 'deno' | 'node' | 'bun'; cmd: string; args: string[] }> = [
+      { name: 'deno', cmd: 'deno', args: ['--version'] },
+      { name: 'node', cmd: 'node', args: ['--version'] },
+      { name: 'bun', cmd: 'bun', args: ['--version'] },
+    ];
+
+    for (const item of searchOrder) {
+      try {
+        const { stdout } = await execFileAsync(whichCmd, [item.cmd], { timeout: 3000 });
+        const candidates = stdout
+          .trim()
+          .split(/\r?\n/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        for (const candidate of candidates) {
+          const res = await probeCandidate(item.name, candidate, item.args);
+          if (res) return res;
+        }
+      } catch {
+        /* not found in PATH */
+      }
+    }
+
+    // 3. Common Windows Node.js / Deno installation folders (in case PATH wasn't refreshed)
+    if (process.platform === 'win32') {
+      const commonPaths: Array<{ name: 'deno' | 'node'; exe: string; args: string[] }> = [
+        { name: 'deno', exe: path.join(process.env.USERPROFILE || '', '.deno', 'bin', 'deno.exe'), args: ['--version'] },
+        { name: 'node', exe: 'C:\\Program Files\\nodejs\\node.exe', args: ['--version'] },
+        { name: 'node', exe: 'C:\\Program Files (x86)\\nodejs\\node.exe', args: ['--version'] },
+      ];
+      for (const item of commonPaths) {
+        const res = await probeCandidate(item.name, item.exe, item.args);
+        if (res) return res;
+      }
+    }
+
+    return { name: null, path: null, version: null };
+  }
+
+  async resolveYtDlpJsRuntimeArgs(): Promise<string[]> {
+    const rt = await this.detectJsRuntime();
+    if (rt.name && rt.path) {
+      return ['--js-runtimes', `${rt.name}:${rt.path}`];
+    }
+    return [];
+  }
+
+  async installDenoRuntime(onProgress?: (pct: number) => void): Promise<string> {
+    if (process.platform !== 'win32') {
+      throw new Error('Automatic Deno installer currently targets Windows x64. Install Deno or Node.js from PATH.');
+    }
+    const zipPath = path.join(this.binDir, 'deno-win64.zip');
+    const url = 'https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip';
+
+    await this.downloadFile(url, zipPath, onProgress);
+
+    try {
+      await execFileAsync(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-Command',
+          `Expand-Archive -LiteralPath '${zipPath.replace(/'/g, "''")}' -DestinationPath '${this.binDir.replace(/'/g, "''")}' -Force`,
+        ],
+        { timeout: 60_000 },
+      );
+    } finally {
+      if (fs.existsSync(zipPath)) fs.unlinkSync(zipPath);
+    }
+
+    const denoExe = this.getManagedDenoPath();
+    if (!fs.existsSync(denoExe)) {
+      throw new Error('Deno archive extracted, but deno.exe was not found.');
+    }
+    return denoExe;
   }
 
   async detectPython(): Promise<{ path: string | null; version: string | null; hasClipsAi: boolean }> {
@@ -73,9 +196,11 @@ export class BinaryManager {
 
     for (const [cmd, prefixArgs] of candidates) {
       try {
-        const { stdout } = await execFileAsync(cmd, [...prefixArgs, '-c', 'import sys; print(sys.executable); print(sys.version.split()[0])'], {
-          timeout: 4000,
-        });
+        const { stdout } = await execFileAsync(
+          cmd,
+          [...prefixArgs, '-c', 'import sys; print(sys.executable); print(sys.version.split()[0])'],
+          { timeout: 4000 },
+        );
         const lines = stdout.trim().split(/\r?\n/).map((s) => s.trim());
         const pyExe = lines[0] ?? '';
         const ver = lines[1] ?? null;
@@ -120,12 +245,20 @@ export class BinaryManager {
       }
     }
 
-    const [py, hasNvidiaGpu] = await Promise.all([this.detectPython(), this.detectNvidiaGpu()]);
+    const [jsRt, py, hasNvidiaGpu] = await Promise.all([
+      this.detectJsRuntime(),
+      this.detectPython(),
+      this.detectNvidiaGpu(),
+    ]);
 
     return {
       ytDlpInstalled: Boolean(ytDlpResolved && ytDlpVersion),
       ytDlpVersion,
       ytDlpPath: ytDlpResolved ?? this.getManagedYtDlpPath(),
+      jsRuntimeInstalled: Boolean(jsRt.name && jsRt.path),
+      jsRuntimeName: jsRt.name,
+      jsRuntimeVersion: jsRt.version,
+      jsRuntimePath: jsRt.path,
       ffmpegInstalled: fs.existsSync(ffmpegPath),
       ffmpegPath,
       ffprobeInstalled: fs.existsSync(ffprobePath),
@@ -160,7 +293,7 @@ export class BinaryManager {
   private downloadFile(url: string, dest: string, onProgress?: (pct: number) => void, redirects = 0): Promise<void> {
     if (redirects > 8) return Promise.reject(new Error('Too many redirects downloading binary'));
     return new Promise((resolve, reject) => {
-      const req = https.get(url, { headers: { 'User-Agent': 'Cliforge/1.0' } }, (res) => {
+      const req = https.get(url, { headers: { 'User-Agent': 'Cliforge/2.3' } }, (res) => {
         if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
           res.resume();
           this.downloadFile(res.headers.location, dest, onProgress, redirects + 1)

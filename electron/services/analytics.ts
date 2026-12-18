@@ -1,6 +1,7 @@
 import type { CliforgeDatabase } from '../db/database';
 import type { SocialPublisherService } from './publishers';
 import type { YtDlpService } from './ytdlp';
+import { accountNeedsRepairOrHydration, normalizeSocialInput, type ConnectablePlatform } from './profileFetcher';
 import type { AnalyticsOverview, SocialAccount, SocialPlatform } from '../../src/types/cliforge';
 
 export class AnalyticsMonitorService {
@@ -27,36 +28,78 @@ export class AnalyticsMonitorService {
     return { synced, errors };
   }
 
-  async syncAccount(account: SocialAccount): Promise<void> {
+  async repairAndHydrateAccounts(): Promise<number> {
+    const accounts = this.db.listAccounts();
+    let updated = 0;
+
+    for (const acc of accounts) {
+      if (!accountNeedsRepairOrHydration(acc)) continue;
+      try {
+        await this.syncAccount(acc);
+        updated++;
+      } catch {
+        // Fallback: at least strip mangled URL/query strings from handle & displayName
+        if (acc.platform === 'youtube' || acc.platform === 'tiktok' || acc.platform === 'x') {
+          const rawInput = String(acc.metadata?.channelUrl || acc.handle || '');
+          const norm = normalizeSocialInput(acc.platform as ConnectablePlatform, rawInput);
+          this.db.updateAccountProfile(acc.id, {
+            displayName: norm.handle.replace(/^@/, ''),
+            handle: norm.handle,
+            metadata: { channelUrl: norm.channelUrl, channelId: norm.channelId },
+          });
+          updated++;
+        }
+      }
+    }
+
+    return updated;
+  }
+
+  async syncAccount(account: SocialAccount): Promise<SocialAccount> {
     const now = new Date().toISOString();
 
-    // Public Channel or Studio Session account with a channel URL — sync real views via yt-dlp (zero API keys!)
+    // Public Channel or Studio Session account — fetch real channel name, PFP, handle, subs, and video views (zero API keys!)
     if (account.connectionType === 'public_channel' || account.connectionType === 'studio_session') {
-      const channelUrl = String(account.metadata?.channelUrl || account.handle || '').trim();
-      if (this.ytdlp && channelUrl && (account.platform === 'youtube' || account.platform === 'tiktok')) {
+      const rawTarget = String(account.metadata?.channelUrl || account.handle || '').trim();
+      if (this.ytdlp && rawTarget && (account.platform === 'youtube' || account.platform === 'tiktok' || account.platform === 'x')) {
         try {
-          const stats = await this.ytdlp.fetchPublicChannelStats(account.platform, channelUrl);
+          const stats = await this.ytdlp.fetchPublicChannelStats(account.platform as ConnectablePlatform, rawTarget);
           const likesSum = stats.recentVideos.reduce((s, v) => s + v.likes, 0);
           const eng = stats.totalViews > 0 ? Number(((likesSum / stats.totalViews) * 100).toFixed(2)) : account.engagementRate;
-          this.db.updateAccountMetrics(account.id, {
-            followers: stats.followers || account.followers,
-            totalViews: stats.totalViews || account.totalViews,
-            totalLikes: likesSum || account.totalLikes,
+          const followers = stats.followers || account.followers;
+          const totalViews = stats.totalViews || account.totalViews;
+          const totalLikes = likesSum || account.totalLikes;
+
+          const updated = this.db.updateAccountProfile(account.id, {
+            displayName: stats.displayName || account.displayName,
+            handle: stats.handle || account.handle,
+            avatarUrl: stats.avatarUrl || account.avatarUrl,
+            followers,
+            totalViews,
+            totalLikes,
             engagementRate: eng,
             status: 'connected',
+            metadata: {
+              channelUrl: stats.channelUrl,
+              channelId: stats.channelId,
+              videoCount: stats.videoCount,
+              profileVerified: stats.verified,
+            },
           });
+
           this.db.insertSnapshot({
             accountId: account.id,
             platform: account.platform,
             recordedAt: now,
-            followers: stats.followers || account.followers,
-            views: stats.totalViews || account.totalViews,
-            likes: likesSum || account.totalLikes,
+            followers,
+            views: totalViews,
+            likes: totalLikes,
             comments: 0,
             shares: 0,
-            impressions: stats.totalViews || account.totalViews,
+            impressions: totalViews,
             engagementRate: eng,
           });
+
           for (const v of stats.recentVideos) {
             this.db.upsertPostPerformance({
               scheduledPostId: null,
@@ -74,7 +117,7 @@ export class AnalyticsMonitorService {
               syncedAt: now,
             });
           }
-          return;
+          return updated ?? account;
         } catch {
           // Keep existing snapshot silently if channel is private or temporarily unavailable
         }
@@ -91,7 +134,7 @@ export class AnalyticsMonitorService {
         impressions: account.totalViews,
         engagementRate: account.engagementRate,
       });
-      return;
+      return account;
     }
 
     // Postiz Bridge accounts: fetch what's available or keep tracked metrics
@@ -108,7 +151,7 @@ export class AnalyticsMonitorService {
         impressions: account.totalViews,
         engagementRate: account.engagementRate,
       });
-      return;
+      return account;
     }
 
     // Direct Native API Analytics Fetchers
@@ -175,12 +218,20 @@ export class AnalyticsMonitorService {
       }
 
       const engRate = recentViews > 0 ? Number((((recentLikes + recentComments) / recentViews) * 100).toFixed(2)) : 0;
-      this.db.updateAccountMetrics(account.id, {
+      const updated = this.db.updateAccountProfile(account.id, {
+        displayName: ch.snippet?.title || account.displayName,
+        handle: ch.snippet?.customUrl || account.handle,
+        avatarUrl: ch.snippet?.thumbnails?.medium?.url || ch.snippet?.thumbnails?.default?.url || account.avatarUrl,
         followers,
         totalViews,
         totalLikes: recentLikes,
         engagementRate: engRate,
         status: 'connected',
+        metadata: {
+          channelId: ch.id,
+          videoCount: Number(ch.statistics?.videoCount ?? 0),
+          profileVerified: true,
+        },
       });
       this.db.insertSnapshot({
         accountId: account.id,
@@ -194,7 +245,7 @@ export class AnalyticsMonitorService {
         impressions: Math.round(totalViews * 1.3),
         engagementRate: engRate,
       });
-      return;
+      return updated ?? account;
     }
 
     if (account.platform === 'tiktok') {
@@ -257,12 +308,15 @@ export class AnalyticsMonitorService {
       const engRate =
         videoViews > 0 ? Number((((videoLikes + videoComments + videoShares) / videoViews) * 100).toFixed(2)) : 0;
 
-      this.db.updateAccountMetrics(account.id, {
+      const updated = this.db.updateAccountProfile(account.id, {
+        displayName: user.display_name || account.displayName,
+        handle: user.username ? `@${user.username}` : account.handle,
         followers,
         totalViews: videoViews,
         totalLikes,
         engagementRate: engRate,
         status: 'connected',
+        metadata: { profileVerified: true },
       });
       this.db.insertSnapshot({
         accountId: account.id,
@@ -276,7 +330,7 @@ export class AnalyticsMonitorService {
         impressions: videoViews,
         engagementRate: engRate,
       });
-      return;
+      return updated ?? account;
     }
 
     if (account.platform === 'x') {
@@ -329,12 +383,13 @@ export class AnalyticsMonitorService {
       }
 
       const engRate = impressions > 0 ? Number((((likes + replies + reposts) / impressions) * 100).toFixed(2)) : 0;
-      this.db.updateAccountMetrics(account.id, {
+      const updated = this.db.updateAccountProfile(account.id, {
         followers,
         totalViews: impressions,
         totalLikes: likes,
         engagementRate: engRate,
         status: 'connected',
+        metadata: { profileVerified: true },
       });
       this.db.insertSnapshot({
         accountId: account.id,
@@ -348,7 +403,10 @@ export class AnalyticsMonitorService {
         impressions,
         engagementRate: engRate,
       });
+      return updated ?? account;
     }
+
+    return account;
   }
 
   getOverview(accountId?: string, days = 14): AnalyticsOverview {

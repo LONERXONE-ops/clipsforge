@@ -33,6 +33,7 @@ const cliforgeApi = {
   binaries: {
     status: (): Promise<BinaryStatus> => ipcRenderer.invoke('binaries:status'),
     installYtDlp: (): Promise<BinaryStatus> => ipcRenderer.invoke('binaries:installYtDlp'),
+    installDeno: (): Promise<BinaryStatus> => ipcRenderer.invoke('binaries:installDeno'),
   },
   settings: {
     get: (): Promise<AppSettings> => ipcRenderer.invoke('settings:get'),
@@ -55,6 +56,7 @@ const cliforgeApi = {
     ingestLocal: (filePath: string, autoMode?: boolean): Promise<SourceVideo> =>
       ipcRenderer.invoke('sources:ingestLocal', filePath, autoMode),
     reanalyze: (sourceId: string): Promise<ClipItem[]> => ipcRenderer.invoke('sources:reanalyze', sourceId),
+    retry: (sourceId: string): Promise<SourceVideo> => ipcRenderer.invoke('sources:retry', sourceId),
     delete: (sourceId: string): Promise<boolean> => ipcRenderer.invoke('sources:delete', sourceId),
   },
   clips: {
@@ -82,8 +84,12 @@ const cliforgeApi = {
       ipcRenderer.invoke('accounts:connectOAuth', platform),
     connectPublicChannel: (platform: 'youtube' | 'tiktok' | 'x', handleOrUrl: string): Promise<SocialAccount> =>
       ipcRenderer.invoke('accounts:connectPublicChannel', platform, handleOrUrl),
-    openStudioLogin: (platform: 'youtube' | 'tiktok' | 'x', handle?: string): Promise<SocialAccount> =>
-      ipcRenderer.invoke('accounts:openStudioLogin', platform, handle),
+    openStudioLogin: (
+      platform: 'youtube' | 'tiktok' | 'x',
+      handle?: string,
+      existingAccountId?: string,
+    ): Promise<SocialAccount> => ipcRenderer.invoke('accounts:openStudioLogin', platform, handle, existingAccountId),
+    refreshProfile: (id: string): Promise<SocialAccount> => ipcRenderer.invoke('accounts:refreshProfile', id),
     connectPostiz: (apiKey: string, baseUrl: string): Promise<SocialAccount[]> =>
       ipcRenderer.invoke('accounts:connectPostiz', apiKey, baseUrl),
     delete: (id: string): Promise<boolean> => ipcRenderer.invoke('accounts:delete', id),

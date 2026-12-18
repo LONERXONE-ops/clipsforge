@@ -765,6 +765,50 @@ export class CliforgeDatabase {
     );
   }
 
+  updateAccountProfile(
+    id: string,
+    patch: {
+      displayName?: string;
+      handle?: string;
+      avatarUrl?: string;
+      externalAccountId?: string;
+      status?: SocialAccount['status'];
+      followers?: number;
+      totalViews?: number;
+      totalLikes?: number;
+      engagementRate?: number;
+      metadata?: Record<string, unknown>;
+    },
+  ): SocialAccount | null {
+    const existing = this.getAccountRaw(id);
+    if (!existing) return null;
+    const now = new Date().toISOString();
+    const mergedMeta = patch.metadata ? { ...existing.metadata, ...patch.metadata } : existing.metadata;
+
+    this.exec(
+      `UPDATE social_accounts SET
+        display_name = ?, handle = ?, avatar_url = ?, external_account_id = ?, status = ?,
+        followers = ?, total_views = ?, total_likes = ?, engagement_rate = ?,
+        last_synced_at = ?, metadata_json = ?
+      WHERE id = ?`,
+      [
+        patch.displayName ?? existing.displayName,
+        patch.handle ?? existing.handle,
+        patch.avatarUrl !== undefined ? patch.avatarUrl : existing.avatarUrl,
+        patch.externalAccountId ?? existing.externalAccountId,
+        patch.status ?? existing.status,
+        patch.followers ?? existing.followers,
+        patch.totalViews ?? existing.totalViews,
+        patch.totalLikes ?? existing.totalLikes,
+        patch.engagementRate ?? existing.engagementRate,
+        now,
+        JSON.stringify(mergedMeta),
+        id,
+      ],
+    );
+    return this.listAccounts().find((a) => a.id === id) ?? null;
+  }
+
   updateAccountTokens(id: string, accessTokenEnc: string, refreshTokenEnc: string | null, expiresAt: string | null): void {
     this.exec(
       `UPDATE social_accounts SET access_token_enc = ?, refresh_token_enc = COALESCE(?, refresh_token_enc), token_expires_at = ?, status = 'connected' WHERE id = ?`,

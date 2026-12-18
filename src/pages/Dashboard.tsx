@@ -23,9 +23,11 @@ import type {
   SourceVideo,
 } from '../types/cliforge';
 import type { NavTab } from '../components/Sidebar';
-import { formatCompact, formatDuration, PlatformIcon, platformBadgeClass } from '../components/PlatformIcon';
+import { formatCompact, formatDuration } from '../components/PlatformIcon';
+import { AccountAvatar, getAccountConnectionSummary } from '../components/AccountAvatar';
 import { EmptyPlaceholder } from '../components/FeedbackUI';
 import { StatusBadge } from '../components/SelectDropdown';
+import { parseStructuredError } from '../utils/errors';
 
 interface DashboardProps {
   sources: SourceVideo[];
@@ -174,13 +176,18 @@ export const Dashboard: React.FC<DashboardProps> = ({
             ) : (
               <div className="flex flex-wrap gap-2">
                 {accounts.slice(0, 3).map((acc) => (
-                  <span
+                  <button
                     key={acc.id}
-                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] text-xs font-medium text-[var(--cf-text)]"
+                    type="button"
+                    onClick={() => onNavigate('accounts')}
+                    className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] hover:border-[var(--cf-border-strong)] text-xs font-medium text-[var(--cf-text)] cursor-pointer transition-colors"
                   >
-                    <PlatformIcon platform={acc.platform} className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate max-w-[130px]">{acc.handle}</span>
-                  </span>
+                    <AccountAvatar account={acc} size="xs" />
+                    <span className="truncate max-w-[130px] font-semibold">{acc.displayName}</span>
+                    <span className="text-[10px] font-mono-code text-[var(--cf-text-muted)] truncate max-w-[90px]">
+                      {acc.handle}
+                    </span>
+                  </button>
                 ))}
               </div>
             )}
@@ -345,30 +352,34 @@ export const Dashboard: React.FC<DashboardProps> = ({
               </div>
             ) : (
               <div className="space-y-2.5">
-                {accounts.slice(0, 4).map((acc) => (
-                  <div
-                    key={acc.id}
-                    className="flex items-center justify-between p-3 rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] gap-3"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${platformBadgeClass(acc.platform)}`}>
-                        <PlatformIcon platform={acc.platform} className="w-4 h-4" />
-                      </span>
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold text-[var(--cf-text)] truncate">{acc.handle}</div>
-                        <div className="text-[11px] text-[var(--cf-text-muted)] mt-0.5">
-                          {formatCompact(acc.followers)} followers
+                {accounts.slice(0, 4).map((acc) => {
+                  const summary = getAccountConnectionSummary(acc);
+                  return (
+                    <div
+                      key={acc.id}
+                      onClick={() => onNavigate('accounts')}
+                      className="flex items-center justify-between p-3 rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] hover:border-[var(--cf-border-strong)] gap-3 cursor-pointer transition-colors"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <AccountAvatar account={acc} size="sm" />
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-[var(--cf-text)] truncate">{acc.displayName}</div>
+                          <div className="text-[11px] text-[var(--cf-text-muted)] truncate mt-0.5">
+                            {acc.handle} • {summary.badgeLabel}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="font-mono-code text-xs font-bold text-[var(--cf-text)]">
+                          {formatCompact(acc.totalViews)}
+                        </div>
+                        <div className="text-[10px] text-[var(--cf-text-muted)]">
+                          {formatCompact(acc.followers)} {acc.platform === 'youtube' ? 'subs' : 'fol'}
                         </div>
                       </div>
                     </div>
-                    <div className="text-right shrink-0">
-                      <div className="font-mono-code text-xs font-bold text-[var(--cf-text)]">
-                        {formatCompact(acc.totalViews)}
-                      </div>
-                      <div className="text-[10px] text-[var(--cf-text-muted)]">views</div>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -388,24 +399,34 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   <span>Pipeline ready and standing by.</span>
                 </div>
               ) : (
-                logs.slice(0, 12).map((entry, idx) => (
-                  <div key={`${entry.timestamp}-${idx}`} className="flex items-start gap-2.5 leading-relaxed">
-                    <span className="text-[var(--cf-text-muted)] shrink-0">{entry.timestamp.slice(11, 19)}</span>
-                    <span
-                      className={
-                        entry.level === 'error'
-                          ? 'text-[#ef4444]'
-                          : entry.level === 'success'
-                            ? 'text-[#22c55e]'
-                            : entry.level === 'warn'
-                              ? 'text-[#f59e0b]'
-                              : 'text-[var(--cf-text-2)]'
-                      }
-                    >
-                      {entry.message}
-                    </span>
-                  </div>
-                ))
+                logs.slice(0, 12).map((entry, idx) => {
+                  const errParsed = entry.level === 'error' ? parseStructuredError(entry.message) : null;
+                  return (
+                    <div key={`${entry.timestamp}-${idx}`} className="flex items-start gap-2.5 leading-relaxed">
+                      <span className="text-[var(--cf-text-muted)] shrink-0">{entry.timestamp.slice(11, 19)}</span>
+                      {errParsed ? (
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="text-[#ef4444] font-semibold">{errParsed.title}</div>
+                          <div className="text-[10px] text-[var(--cf-text-muted)] font-sans leading-snug">
+                            {errParsed.fixHint}
+                          </div>
+                        </div>
+                      ) : (
+                        <span
+                          className={
+                            entry.level === 'success'
+                              ? 'text-[#22c55e]'
+                              : entry.level === 'warn'
+                                ? 'text-[#f59e0b]'
+                                : 'text-[var(--cf-text-2)]'
+                          }
+                        >
+                          {entry.message}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })
               )}
             </div>
           </div>

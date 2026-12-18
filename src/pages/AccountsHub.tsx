@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  BadgeCheck,
   BookOpen,
   ChevronDown,
   Copy,
@@ -17,6 +18,7 @@ import {
 } from 'lucide-react';
 import type { AppSettings, SocialAccount } from '../types/cliforge';
 import { formatCompact, PlatformIcon, platformBadgeClass } from '../components/PlatformIcon';
+import { AccountAvatar, formatRelativeSyncTime, getAccountConnectionSummary } from '../components/AccountAvatar';
 import { EmptyPlaceholder, InlineErrorCard } from '../components/FeedbackUI';
 import { StatusBadge } from '../components/SelectDropdown';
 import { cleanErrorMessage } from '../utils/errors';
@@ -26,7 +28,8 @@ interface AccountsHubProps {
   settings: AppSettings | null;
   onConnectOAuth: (platform: 'youtube' | 'tiktok' | 'x') => Promise<void>;
   onConnectPublicChannel: (platform: 'youtube' | 'tiktok' | 'x', handleOrUrl: string) => Promise<void>;
-  onOpenStudioLogin: (platform: 'youtube' | 'tiktok' | 'x', handle?: string) => Promise<void>;
+  onOpenStudioLogin: (platform: 'youtube' | 'tiktok' | 'x', handle?: string, existingAccountId?: string) => Promise<void>;
+  onRefreshAccount: (id: string) => Promise<void>;
   onConnectPostiz: (apiKey: string, baseUrl: string) => Promise<void>;
   onDeleteAccount: (id: string) => Promise<void>;
   onSaveSecrets: (payload: Record<string, string>) => Promise<void>;
@@ -175,6 +178,7 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
   onConnectOAuth,
   onConnectPublicChannel,
   onOpenStudioLogin,
+  onRefreshAccount,
   onConnectPostiz,
   onDeleteAccount,
   onSaveSecrets,
@@ -186,6 +190,7 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
   const [openGuideId, setOpenGuideId] = useState<string | null>('method_instant');
   const [modalError, setModalError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [refreshingId, setRefreshingId] = useState<string | null>(null);
 
   const [handleInput, setHandleInput] = useState('');
   const [clientIdInput, setClientIdInput] = useState('');
@@ -466,9 +471,16 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
 
       {/* Connected Accounts Roster */}
       <div className="space-y-4">
-        <h2 className="font-display text-base font-bold text-[var(--cf-text)]">
-          Connected Accounts ({accounts.length})
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-base font-bold text-[var(--cf-text)]">
+              Connected Accounts ({accounts.length})
+            </h2>
+            <p className="text-xs text-[var(--cf-text-muted)] mt-0.5">
+              Verified channel names, profile pictures, and live connection status for each linked account.
+            </p>
+          </div>
+        </div>
 
         {accounts.length === 0 ? (
           <EmptyPlaceholder
@@ -485,56 +497,128 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
           />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 cf-grid-gap">
-            {accounts.map((acc) => (
-              <div key={acc.id} className="cf-card rounded-2xl p-5 space-y-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${platformBadgeClass(acc.platform)}`}>
-                      <PlatformIcon platform={acc.platform} className="w-5 h-5" />
-                    </span>
-                    <div className="min-w-0">
-                      <h3 className="text-sm font-bold text-[var(--cf-text)] truncate">{acc.displayName}</h3>
-                      <p className="text-xs text-[var(--cf-text-muted)] truncate mt-0.5">{acc.handle}</p>
+            {accounts.map((acc) => {
+              const summary = getAccountConnectionSummary(acc);
+              const channelUrl = typeof acc.metadata?.channelUrl === 'string' ? acc.metadata.channelUrl : '';
+              const isRefreshing = refreshingId === acc.id;
+
+              return (
+                <div key={acc.id} className="cf-card rounded-2xl p-5 flex flex-col justify-between gap-4">
+                  <div className="space-y-4">
+                    {/* Top Row: Real Channel PFP + Name + Handle + Actions */}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        <AccountAvatar account={acc} size="lg" />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <h3 className="text-sm font-bold text-[var(--cf-text)] truncate">{acc.displayName}</h3>
+                            {summary.isVerified && (
+                              <span title="Verified channel profile">
+                                <BadgeCheck className="w-4 h-4 text-[#2563eb] shrink-0" />
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 mt-0.5 text-xs text-[var(--cf-text-muted)]">
+                            <span className="truncate font-mono-code text-[11px]">{acc.handle}</span>
+                            <span>•</span>
+                            <span className="shrink-0 font-medium text-[var(--cf-text-2)]">{summary.platformName}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          disabled={isRefreshing}
+                          onClick={async () => {
+                            setRefreshingId(acc.id);
+                            try {
+                              await onRefreshAccount(acc.id);
+                            } finally {
+                              setRefreshingId(null);
+                            }
+                          }}
+                          className="h-8 w-8 rounded-lg flex items-center justify-center text-[var(--cf-text-muted)] hover:bg-[var(--cf-surface-2)] hover:text-[var(--cf-text)] cursor-pointer transition-colors"
+                          title="Refresh channel PFP, name, and live stats"
+                        >
+                          <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-[#2563eb]' : ''}`} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void onDeleteAccount(acc.id)}
+                          className="h-8 w-8 rounded-lg flex items-center justify-center text-[var(--cf-text-muted)] hover:bg-[#dc2626] hover:text-white cursor-pointer transition-colors"
+                          title="Disconnect account"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Connection Status Clarity Box */}
+                    <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] px-3.5 py-2.5 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <StatusBadge
+                          label={summary.badgeLabel}
+                          tone={summary.tone}
+                          pulse={summary.tone === 'success'}
+                        />
+                        <span className="text-[10px] font-mono-code text-[var(--cf-text-muted)]">
+                          {formatRelativeSyncTime(acc.lastSyncedAt)}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[var(--cf-text-muted)] leading-snug">
+                        {summary.capabilityText}
+                      </p>
+                    </div>
+
+                    {/* Metrics */}
+                    <div className="grid grid-cols-3 gap-2 rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-3 text-center">
+                      <div>
+                        <div className="font-mono-code text-xs font-bold text-[var(--cf-text)]">{formatCompact(acc.followers)}</div>
+                        <div className="text-[10px] text-[var(--cf-text-muted)] mt-0.5">
+                          {acc.platform === 'youtube' ? 'Subscribers' : 'Followers'}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="font-mono-code text-xs font-bold text-[var(--cf-text)]">{formatCompact(acc.totalViews)}</div>
+                        <div className="text-[10px] text-[var(--cf-text-muted)] mt-0.5">Views</div>
+                      </div>
+                      <div>
+                        <div className="font-mono-code text-xs font-bold text-[#16a34a]">{acc.engagementRate}%</div>
+                        <div className="text-[10px] text-[var(--cf-text-muted)] mt-0.5">Eng Rate</div>
+                      </div>
                     </div>
                   </div>
-                  <button
-                    onClick={() => void onDeleteAccount(acc.id)}
-                    className="h-8 w-8 rounded-lg flex items-center justify-center text-[var(--cf-text-muted)] hover:bg-[#dc2626] hover:text-white cursor-pointer transition-colors shrink-0"
-                    title="Disconnect account"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
 
-                <div className="grid grid-cols-3 gap-2 rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-3 text-center">
-                  <div>
-                    <div className="font-mono-code text-xs font-bold text-[var(--cf-text)]">{formatCompact(acc.followers)}</div>
-                    <div className="text-[10px] text-[var(--cf-text-muted)] mt-0.5">Followers</div>
-                  </div>
-                  <div>
-                    <div className="font-mono-code text-xs font-bold text-[var(--cf-text)]">{formatCompact(acc.totalViews)}</div>
-                    <div className="text-[10px] text-[var(--cf-text-muted)] mt-0.5">Views</div>
-                  </div>
-                  <div>
-                    <div className="font-mono-code text-xs font-bold text-[#16a34a]">{acc.engagementRate}%</div>
-                    <div className="text-[10px] text-[var(--cf-text-muted)] mt-0.5">Eng Rate</div>
-                  </div>
-                </div>
+                  {/* Footer Actions */}
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--cf-border)]">
+                    {channelUrl ? (
+                      <button
+                        type="button"
+                        onClick={() => void window.cliforge.shell.openExternal(channelUrl)}
+                        className="text-xs font-medium text-[var(--cf-text-muted)] hover:text-[var(--cf-text)] flex items-center gap-1 cursor-pointer transition-colors"
+                      >
+                        <Globe className="w-3.5 h-3.5" />
+                        <span>View Channel</span>
+                      </button>
+                    ) : (
+                      <span />
+                    )}
 
-                <div className="flex items-center justify-between pt-1">
-                  <StatusBadge label={acc.connectionType.replace('_', ' ')} tone="royal" />
-                  {acc.platform !== 'postiz' && (
-                    <button
-                      onClick={() => void onOpenStudioLogin(acc.platform as ConnectPlatform, acc.handle)}
-                      className="text-[#2563eb] hover:underline flex items-center gap-1 cursor-pointer font-semibold text-xs"
-                    >
-                      <span>Open Studio</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </button>
-                  )}
+                    {acc.platform !== 'postiz' && (
+                      <button
+                        type="button"
+                        onClick={() => void onOpenStudioLogin(acc.platform as ConnectPlatform, acc.handle, acc.id)}
+                        className="text-[#2563eb] hover:underline flex items-center gap-1 cursor-pointer font-semibold text-xs"
+                      >
+                        <span>{acc.metadata?.studioSignedIn ? 'Open Studio' : 'Sign In via Studio'}</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -690,6 +774,9 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                       className="cf-input w-full h-10 px-3.5 rounded-xl text-xs"
                       required
                     />
+                    <p className="text-[11px] text-[var(--cf-text-muted)] leading-relaxed">
+                      Paste your <span className="font-mono-code">@handle</span> or full channel share link — Cliforge automatically cleans the URL and pulls your real channel name, profile picture, and stats.
+                    </p>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">

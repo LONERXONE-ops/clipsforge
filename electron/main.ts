@@ -14,6 +14,7 @@ import { AnalyticsMonitorService } from './services/analytics';
 import { PipelineOrchestrator } from './services/pipeline';
 import { BackgroundScheduler } from './services/scheduler';
 import { AppUpdaterService } from './services/updater';
+import { fetchPublicChannelProfile, normalizeSocialInput } from './services/profileFetcher';
 import type { PipelineEvent } from '../src/types/cliforge';
 
 // Register custom secure local media streaming protocol before app ready
@@ -247,6 +248,24 @@ function registerIpcHandlers(): void {
     });
     return binaries.getStatus();
   });
+  ipcMain.handle('binaries:installDeno', async () => {
+    const p = await binaries.installDenoRuntime((pct) => {
+      emitToRenderer({
+        type: 'log',
+        level: 'info',
+        message: `Downloading Deno JS runtime for YouTube extraction... ${pct}%`,
+        progress: pct,
+        timestamp: new Date().toISOString(),
+      });
+    });
+    emitToRenderer({
+      type: 'log',
+      level: 'success',
+      message: `Deno JS runtime installed and ready at ${p}`,
+      timestamp: new Date().toISOString(),
+    });
+    return binaries.getStatus();
+  });
 
   // Settings & Secrets
   ipcMain.handle('settings:get', () => db.getSettings(defaultOutputDir));
@@ -285,6 +304,7 @@ function registerIpcHandlers(): void {
     pipeline.ingestLocalFile(filePath, autoMode),
   );
   ipcMain.handle('sources:reanalyze', (_e, sourceId: string) => pipeline.reanalyzeSource(sourceId));
+  ipcMain.handle('sources:retry', (_e, sourceId: string) => pipeline.retrySource(sourceId));
   ipcMain.handle('sources:delete', (_e, sourceId: string) => {
     db.deleteSource(sourceId);
     return true;
@@ -374,33 +394,34 @@ function registerIpcHandlers(): void {
   );
   ipcMain.handle('accounts:connectPublicChannel', async (_e, platform: 'youtube' | 'tiktok' | 'x', handleOrUrl: string) => {
     const clean = handleOrUrl.trim();
-    if (!clean) throw new Error('Enter a channel @handle or URL.');
-    let displayName = clean;
-    let handle = clean.startsWith('@') ? clean : `@${clean.replace(/^https?:\/\/[^/]+\/@?/i, '').split(/[/?]/)[0]}`;
-    let channelUrl = clean;
+    if (!clean) throw new Error('Enter a channel @handle or full channel URL.');
+
+    const normalized = normalizeSocialInput(platform, clean);
+    let displayName = normalized.handle.replace(/^@/, '');
+    let handle = normalized.handle;
+    let avatarUrl = '';
+    let channelUrl = normalized.channelUrl;
+    let channelId: string | null = normalized.channelId;
+    let verified = false;
     let followers = 0;
     let totalViews = 0;
+    let videoCount = 0;
     let recentVideos: Array<{ id: string; title: string; views: number; likes: number; publishedAt: string }> = [];
 
     try {
       const stats = await ytdlp.fetchPublicChannelStats(platform, clean);
-      displayName = stats.displayName;
-      handle = stats.handle;
-      channelUrl = stats.channelUrl;
+      displayName = stats.displayName || displayName;
+      handle = stats.handle || handle;
+      avatarUrl = stats.avatarUrl || '';
+      channelUrl = stats.channelUrl || channelUrl;
+      channelId = stats.channelId || channelId;
+      verified = stats.verified;
       followers = stats.followers;
       totalViews = stats.totalViews;
+      videoCount = stats.videoCount;
       recentVideos = stats.recentVideos;
     } catch {
-      // Still register channel handle cleanly so user can monitor or open Studio even if yt-dlp isn't installed yet
-      if (!/^https?:\/\//i.test(clean)) {
-        channelUrl =
-          platform === 'youtube'
-            ? `https://www.youtube.com/${handle}`
-            : platform === 'tiktok'
-              ? `https://www.tiktok.com/${handle}`
-              : `https://x.com/${handle.replace(/^@/, '')}`;
-      }
-      displayName = handle.replace(/^@/, '');
+      /* keep normalized handle cleanly even if offline */
     }
 
     const totalLikes = recentVideos.reduce((s, v) => s + v.likes, 0);
@@ -410,14 +431,20 @@ function registerIpcHandlers(): void {
       platform,
       displayName,
       handle,
-      externalAccountId: `pub_${platform}_${handle.toLowerCase()}`,
+      avatarUrl,
+      externalAccountId: `pub_${platform}_${(channelId || handle).toLowerCase()}`,
       connectionType: 'public_channel',
       status: 'connected',
       followers,
       totalViews,
       totalLikes,
       engagementRate: eng,
-      metadata: { channelUrl },
+      metadata: {
+        channelUrl,
+        channelId,
+        videoCount,
+        profileVerified: verified,
+      },
     });
 
     const now = new Date().toISOString();
@@ -453,48 +480,225 @@ function registerIpcHandlers(): void {
     emitToRenderer({ type: 'analytics_update', timestamp: now });
     return acc;
   });
-  ipcMain.handle('accounts:openStudioLogin', async (_e, platform: 'youtube' | 'tiktok' | 'x', handle?: string) => {
-    const urls: Record<'youtube' | 'tiktok' | 'x', string> = {
-      youtube: 'https://studio.youtube.com',
-      tiktok: 'https://www.tiktok.com/tiktokstudio',
-      x: 'https://x.com/home',
-    };
-    const iconPath = resolveAppIconPath();
-    const studioWin = new BrowserWindow({
-      width: 1120,
-      height: 760,
-      backgroundColor: '#000000',
-      title: `Cliforge Studio Sign-In — ${platform.toUpperCase()}`,
-      icon: iconPath,
-      autoHideMenuBar: true,
-      webPreferences: {
-        partition: `persist:cliforge-studio-${platform}`,
-        contextIsolation: true,
-        nodeIntegration: false,
-      },
-    });
-    void studioWin.loadURL(urls[platform]);
 
-    const cleanHandle = (handle || `@${platform}_studio`).trim();
-    const formattedHandle = cleanHandle.startsWith('@') ? cleanHandle : `@${cleanHandle}`;
-    const acc = db.upsertAccount({
-      platform,
-      displayName: `${platform === 'youtube' ? 'YouTube Studio' : platform === 'tiktok' ? 'TikTok Studio' : 'X Studio'} (${formattedHandle})`,
-      handle: formattedHandle,
-      externalAccountId: `studio_${platform}_${formattedHandle.toLowerCase()}`,
-      connectionType: 'studio_session',
-      status: 'connected',
-      metadata: {
-        studioUrl: urls[platform],
-        channelUrl:
-          platform === 'youtube'
-            ? `https://www.youtube.com/${formattedHandle}`
-            : platform === 'tiktok'
-              ? `https://www.tiktok.com/${formattedHandle}`
-              : `https://x.com/${formattedHandle.replace(/^@/, '')}`,
-      },
-    });
-    return acc;
+  ipcMain.handle(
+    'accounts:openStudioLogin',
+    async (_e, platform: 'youtube' | 'tiktok' | 'x', handleOrUrl?: string, existingAccountId?: string) => {
+      const urls: Record<'youtube' | 'tiktok' | 'x', string> = {
+        youtube: 'https://studio.youtube.com',
+        tiktok: 'https://www.tiktok.com/tiktokstudio',
+        x: 'https://x.com/home',
+      };
+
+      const iconPath = resolveAppIconPath();
+      const studioWin = new BrowserWindow({
+        width: 1120,
+        height: 760,
+        backgroundColor: '#000000',
+        title: `Cliforge Studio Sign-In — ${platform.toUpperCase()}`,
+        icon: iconPath,
+        autoHideMenuBar: true,
+        webPreferences: {
+          partition: `persist:cliforge-studio-${platform}`,
+          contextIsolation: true,
+          nodeIntegration: false,
+        },
+      });
+      void studioWin.loadURL(urls[platform]);
+
+      const rawInput = (handleOrUrl || '').trim();
+      const normalized = rawInput ? normalizeSocialInput(platform, rawInput) : null;
+
+      let displayName =
+        normalized?.handle.replace(/^@/, '') ||
+        (platform === 'youtube' ? 'YouTube Studio' : platform === 'tiktok' ? 'TikTok Studio' : 'X Studio');
+      let handle = normalized?.handle || `@${platform}_studio`;
+      let avatarUrl = '';
+      let channelUrl = normalized?.channelUrl || urls[platform];
+      let channelId: string | null = normalized?.channelId ?? null;
+      let verified = false;
+      let followers = 0;
+      let totalViews = 0;
+      let totalLikes = 0;
+      let engagementRate = 0;
+      let videoCount = 0;
+      let recentVideos: Array<{ id: string; title: string; views: number; likes: number; publishedAt: string }> = [];
+
+      // Immediately pull real channel name, PFP, canonical @handle, and stats when a handle/URL was supplied
+      if (normalized) {
+        try {
+          const stats = await ytdlp.fetchPublicChannelStats(platform, normalized.channelUrl);
+          displayName = stats.displayName || displayName;
+          handle = stats.handle || handle;
+          avatarUrl = stats.avatarUrl || '';
+          channelUrl = stats.channelUrl || channelUrl;
+          channelId = stats.channelId || channelId;
+          verified = stats.verified;
+          followers = stats.followers;
+          totalViews = stats.totalViews;
+          videoCount = stats.videoCount;
+          recentVideos = stats.recentVideos;
+          totalLikes = recentVideos.reduce((s, v) => s + v.likes, 0);
+          engagementRate = totalViews > 0 ? Number(((totalLikes / totalViews) * 100).toFixed(2)) : 0;
+        } catch {
+          /* continue cleanly even if offline */
+        }
+      }
+
+      const existing = existingAccountId ? db.getAccountRaw(existingAccountId) : null;
+      const acc = existing
+        ? db.updateAccountProfile(existing.id, {
+            displayName: verified ? displayName : existing.displayName,
+            handle: normalized ? handle : existing.handle,
+            avatarUrl: avatarUrl || existing.avatarUrl,
+            followers: followers || existing.followers,
+            totalViews: totalViews || existing.totalViews,
+            totalLikes: totalLikes || existing.totalLikes,
+            engagementRate: engagementRate || existing.engagementRate,
+            status: 'connected',
+            metadata: {
+              studioUrl: urls[platform],
+              channelUrl,
+              channelId,
+              videoCount,
+              profileVerified: verified || Boolean(existing.metadata?.profileVerified),
+            },
+          })!
+        : db.upsertAccount({
+            platform,
+            displayName,
+            handle,
+            avatarUrl,
+            externalAccountId: `studio_${platform}_${(channelId || handle).toLowerCase()}`,
+            connectionType: 'studio_session',
+            status: 'connected',
+            followers,
+            totalViews,
+            totalLikes,
+            engagementRate,
+            metadata: {
+              studioUrl: urls[platform],
+              channelUrl,
+              channelId,
+              videoCount,
+              profileVerified: verified,
+              studioSignedIn: false,
+            },
+          });
+
+      const now = new Date().toISOString();
+      if (recentVideos.length > 0 || followers > 0 || totalViews > 0) {
+        db.insertSnapshot({
+          accountId: acc.id,
+          platform,
+          recordedAt: now,
+          followers,
+          views: totalViews,
+          likes: totalLikes,
+          comments: 0,
+          shares: 0,
+          impressions: totalViews,
+          engagementRate,
+        });
+        for (const v of recentVideos) {
+          db.upsertPostPerformance({
+            scheduledPostId: null,
+            accountId: acc.id,
+            platform,
+            externalPostId: v.id,
+            title: v.title,
+            publishedAt: v.publishedAt,
+            views: v.views,
+            likes: v.likes,
+            comments: 0,
+            shares: 0,
+            avgWatchSec: 0,
+            engagementRate: v.views > 0 ? Number(((v.likes / v.views) * 100).toFixed(2)) : 0,
+            syncedAt: now,
+          });
+        }
+      }
+
+      // Live Studio Sign-In Verification: detect the signed-in channel directly from Studio URL navigation!
+      let lastDetectedStudioChannelId = channelId;
+      const inspectStudioNavigation = async (navUrl: string) => {
+        if (!navUrl || studioWin.isDestroyed()) return;
+        try {
+          if (platform === 'youtube') {
+            const match = navUrl.match(/studio\.youtube\.com\/channel\/(UC[a-zA-Z0-9_-]+)/i);
+            if (match) {
+              const detectedId = match[1];
+              const alreadyMarked = Boolean(db.getAccountRaw(acc.id)?.metadata?.studioSignedIn);
+              if (detectedId !== lastDetectedStudioChannelId || !alreadyMarked) {
+                lastDetectedStudioChannelId = detectedId;
+                const liveProfile = await fetchPublicChannelProfile(
+                  'youtube',
+                  `https://www.youtube.com/channel/${detectedId}`,
+                );
+                db.updateAccountProfile(acc.id, {
+                  displayName: liveProfile.displayName || acc.displayName,
+                  handle: liveProfile.handle || acc.handle,
+                  avatarUrl: liveProfile.avatarUrl || acc.avatarUrl,
+                  followers: liveProfile.followers || acc.followers,
+                  totalViews: liveProfile.totalViews || acc.totalViews,
+                  status: 'connected',
+                  metadata: {
+                    studioUrl: `https://studio.youtube.com/channel/${detectedId}`,
+                    channelUrl: liveProfile.channelUrl,
+                    channelId: detectedId,
+                    videoCount: liveProfile.videoCount,
+                    profileVerified: true,
+                    studioSignedIn: true,
+                  },
+                });
+                emitToRenderer({
+                  type: 'log',
+                  level: 'success',
+                  message: `Verified YouTube Studio sign-in for ${liveProfile.displayName} (${liveProfile.handle}).`,
+                  timestamp: new Date().toISOString(),
+                });
+                emitToRenderer({ type: 'analytics_update', timestamp: new Date().toISOString() });
+              }
+            }
+          } else if (platform === 'tiktok') {
+            if (/tiktok\.com\/tiktokstudio/i.test(navUrl) && !/login/i.test(navUrl)) {
+              db.updateAccountProfile(acc.id, {
+                status: 'connected',
+                metadata: { studioSignedIn: true },
+              });
+              emitToRenderer({ type: 'analytics_update', timestamp: new Date().toISOString() });
+            }
+          } else if (platform === 'x') {
+            if (/x\.com\/home/i.test(navUrl)) {
+              db.updateAccountProfile(acc.id, {
+                status: 'connected',
+                metadata: { studioSignedIn: true },
+              });
+              emitToRenderer({ type: 'analytics_update', timestamp: new Date().toISOString() });
+            }
+          }
+        } catch {
+          /* non-fatal detection */
+        }
+      };
+
+      studioWin.webContents.on('did-navigate', (_ev, url) => void inspectStudioNavigation(url));
+      studioWin.webContents.on('did-navigate-in-page', (_ev, url) => void inspectStudioNavigation(url));
+      studioWin.webContents.on('did-finish-load', () => {
+        if (!studioWin.isDestroyed()) void inspectStudioNavigation(studioWin.webContents.getURL());
+      });
+
+      emitToRenderer({ type: 'analytics_update', timestamp: now });
+      return acc;
+    },
+  );
+
+  ipcMain.handle('accounts:refreshProfile', async (_e, id: string) => {
+    const existing = db.getAccountRaw(id);
+    if (!existing) throw new Error('Social account not found.');
+    const updated = await analytics.syncAccount(existing);
+    emitToRenderer({ type: 'analytics_update', timestamp: new Date().toISOString() });
+    return updated;
   });
   ipcMain.handle('accounts:connectPostiz', (_e, apiKey: string, baseUrl: string) =>
     oauth.connectPostizBridge(apiKey, baseUrl),
@@ -587,6 +791,26 @@ app.whenReady().then(async () => {
   setupTray();
   createWindow();
   scheduler.start();
+
+  // Auto-repair any previously saved accounts with raw URL handles or missing channel PFPs/names
+  setTimeout(() => {
+    void analytics
+      .repairAndHydrateAccounts()
+      .then((repairedCount) => {
+        if (repairedCount > 0) {
+          emitToRenderer({
+            type: 'log',
+            level: 'success',
+            message: `Auto-verified and updated profile details for ${repairedCount} connected account(s).`,
+            timestamp: new Date().toISOString(),
+          });
+          emitToRenderer({ type: 'analytics_update', timestamp: new Date().toISOString() });
+        }
+      })
+      .catch(() => {
+        /* ignore offline startup */
+      });
+  }, 1500);
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

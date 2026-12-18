@@ -1,5 +1,6 @@
-import React from 'react';
-import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
+import React, { useState } from 'react';
+import { AlertCircle, CheckCircle2, ChevronDown, Info, Lightbulb, RefreshCw, X } from 'lucide-react';
+import { parseStructuredError } from '../utils/errors';
 
 export interface ToastItem {
   id: number;
@@ -119,6 +120,74 @@ export const InlineErrorCard: React.FC<{
     )}
   </div>
 );
+
+/**
+ * Translates raw technical errors (like yt-dlp stderr or HTTP 429) into a plain-English
+ * explanation + actionable fix hint + collapsible raw technical log.
+ */
+export const StructuredErrorBox: React.FC<{
+  rawError: string;
+  onRetry?: () => void;
+  retryLabel?: string;
+  retrying?: boolean;
+}> = ({ rawError, onRetry, retryLabel = 'Retry', retrying = false }) => {
+  const [showRaw, setShowRaw] = useState(false);
+  const info = parseStructuredError(rawError);
+
+  return (
+    <div
+      className="mt-3 rounded-xl border p-3.5 space-y-2"
+      style={{
+        backgroundColor: 'var(--cf-danger-bg)',
+        borderColor: 'var(--cf-danger-border)',
+      }}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-2.5">
+        <div className="flex items-start gap-2.5 min-w-0 flex-1">
+          <AlertCircle className="w-4 h-4 text-[#ef4444] shrink-0 mt-0.5" />
+          <div className="min-w-0 space-y-1">
+            <div className="text-xs font-bold text-[var(--cf-text)]">{info.title}</div>
+            <p className="text-xs text-[var(--cf-text-2)] leading-relaxed">{info.summary}</p>
+            <div className="flex items-start gap-1.5 text-[11px] text-[var(--cf-text-muted)] pt-0.5">
+              <Lightbulb className="w-3.5 h-3.5 text-[#3b82f6] shrink-0 mt-0.5" />
+              <span className="leading-relaxed">{info.fixHint}</span>
+            </div>
+          </div>
+        </div>
+
+        {onRetry && (
+          <button
+            type="button"
+            disabled={retrying}
+            onClick={onRetry}
+            className="cf-btn-primary h-8 px-3 rounded-lg text-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${retrying ? 'animate-spin' : ''}`} />
+            <span>{retrying ? 'Retrying...' : retryLabel}</span>
+          </button>
+        )}
+      </div>
+
+      {info.rawDetail && info.rawDetail !== info.summary && (
+        <div className="pt-1 border-t border-[var(--cf-border)]">
+          <button
+            type="button"
+            onClick={() => setShowRaw((v) => !v)}
+            className="text-[11px] font-mono-code text-[var(--cf-text-muted)] hover:text-[var(--cf-text)] flex items-center gap-1 cursor-pointer"
+          >
+            <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showRaw ? 'rotate-180' : ''}`} />
+            <span>{showRaw ? 'Hide technical details' : 'Show technical details'}</span>
+          </button>
+          {showRaw && (
+            <pre className="mt-2 p-2.5 rounded-lg bg-black/50 border border-[var(--cf-border)] font-mono-code text-[10px] text-[var(--cf-text-muted)] whitespace-pre-wrap break-all max-h-32 overflow-y-auto">
+              {info.rawDetail}
+            </pre>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
 
 /**
  * Stable, generously spaced placeholder state with fixed minimum height to prevent layout jump.

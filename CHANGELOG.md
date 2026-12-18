@@ -2,6 +2,19 @@
 
 All notable changes to **Cliforge** are documented here. Every tagged release automatically builds and publishes Windows installers to [GitHub Releases](https://github.com/LONERXONE-ops/clipsforge/releases).
 
+## [v2.3.0] - 2026-12-18
+
+### Fixed & Upgraded
+- **Fixed `yt-dlp` YouTube Subtitle HTTP 429 Crash:** Separated video downloading (Phase 1) from optional English subtitle fetching (Phase 2) and narrowed caption requests from `en.*,en` (which requested dozens of auto-translated tracks and triggered YouTube HTTP 429 blocks) to `en-orig,en` with non-fatal fallback — so videos ALWAYS download cleanly and proceed via local audio-energy viral detection even if YouTube rate-limits captions.
+- **Fixed `yt-dlp` Missing JavaScript Runtime Warning:** Added automatic JavaScript runtime detection (`Deno`, `Node.js`, `Bun`) in `BinaryManager`, automatically passing `--js-runtimes <runtime>:<path>` and `--ffmpeg-location` to all `yt-dlp` operations, plus a **JS Runtime** status card and 1-click **Install Deno Runtime** installer in **Settings → Media Binaries** for PCs without Node.js.
+- **Real YouTube Channel Profile Pictures (PFPs), Names, Handles & Live Stats:** Added `profileFetcher.ts` and upgraded both **Instant Channel Link** and **Built-In Studio Sign-In** to cleanly strip pasted share URLs / `?si=` parameters and automatically fetch the real channel display name, high-res channel profile picture (`avatarUrl`), canonical `@handle`, subscriber count, and channel view count.
+- **Locked-In Connected Account Labeling & Auto-Repair:**
+  - Added `<AccountAvatar />` showing real channel PFPs with corner platform badges across **Social Accounts**, **Studio Overview**, **Analytics Monitor**, **Ingest Watchlist**, and **Clip Studio**.
+  - Replaced cryptic `studio session` pills with clear verified status badges (`Studio Signed In`, `Channel Verified`, `OAuth Connected`, `Postiz Connected`), plain-English capability summaries, last-synced timestamps, and a 1-click **Refresh Profile & PFP** button per account.
+  - Added live YouTube Studio sign-in URL verification (`studio.youtube.com/channel/UC...`) so Cliforge automatically confirms and hydrates the exact signed-in channel.
+  - Added automatic startup repair (`repairAndHydrateAccounts`) that fixes previously saved URL-mangled handles (e.g. `@https://youtube.com/@...`) and fills in real channel PFPs & names automatically on launch.
+- **Plain-English Error Diagnostics & 1-Click Retry:** Upgraded `src/utils/errors.ts` (`parseStructuredError`) and added `<StructuredErrorBox />` across **Source Media Library**, **Engine Activity**, and **Scheduler** so users see a clear explanation, a suggested fix, a 1-click **Retry Download** button, and an expandable **Technical details** log instead of raw stderr walls.
+
 ## [v2.2.0] - 2026-12-18
 
 ### Fixed & Upgraded

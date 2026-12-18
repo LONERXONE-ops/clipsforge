@@ -20,8 +20,10 @@ interface SettingsPageProps {
   onSaveSettings: (patch: Partial<AppSettings>) => Promise<void>;
   onSaveSecrets: (payload: Record<string, string>) => Promise<void>;
   onInstallYtDlp: () => Promise<void>;
+  onInstallDeno: () => Promise<void>;
   onRefreshBinaries: () => Promise<void>;
   installingYtDlp: boolean;
+  installingDeno: boolean;
 }
 
 type SettingsSection = 'appearance' | 'engine' | 'binaries' | 'automation';
@@ -49,8 +51,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onSaveSettings,
   onSaveSecrets,
   onInstallYtDlp,
+  onInstallDeno,
   onRefreshBinaries,
   installingYtDlp,
+  installingDeno,
 }) => {
   const [section, setSection] = useState<SettingsSection>('appearance');
   const [form, setForm] = useState<AppSettings | null>(settings);
@@ -393,6 +397,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               >
                 Re-Scan
               </button>
+              {binaries && !binaries.jsRuntimeInstalled && (
+                <button
+                  type="button"
+                  onClick={() => void onInstallDeno()}
+                  disabled={installingDeno}
+                  className="cf-btn-contrast h-9 px-4 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5 shrink-0" />
+                  <span>{installingDeno ? 'Installing Deno...' : 'Install Deno Runtime'}</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => void onInstallYtDlp()}
@@ -407,12 +422,20 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
             {[
-              { name: 'yt-dlp', ok: binaries?.ytDlpInstalled, detail: binaries?.ytDlpVersion || 'Click Install yt-dlp' },
-              { name: 'FFmpeg (Bundled)', ok: binaries?.ffmpegInstalled, detail: binaries?.ffmpegInstalled ? 'Ready' : 'Missing' },
-              { name: 'FFprobe (Bundled)', ok: binaries?.ffprobeInstalled, detail: binaries?.ffprobeInstalled ? 'Ready' : 'Missing' },
-              { name: 'Python 3', ok: binaries?.pythonInstalled, detail: binaries?.pythonVersion || 'Optional (ClipsAI)' },
-              { name: 'ClipsAI Python', ok: binaries?.clipsAiInstalled, detail: binaries?.clipsAiInstalled ? 'Installed' : 'Using Local Fast' },
-              { name: 'NVIDIA CUDA GPU', ok: binaries?.hasNvidiaGpu, detail: binaries?.hasNvidiaGpu ? 'CUDA Ready' : 'CPU Mode' },
+              { name: 'yt-dlp', ok: binaries?.ytDlpInstalled, required: true, detail: binaries?.ytDlpVersion || 'Click Install yt-dlp' },
+              {
+                name: 'JS Runtime (YouTube)',
+                ok: binaries?.jsRuntimeInstalled,
+                required: true,
+                detail: binaries?.jsRuntimeInstalled
+                  ? `${binaries.jsRuntimeName?.toUpperCase()} v${binaries.jsRuntimeVersion || 'ready'}`
+                  : 'Click Install Deno Runtime',
+              },
+              { name: 'FFmpeg (Bundled)', ok: binaries?.ffmpegInstalled, required: true, detail: binaries?.ffmpegInstalled ? 'Ready' : 'Missing' },
+              { name: 'FFprobe (Bundled)', ok: binaries?.ffprobeInstalled, required: true, detail: binaries?.ffprobeInstalled ? 'Ready' : 'Missing' },
+              { name: 'Python 3', ok: binaries?.pythonInstalled, required: false, detail: binaries?.pythonVersion || 'Optional (ClipsAI)' },
+              { name: 'ClipsAI Python', ok: binaries?.clipsAiInstalled, required: false, detail: binaries?.clipsAiInstalled ? 'Installed' : 'Using Local Fast' },
+              { name: 'NVIDIA CUDA GPU', ok: binaries?.hasNvidiaGpu, required: false, detail: binaries?.hasNvidiaGpu ? 'CUDA Ready' : 'CPU Mode' },
             ].map((b) => (
               <div
                 key={b.name}
@@ -420,7 +443,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-[var(--cf-text)]">{b.name}</span>
-                  <StatusBadge label={b.ok ? 'Ready' : 'Optional'} tone={b.ok ? 'success' : 'neutral'} />
+                  <StatusBadge
+                    label={b.ok ? 'Ready' : b.required ? 'Action Needed' : 'Optional'}
+                    tone={b.ok ? 'success' : b.required ? 'warn' : 'neutral'}
+                  />
                 </div>
                 <div className="text-[11px] font-mono-code text-[var(--cf-text-muted)] truncate">{b.detail}</div>
               </div>

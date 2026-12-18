@@ -39,6 +39,7 @@ export default function App() {
   const [logs, setLogs] = useState<PipelineEvent[]>([]);
   const [syncing, setSyncing] = useState(false);
   const [installingYtDlp, setInstallingYtDlp] = useState(false);
+  const [installingDeno, setInstallingDeno] = useState(false);
   const [analyticsTick, setAnalyticsTick] = useState(0);
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
   const [checkingUpdates, setCheckingUpdates] = useState(false);
@@ -234,6 +235,22 @@ export default function App() {
     }
   };
 
+  const handleInstallDeno = async () => {
+    setInstallingDeno(true);
+    try {
+      const status = await window.cliforge.binaries.installDeno();
+      setBinaries(status);
+      pushToast(`Deno JS runtime ${status.jsRuntimeVersion || ''} installed`, {
+        detail: 'YouTube format extraction now runs with full JavaScript runtime support.',
+        tone: 'success',
+      });
+    } catch (err) {
+      pushToast('Deno install failed', { detail: cleanErrorMessage(err), tone: 'error' });
+    } finally {
+      setInstallingDeno(false);
+    }
+  };
+
   const handleImportClipsToLibrary = async () => {
     const files = await window.cliforge.dialog.pickVideos();
     if (!files || files.length === 0) return;
@@ -271,7 +288,7 @@ export default function App() {
           accounts: accounts.length,
         }}
         updateAvailable={Boolean(updateInfo?.updateAvailable)}
-        currentVersion={updateInfo?.currentVersion ?? '2.2.0'}
+        currentVersion={updateInfo?.currentVersion ?? '2.3.0'}
       />
 
       {/* Inset Rounded Solid Main Canvas */}
@@ -316,6 +333,18 @@ export default function App() {
                     pushToast('Re-analyzed video for clips', { tone: 'success' });
                   } catch (err) {
                     pushToast('Re-analysis failed', { detail: cleanErrorMessage(err), tone: 'error' });
+                  }
+                }}
+                onRetrySource={async (id) => {
+                  try {
+                    await window.cliforge.sources.retry(id);
+                    setSources(await window.cliforge.sources.list());
+                    pushToast('Retrying video download', {
+                      detail: 'Downloading video cleanly via yt-dlp.',
+                      tone: 'info',
+                    });
+                  } catch (err) {
+                    pushToast('Retry failed', { detail: cleanErrorMessage(err), tone: 'error' });
                   }
                 }}
                 onDeleteSource={async (id) => {
@@ -421,13 +450,25 @@ export default function App() {
                     tone: 'success',
                   });
                 }}
-                onOpenStudioLogin={async (platform, handle) => {
-                  const acc = await window.cliforge.accounts.openStudioLogin(platform, handle);
+                onOpenStudioLogin={async (platform, handle, existingAccountId) => {
+                  const acc = await window.cliforge.accounts.openStudioLogin(platform, handle, existingAccountId);
                   await refreshAll();
-                  pushToast(`Opened ${platform.toUpperCase()} Studio Sign-In`, {
-                    detail: `Sign in inside the window — ${acc.handle} is saved in your accounts.`,
+                  pushToast(`Opened ${platform.toUpperCase()} Studio for ${acc.displayName}`, {
+                    detail: `Sign in inside the window — Cliforge automatically detects and verifies ${acc.handle}.`,
                     tone: 'success',
                   });
+                }}
+                onRefreshAccount={async (id) => {
+                  try {
+                    const updated = await window.cliforge.accounts.refreshProfile(id);
+                    await refreshAll();
+                    pushToast(`Refreshed ${updated.displayName}`, {
+                      detail: `${updated.handle} • Profile picture & stats synced.`,
+                      tone: 'success',
+                    });
+                  } catch (err) {
+                    pushToast('Profile refresh failed', { detail: cleanErrorMessage(err), tone: 'error' });
+                  }
                 }}
                 onConnectPostiz={async (apiKey, baseUrl) => {
                   const imported = await window.cliforge.accounts.connectPostiz(apiKey, baseUrl);
@@ -501,11 +542,13 @@ export default function App() {
                   pushToast('Encrypted credentials saved', { tone: 'success' });
                 }}
                 onInstallYtDlp={handleInstallYtDlp}
+                onInstallDeno={handleInstallDeno}
                 onRefreshBinaries={async () => {
                   setBinaries(await window.cliforge.binaries.status());
                   pushToast('Re-scanned local binaries', { tone: 'info' });
                 }}
                 installingYtDlp={installingYtDlp}
+                installingDeno={installingDeno}
               />
             )}
           </main>
