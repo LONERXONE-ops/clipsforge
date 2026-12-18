@@ -20,13 +20,22 @@ jobs:
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm install --no-audit --no-fund --ignore-scripts
 
-      - name: Ensure media and desktop binaries
+      - name: Ensure media and desktop binaries (with retry)
         shell: pwsh
         run: |
-          if (Test-Path node_modules/esbuild/install.js) { node node_modules/esbuild/install.js }
-          if (Test-Path node_modules/ffmpeg-static/install.js) { node node_modules/ffmpeg-static/install.js }
+          function Invoke-WithRetry([scriptblock]$Action, [string]$Label) {
+            for ($i = 1; $i -le 3; $i++) {
+              & $Action
+              if ($LASTEXITCODE -eq 0) { return }
+              Write-Warning "$Label failed (attempt $i/3), retrying in 5s..."
+              Start-Sleep -Seconds 5
+            }
+            throw "$Label failed after 3 attempts"
+          }
+          if (Test-Path node_modules/esbuild/install.js) { Invoke-WithRetry { node node_modules/esbuild/install.js } 'esbuild' }
+          if (Test-Path node_modules/ffmpeg-static/install.js) { Invoke-WithRetry { node node_modules/ffmpeg-static/install.js } 'ffmpeg-static' }
 
       - name: Typecheck
         run: npm run typecheck

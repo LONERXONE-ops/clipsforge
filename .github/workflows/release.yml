@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v1.1.0)'
+        description: 'Release tag (e.g. v2.3.0)'
         required: false
 
 permissions:
@@ -27,14 +27,23 @@ jobs:
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm install --no-audit --no-fund --ignore-scripts
 
-      - name: Ensure binary postinstall scripts
+      - name: Ensure binary postinstall scripts (with retry)
         shell: pwsh
         run: |
-          if (Test-Path node_modules/esbuild/install.js) { node node_modules/esbuild/install.js }
-          if (Test-Path node_modules/ffmpeg-static/install.js) { node node_modules/ffmpeg-static/install.js }
-          if (Test-Path node_modules/electron/install.js) { node node_modules/electron/install.js }
+          function Invoke-WithRetry([scriptblock]$Action, [string]$Label) {
+            for ($i = 1; $i -le 3; $i++) {
+              & $Action
+              if ($LASTEXITCODE -eq 0) { return }
+              Write-Warning "$Label failed (attempt $i/3), retrying in 5s..."
+              Start-Sleep -Seconds 5
+            }
+            throw "$Label failed after 3 attempts"
+          }
+          if (Test-Path node_modules/esbuild/install.js) { Invoke-WithRetry { node node_modules/esbuild/install.js } 'esbuild' }
+          if (Test-Path node_modules/ffmpeg-static/install.js) { Invoke-WithRetry { node node_modules/ffmpeg-static/install.js } 'ffmpeg-static' }
+          if (Test-Path node_modules/electron/install.js) { Invoke-WithRetry { node node_modules/electron/install.js } 'electron' }
 
       - name: Typecheck & Build
         run: |
@@ -47,12 +56,18 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          npx electron-builder --win --x64 --dir --publish never
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npx electron-builder --win nsis --x64 --publish never --prepackaged release/win-unpacked
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npx electron-builder --win portable --x64 --publish never --prepackaged release/win-unpacked
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          function Invoke-WithRetry([scriptblock]$Action, [string]$Label) {
+            for ($i = 1; $i -le 3; $i++) {
+              & $Action
+              if ($LASTEXITCODE -eq 0) { return }
+              Write-Warning "$Label failed (attempt $i/3), retrying in 8s..."
+              Start-Sleep -Seconds 8
+            }
+            throw "$Label failed after 3 attempts"
+          }
+          Invoke-WithRetry { npx electron-builder --win --x64 --dir --publish never } 'electron-builder dir'
+          Invoke-WithRetry { npx electron-builder --win nsis --x64 --publish never --prepackaged release/win-unpacked } 'electron-builder nsis'
+          Invoke-WithRetry { npx electron-builder --win portable --x64 --publish never --prepackaged release/win-unpacked } 'electron-builder portable'
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
