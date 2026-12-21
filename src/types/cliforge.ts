@@ -279,6 +279,9 @@ export interface BinaryDiagnostic {
 export interface BinaryStatus {
   ytDlpInstalled: boolean;
   ytDlpVersion: string | null;
+  ytDlpLatestVersion: string | null;
+  ytDlpUpdateAvailable: boolean;
+  ytDlpCheckedAt: string | null;
   ytDlpPath: string;
   ytDlpSource: 'managed' | 'system' | 'missing';
   ytDlpNote: string | null;
@@ -295,6 +298,13 @@ export interface BinaryStatus {
   clipsAiInstalled: boolean;
   hasNvidiaGpu: boolean;
   issues: BinaryDiagnostic[];
+}
+
+export interface YtDlpInstallResult {
+  status: BinaryStatus;
+  outcome: 'installed' | 'updated' | 'already_latest';
+  previousVersion: string | null;
+  currentVersion: string | null;
 }
 
 export interface ReleaseAsset {

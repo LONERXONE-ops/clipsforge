@@ -2,6 +2,18 @@
 
 All notable changes to **Cliforge** are documented here. Every tagged release automatically builds and publishes Windows installers to [GitHub Releases](https://github.com/LONERXONE-ops/clipsforge/releases).
 
+## [v2.7.1] - 2026-12-21
+
+### Critical Fixes
+- **Fixed False `"JavaScript runtime needed"` Error & Outdated `"Settings → Media Binaries"` Label (`errors.ts`, `ytdlp.ts`):**
+  - Previously, when `yt-dlp` timed out or failed with empty stderr, Node's `Command failed: yt-dlp.exe --js-runtimes ...` message falsely tripped the `--js-runtimes` error check even when Node.js was installed and verified—and told users to open `Settings → Media Binaries` (renamed to **Settings → System & Binaries** in `v2.7.0`).
+  - Removed the false-positive `--js-runtimes` CLI-flag match, added a dedicated timeout handler and clean YouTube bot/rate-limit diagnostics, updated all Settings navigation hints to **`Settings → System & Binaries`**, and added `--force-ipv4` + `--socket-timeout 20` + `windowsHide: true` to `yt-dlp`.
+- **Single-Pass `yt-dlp` Ingest (2× Faster & Half the YouTube Requests) (`ytdlp.ts`, `pipeline.ts`):**
+  - Eliminated the redundant 45-second `probeUrl()` pre-pass that caused cold-start timeouts and doubled YouTube requests. Video metadata (`title`, `channel`, `duration`, `thumbnail`) and the MP4 download now run in **one single `yt-dlp` process** using `--no-simulate --print before_dl:...` + `--write-info-json` + local `ffprobe` duration fallback.
+- **Fixed `yt-dlp` Endless `"Update"` Loop (`binaries.ts`, `main.ts`, `preload.ts`, `SettingsPage.tsx`, `App.tsx`):**
+  - Added a fast ~1s IPv4 `HEAD` check against GitHub Releases (`checkLatestYtDlpVersion` / `binaries:checkYtDlpUpdate`) and a download mutex so `yt-dlp` never re-downloads 22+ MB when you are already on the latest version (e.g., `2026.12.12`).
+  - Replaced the misleading always-blue `Update yt-dlp` button with accurate states: **`yt-dlp Up to Date`** / **`Check Update`** when current, and **`Update yt-dlp → <version>`** only when a newer release actually exists.
+
 ## [v2.7.0] - 2026-12-21
 
 ### Critical Fixes

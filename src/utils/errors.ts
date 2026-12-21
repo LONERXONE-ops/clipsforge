@@ -54,27 +54,46 @@ export function parseStructuredError(
     };
   }
 
-  // 2. yt-dlp Missing JS Runtime (EJS / Deno / Node)
-  if (lower.includes('no supported javascript runtime') || lower.includes('--js-runtimes') || lower.includes('wiki/ejs')) {
+  // 2. yt-dlp Missing JS Runtime (EJS / Deno / Node) — NEVER match "--js-runtimes" in a failed CLI command string!
+  if (
+    lower.includes('no supported javascript runtime') ||
+    lower.includes('javascript runtime could not be found') ||
+    lower.includes('wiki/ejs')
+  ) {
     return {
       title: 'JavaScript runtime needed for YouTube extraction',
       summary: 'Modern yt-dlp requires a JavaScript runtime (Node.js or Deno) to unlock all YouTube video formats.',
-      fixHint: 'Go to Settings → Media Binaries to verify Node.js or click "Install Deno", then click Retry.',
+      fixHint: 'Go to Settings → System & Binaries to verify Node.js or click "Install Deno", then click Retry.',
       rawDetail: cleaned,
     };
   }
 
   // 3. YouTube Bot Check / Age Restriction
-  if (lower.includes('confirm you') || lower.includes('not a bot') || lower.includes('confirm your age')) {
+  if (
+    lower.includes('confirm you') ||
+    lower.includes('not a bot') ||
+    lower.includes('confirm your age') ||
+    lower.includes('sign in to confirm')
+  ) {
     return {
       title: 'YouTube requested sign-in verification',
-      summary: 'YouTube asked to verify this session or flagged this video as age-restricted.',
-      fixHint: 'Try another public video, wait a few minutes before retrying, or import a downloaded MP4 directly.',
+      summary: 'YouTube temporarily flagged anonymous downloads from this network or marked this video as age-restricted.',
+      fixHint: 'Wait 1–2 minutes and click Retry, try another public video, or import a local MP4 file directly.',
       rawDetail: cleaned,
     };
   }
 
-  // 4. Private / Unavailable / Members-Only Video
+  // 4. Request / Process Timeout
+  if (lower.includes('timed out') || lower.includes('timeout') || lower.includes('etimedout')) {
+    return {
+      title: 'Video download request timed out',
+      summary: 'The remote server did not respond in time while fetching this video.',
+      fixHint: 'Check your internet connection or VPN, then click Retry Download.',
+      rawDetail: cleaned,
+    };
+  }
+
+  // 5. Private / Unavailable / Members-Only Video
   if (
     lower.includes('video unavailable') ||
     lower.includes('private video') ||
@@ -89,7 +108,7 @@ export function parseStructuredError(
     };
   }
 
-  // 5. Invalid / Unsupported URL
+  // 6. Invalid / Unsupported URL
   if (lower.includes('is not a valid url') || lower.includes('unsupported url')) {
     return {
       title: 'Video link not recognized',
@@ -99,18 +118,18 @@ export function parseStructuredError(
     };
   }
 
-  // 6. yt-dlp Not Installed
+  // 7. yt-dlp Not Installed
   if ((lower.includes('enoent') && lower.includes('yt-dlp')) || lower.includes('yt-dlp not found')) {
     return {
       title: 'yt-dlp downloader not installed yet',
       summary: 'Cliforge uses yt-dlp to download source videos from YouTube and Twitch.',
-      fixHint: 'Click "Install yt-dlp" in Overview or Settings → Media Binaries.',
+      fixHint: 'Open Settings → System & Binaries and click "Install yt-dlp" or "Locate .exe".',
       rawDetail: cleaned,
     };
   }
 
-  // 7. FFmpeg Render Error
-  if (lower.includes('ffmpeg')) {
+  // 8. FFmpeg Render Error (skip raw command lines that merely pass --ffmpeg-location)
+  if (lower.includes('ffmpeg') && !lower.includes('--ffmpeg-location')) {
     return {
       title: 'Video rendering failed in FFmpeg',
       summary: 'FFmpeg could not encode this clip with the current trim or layout settings.',
@@ -119,7 +138,7 @@ export function parseStructuredError(
     };
   }
 
-  // 8. OAuth Client ID Not Configured
+  // 9. OAuth Client ID Not Configured
   if (lower.includes('client id not configured') || lower.includes('client key not configured')) {
     return {
       title: 'OAuth API credentials not configured yet',
@@ -129,12 +148,11 @@ export function parseStructuredError(
     };
   }
 
-  // 9. Network / Offline / DNS Errors
+  // 10. Network / Offline / DNS Errors
   if (
     lower.includes('fetch failed') ||
     lower.includes('enotfound') ||
     lower.includes('econnreset') ||
-    lower.includes('etimedout') ||
     lower.includes('unable to download webpage') ||
     lower.includes('getaddrinfo')
   ) {
@@ -142,6 +160,16 @@ export function parseStructuredError(
       title: 'Network connection unavailable',
       summary: 'Cliforge could not reach the remote server while completing this request.',
       fixHint: 'Check your internet connection or VPN, then click Retry.',
+      rawDetail: cleaned,
+    };
+  }
+
+  // 11. Raw execFile "Command failed: <path> ..." without stderr
+  if (lower.startsWith('command failed:') && lower.includes('yt-dlp')) {
+    return {
+      title: 'yt-dlp could not complete the request',
+      summary: 'The video downloader exited before finishing (typically a temporary timeout or YouTube connection drop).',
+      fixHint: 'Click Retry Download, or inspect Show technical details below if the issue persists.',
       rawDetail: cleaned,
     };
   }

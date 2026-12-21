@@ -30,10 +30,19 @@ export interface DownloadProgressInfo {
   totalBytes: number;
 }
 
+export interface YtDlpBinaryActionResult {
+  path: string;
+  outcome: 'installed' | 'updated' | 'already_latest';
+  previousVersion: string | null;
+  currentVersion: string | null;
+}
+
 export class BinaryManager {
   private binDir: string;
   private metaPath: string;
   private customYtDlpPath: string | null = null;
+  private latestYtDlpCache: { version: string; checkedAt: string; ts: number } | null = null;
+  private ytDlpDownloadPromise: Promise<YtDlpBinaryActionResult> | null = null;
 
   constructor(userDataDir: string) {
     this.binDir = path.join(userDataDir, 'bin');
@@ -486,9 +495,21 @@ export class BinaryManager {
       });
     }
 
+    const latestVersion = this.latestYtDlpCache?.version ?? null;
+    const ytDlpUpdateAvailable = Boolean(
+      ytDlpInstalled &&
+        latestVersion &&
+        ytDlpVersion &&
+        /^\d{4}\./.test(ytDlpVersion) &&
+        ytDlpVersion !== latestVersion,
+    );
+
     return {
       ytDlpInstalled,
       ytDlpVersion,
+      ytDlpLatestVersion: latestVersion,
+      ytDlpUpdateAvailable,
+      ytDlpCheckedAt: this.latestYtDlpCache?.checkedAt ?? null,
       ytDlpPath: resolvedYt.path ?? this.getManagedYtDlpPath(),
       ytDlpSource: resolvedYt.source,
       ytDlpNote,
@@ -508,40 +529,138 @@ export class BinaryManager {
     };
   }
 
-  async installOrUpdateYtDlp(onProgress?: (info: DownloadProgressInfo) => void): Promise<string> {
-    const targetPath = this.getManagedYtDlpPath();
-    const tmpPath = `${targetPath}.download`;
-    const url =
-      process.platform === 'win32'
-        ? 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe'
-        : 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp';
-
-    await this.downloadFileWithRetry(url, tmpPath, onProgress);
-
-    if (process.platform !== 'win32') {
-      fs.chmodSync(tmpPath, 0o755);
+  /**
+   * Lightweight IPv4 HEAD check against GitHub Releases redirect (`.../releases/tag/YYYY.MM.DD`)
+   * with zero API rate limits and zero binary download.
+   */
+  async checkLatestYtDlpVersion(force = false): Promise<{ latestVersion: string | null; checkedAt: string }> {
+    const now = Date.now();
+    if (!force && this.latestYtDlpCache && now - this.latestYtDlpCache.ts < 30 * 60_000) {
+      return { latestVersion: this.latestYtDlpCache.version, checkedAt: this.latestYtDlpCache.checkedAt };
     }
 
-    // Replace existing binary safely on Windows
-    try {
-      if (fs.existsSync(targetPath)) fs.unlinkSync(targetPath);
-      fs.renameSync(tmpPath, targetPath);
-    } catch {
-      fs.copyFileSync(tmpPath, targetPath);
+    const fetchTag = (preferIpv4: boolean): Promise<string | null> =>
+      new Promise((resolve) => {
+        const req = https.request(
+          'https://github.com/yt-dlp/yt-dlp/releases/latest',
+          {
+            method: 'HEAD',
+            headers: { 'User-Agent': 'Cliforge/2.7' },
+            ...(preferIpv4 ? { family: 4 } : {}),
+          },
+          (res) => {
+            res.resume();
+            const loc = String(res.headers.location || '');
+            const match = loc.match(/\/tag\/([^/?#]+)/i);
+            resolve(match ? decodeURIComponent(match[1]).replace(/^v/i, '').trim() : null);
+          },
+        );
+        req.setTimeout(25_000, () => {
+          req.destroy();
+          resolve(null);
+        });
+        req.on('error', () => resolve(null));
+        req.end();
+      });
+
+    let tag = await fetchTag(true);
+    if (!tag) tag = await fetchTag(false);
+
+    const checkedAt = new Date().toISOString();
+    if (tag) {
+      this.latestYtDlpCache = { version: tag, checkedAt, ts: Date.now() };
+    }
+    return { latestVersion: tag ?? this.latestYtDlpCache?.version ?? null, checkedAt };
+  }
+
+  async checkYtDlpUpdate(): Promise<BinaryStatus> {
+    await this.checkLatestYtDlpVersion(true);
+    return this.getStatus();
+  }
+
+  async installOrUpdateYtDlp(
+    onProgress?: (info: DownloadProgressInfo) => void,
+    options?: { force?: boolean },
+  ): Promise<YtDlpBinaryActionResult> {
+    if (this.ytDlpDownloadPromise) {
+      return this.ytDlpDownloadPromise;
+    }
+
+    const run = async (): Promise<YtDlpBinaryActionResult> => {
+      const targetPath = this.getManagedYtDlpPath();
+      const existing = await this.resolveYtDlpWithSource();
+      let previousVersion: string | null = null;
+      if (existing.path) {
+        const probed = await this.probeYtDlpVersion(existing.path);
+        previousVersion = probed.version;
+      }
+
+      // Check GitHub's latest release tag first so we NEVER wastefully re-download 22+ MB when already up to date!
+      if (!options?.force && existing.path && previousVersion && /^\d{4}\./.test(previousVersion)) {
+        const { latestVersion } = await this.checkLatestYtDlpVersion(true);
+        if (latestVersion && previousVersion === latestVersion) {
+          return {
+            path: existing.path,
+            outcome: 'already_latest',
+            previousVersion,
+            currentVersion: previousVersion,
+          };
+        }
+      }
+
+      const tmpPath = `${targetPath}.download`;
+      const url =
+        process.platform === 'win32'
+          ? 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe'
+          : 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp';
+
+      await this.downloadFileWithRetry(url, tmpPath, onProgress);
+
+      if (process.platform !== 'win32') {
+        fs.chmodSync(tmpPath, 0o755);
+      }
+
+      // Replace existing binary safely on Windows
       try {
-        if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+        if (fs.existsSync(targetPath)) fs.unlinkSync(targetPath);
+        fs.renameSync(tmpPath, targetPath);
+      } catch {
+        fs.copyFileSync(tmpPath, targetPath);
+        try {
+          if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+        } catch {
+          /* ignore */
+        }
+      }
+
+      // Clear version cache and immediately probe + write fresh yt-dlp.meta.json
+      try {
+        if (fs.existsSync(this.metaPath)) fs.unlinkSync(this.metaPath);
       } catch {
         /* ignore */
       }
-    }
 
-    // Clear version cache so getStatus probes the newly installed version cleanly
-    try {
-      if (fs.existsSync(this.metaPath)) fs.unlinkSync(this.metaPath);
-    } catch {
-      /* ignore */
-    }
-    return targetPath;
+      const verified = await this.probeYtDlpVersion(targetPath);
+      if (verified.version && /^\d{4}\./.test(verified.version)) {
+        this.latestYtDlpCache = {
+          version: verified.version,
+          checkedAt: new Date().toISOString(),
+          ts: Date.now(),
+        };
+      }
+
+      return {
+        path: targetPath,
+        outcome: previousVersion ? 'updated' : 'installed',
+        previousVersion,
+        currentVersion: verified.version,
+      };
+    };
+
+    this.ytDlpDownloadPromise = run().finally(() => {
+      this.ytDlpDownloadPromise = null;
+    });
+    return this.ytDlpDownloadPromise;
   }
 
   /**

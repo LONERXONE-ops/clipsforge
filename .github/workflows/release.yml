@@ -82,10 +82,9 @@ jobs:
             - **`Cliforge-Portable-*.exe`** — Single-file portable app you can run or share immediately without installing.
 
             ### Highlights
-            - **Fixed Clipped Dropdowns Globally (`SelectDropdown` Portal):** All dropdowns now render via `createPortal` into `document.body` with `position: fixed`, viewport clamping, and automatic upward flip so menus never get buried behind cards or modals.
-            - **Root-Cause `yt-dlp` Detection & Installer Fix:** Solved Windows cold-start `yt-dlp --version` timeouts with `yt-dlp.meta.json` caching + `30s` probe timeout, switched downloads to IPv4-preferred retry streaming (`family: 4`) with live `%`/MB progress, auto-cleaned stale 0-byte `.download` files, and added **`Locate yt-dlp.exe`** offline import + structured diagnostics.
-            - **Categorized Settings Workspace:** Crisp underline category tabs (**Appearance**, **Clipping & AI**, **Automation & Storage**, **System & Binaries**), context-aware header controls (no misplaced `Save Changes` on System & Binaries), and structured **Required** vs **Optional** tool lists with 1-click fixes.
-            - **Crisp Desktop Geometry:** Replaced pervasive pill/bubble buttons across Analytics, Clip Studio, Accounts, Scheduler, Ingest, and Updates with unified `.cf-seg-track` segmented controls and `rounded-lg` buttons, reserving pill chips strictly for hashtags and micro-badges.
+            - **Fixed False `"JavaScript runtime needed"` Error & Single-Pass `yt-dlp` Ingest:** Removed false-positive CLI flag matching in `errors.ts`, updated all error hints to **Settings → System & Binaries**, added `--force-ipv4` + `windowsHide: true`, and merged metadata probing + downloading into one single `yt-dlp` pass (eliminating 45s probe timeouts and cutting YouTube requests in half).
+            - **Eliminated `yt-dlp` Endless `"Update"` Re-Downloads:** Added fast IPv4 GitHub release tag checking (`Check Update`) + download mutex so Cliforge accurately shows **`Up to date`** instead of re-downloading 22+ MB of the same version, and only prompts **`Update → <version>`** when a newer `yt-dlp` release actually exists.
+            - **Portal Dropdowns & Categorized Settings (`v2.7.0`+):** Non-clipping `createPortal` dropdowns, categorized Settings underline tabs with context-aware headers, cached `yt-dlp` version probing (`yt-dlp.meta.json`), and refined desktop segmented controls.
           files: |
             release/Cliforge-Setup-*.exe
             release/Cliforge-Portable-*.exe

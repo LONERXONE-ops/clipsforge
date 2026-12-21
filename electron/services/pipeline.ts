@@ -83,25 +83,11 @@ export class PipelineOrchestrator {
     fallbackCaption: CaptionStyle,
   ): Promise<void> {
     try {
-      this.log(`Probing source metadata via yt-dlp: ${params.url}`, 'info', sourceId);
-      const meta = await this.ytdlp.probeUrl(params.url);
-
-      this.db.updateSource(sourceId, {
-        platform: meta.platform,
-        title: meta.title,
-        channelName: meta.channelName,
-        channelUrl: meta.channelUrl,
-        durationSec: meta.durationSec,
-        thumbnailUrl: meta.thumbnailUrl,
-        status: 'downloading',
-        progress: 10,
-      });
-      this.emit({ type: 'source_update', id: sourceId, progress: 10, timestamp: new Date().toISOString() });
-
       const rootDir = this.getOutputRoot();
-      this.log(`Downloading "${meta.title}"...`, 'info', sourceId);
+      this.log(`Connecting to source via yt-dlp (single-pass download): ${params.url}`, 'info', sourceId);
       let lastMappedPct = -1;
       let lastEmitTs = 0;
+
       const downloaded = await this.ytdlp.downloadSource(
         params.url,
         sourceId,
@@ -117,9 +103,33 @@ export class PipelineOrchestrator {
           }
         },
         (msg, lvl) => this.log(msg, lvl ?? 'info', sourceId),
+        (meta) => {
+          this.db.updateSource(sourceId, {
+            platform: meta.platform,
+            title: meta.title,
+            channelName: meta.channelName,
+            channelUrl: meta.channelUrl,
+            durationSec: meta.durationSec,
+            thumbnailUrl: meta.thumbnailUrl,
+            status: 'downloading',
+            progress: Math.max(10, lastMappedPct),
+          });
+          this.emit({ type: 'source_update', id: sourceId, progress: Math.max(10, lastMappedPct), timestamp: new Date().toISOString() });
+          this.log(`Downloading "${meta.title}"...`, 'info', sourceId);
+        },
       );
 
       this.db.updateSource(sourceId, {
+        ...(downloaded.meta
+          ? {
+              platform: downloaded.meta.platform,
+              title: downloaded.meta.title,
+              channelName: downloaded.meta.channelName,
+              channelUrl: downloaded.meta.channelUrl,
+              durationSec: downloaded.meta.durationSec,
+              thumbnailUrl: downloaded.meta.thumbnailUrl,
+            }
+          : {}),
         localVideoPath: downloaded.videoPath,
         transcriptPath: downloaded.transcriptPath,
         status: 'analyzing',

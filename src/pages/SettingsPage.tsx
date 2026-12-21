@@ -30,11 +30,13 @@ interface SettingsPageProps {
   onConsumeInitialSection?: () => void;
   onSaveSettings: (patch: Partial<AppSettings>) => Promise<void>;
   onSaveSecrets: (payload: Record<string, string>) => Promise<void>;
-  onInstallYtDlp: () => Promise<void>;
+  onInstallYtDlp: (force?: boolean) => Promise<void>;
+  onCheckYtDlpUpdate: () => Promise<void>;
   onInstallDeno: () => Promise<void>;
   onLocateYtDlp: () => Promise<void>;
   onRefreshBinaries: () => Promise<void>;
   installingYtDlp: boolean;
+  checkingYtDlpUpdate: boolean;
   installingDeno: boolean;
   binaryDownloadProgress: { id: string; pct: number; message: string } | null;
   binaryError: string | null;
@@ -81,10 +83,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onSaveSettings,
   onSaveSecrets,
   onInstallYtDlp,
+  onCheckYtDlpUpdate,
   onInstallDeno,
   onLocateYtDlp,
   onRefreshBinaries,
   installingYtDlp,
+  checkingYtDlpUpdate,
   installingDeno,
   binaryDownloadProgress,
   binaryError,
@@ -220,6 +224,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     { id: 'binaries', label: 'System & Binaries', icon: Wrench, badge: issueCount > 0 ? issueCount : undefined },
   ];
 
+  const ytDlpUpToDate = Boolean(
+    binaries?.ytDlpInstalled &&
+      binaries.ytDlpLatestVersion &&
+      !binaries.ytDlpUpdateAvailable,
+  );
+
   // Context-aware header actions: Save Changes ONLY appears on form-based customization tabs!
   const headerActions =
     section === 'binaries' ? (
@@ -227,31 +237,47 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         <button
           type="button"
           onClick={() => void handleRescan()}
-          disabled={rescanning}
+          disabled={rescanning || installingYtDlp}
           className="cf-btn-secondary h-9 px-3.5 rounded-lg text-xs flex items-center gap-2 cursor-pointer"
         >
           <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${rescanning ? 'animate-spin text-[#2563eb]' : ''}`} />
           <span>{rescanning ? 'Scanning...' : 'Re-Scan'}</span>
         </button>
-        <button
-          type="button"
-          onClick={() => void onInstallYtDlp()}
-          disabled={installingYtDlp || installingDeno}
-          className="cf-btn-primary h-9 px-4 rounded-lg text-xs flex items-center gap-2 cursor-pointer"
-        >
-          {installingYtDlp ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-          ) : (
-            <Download className="w-3.5 h-3.5 shrink-0" />
-          )}
-          <span>
-            {installingYtDlp
-              ? `Downloading${binaryDownloadProgress?.id === 'ytdlp' ? ` ${binaryDownloadProgress.pct}%` : '...'}`
-              : binaries?.ytDlpInstalled
-                ? 'Update yt-dlp'
-                : 'Install yt-dlp'}
-          </span>
-        </button>
+        {!binaries?.ytDlpInstalled || binaries.ytDlpUpdateAvailable ? (
+          <button
+            type="button"
+            onClick={() => void onInstallYtDlp(false)}
+            disabled={installingYtDlp || installingDeno}
+            className="cf-btn-primary h-9 px-4 rounded-lg text-xs flex items-center gap-2 cursor-pointer"
+          >
+            {installingYtDlp ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+            ) : (
+              <Download className="w-3.5 h-3.5 shrink-0" />
+            )}
+            <span>
+              {installingYtDlp
+                ? `Downloading${binaryDownloadProgress?.id === 'ytdlp' ? ` ${binaryDownloadProgress.pct}%` : '...'}`
+                : binaries?.ytDlpUpdateAvailable
+                  ? `Update yt-dlp → ${binaries.ytDlpLatestVersion}`
+                  : 'Install yt-dlp'}
+            </span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => void onCheckYtDlpUpdate()}
+            disabled={checkingYtDlpUpdate || installingYtDlp || installingDeno}
+            className="cf-btn-secondary h-9 px-3.5 rounded-lg text-xs flex items-center gap-2 cursor-pointer"
+          >
+            {checkingYtDlpUpdate ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2563eb] shrink-0" />
+            ) : (
+              <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 ${ytDlpUpToDate ? 'text-[#16a34a]' : 'text-[var(--cf-text-muted)]'}`} />
+            )}
+            <span>{checkingYtDlpUpdate ? 'Checking...' : ytDlpUpToDate ? 'yt-dlp Up to Date' : 'Check yt-dlp Update'}</span>
+          </button>
+        )}
       </div>
     ) : isFormSection ? (
       <button
@@ -275,9 +301,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       role: 'Downloads YouTube & Twitch videos and syncs public channel metrics.',
       ok: Boolean(binaries?.ytDlpInstalled),
       statusLabel: binaries?.ytDlpInstalled
-        ? binaries.ytDlpVersion || 'Ready'
+        ? ytDlpUpToDate
+          ? `${binaries.ytDlpVersion || 'Ready'} • Up to date`
+          : binaries.ytDlpUpdateAvailable
+            ? `${binaries.ytDlpVersion} → ${binaries.ytDlpLatestVersion}`
+            : binaries.ytDlpVersion || 'Ready'
         : 'Missing',
-      tone: (binaries?.ytDlpInstalled ? 'success' : 'warn') as 'success' | 'warn' | 'danger' | 'neutral',
+      tone: (!binaries?.ytDlpInstalled
+        ? 'warn'
+        : binaries.ytDlpUpdateAvailable
+          ? 'royal'
+          : 'success') as 'success' | 'warn' | 'danger' | 'royal' | 'neutral',
       meta: binaries?.ytDlpInstalled
         ? `${binaries.ytDlpSource === 'managed' ? 'Cliforge Managed' : 'System PATH'} • ${binaries.ytDlpPath}`
         : binaries?.ytDlpNote || 'Not installed yet — click Install yt-dlp or Locate existing .exe',
@@ -293,15 +327,42 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <FolderSearch className="w-3.5 h-3.5 shrink-0" />
             <span>Locate .exe</span>
           </button>
-          <button
-            type="button"
-            onClick={() => void onInstallYtDlp()}
-            disabled={installingYtDlp || installingDeno}
-            className={`${binaries?.ytDlpInstalled ? 'cf-btn-secondary' : 'cf-btn-primary'} h-8 px-3 rounded-lg text-[11px] flex items-center gap-1.5 cursor-pointer`}
-          >
-            {installingYtDlp ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
-            <span>{binaries?.ytDlpInstalled ? 'Update' : 'Install'}</span>
-          </button>
+          {!binaries?.ytDlpInstalled ? (
+            <button
+              type="button"
+              onClick={() => void onInstallYtDlp(false)}
+              disabled={installingYtDlp || installingDeno}
+              className="cf-btn-primary h-8 px-3 rounded-lg text-[11px] flex items-center gap-1.5 cursor-pointer"
+            >
+              {installingYtDlp ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+              <span>{installingYtDlp ? 'Installing...' : 'Install'}</span>
+            </button>
+          ) : binaries.ytDlpUpdateAvailable ? (
+            <button
+              type="button"
+              onClick={() => void onInstallYtDlp(false)}
+              disabled={installingYtDlp || installingDeno}
+              className="cf-btn-primary h-8 px-3 rounded-lg text-[11px] flex items-center gap-1.5 cursor-pointer"
+            >
+              {installingYtDlp ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+              <span>{installingYtDlp ? 'Updating...' : `Update to ${binaries.ytDlpLatestVersion}`}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void onCheckYtDlpUpdate()}
+              disabled={checkingYtDlpUpdate || installingYtDlp || installingDeno}
+              className="cf-btn-secondary h-8 px-3 rounded-lg text-[11px] flex items-center gap-1.5 cursor-pointer"
+              title="Checks GitHub Releases for a newer yt-dlp version without re-downloading"
+            >
+              {checkingYtDlpUpdate ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2563eb]" />
+              ) : (
+                <RefreshCw className="w-3.5 h-3.5" />
+              )}
+              <span>{checkingYtDlpUpdate ? 'Checking...' : 'Check Update'}</span>
+            </button>
+          )}
         </div>
       ),
     },

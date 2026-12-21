@@ -14,6 +14,7 @@ import type {
   SourceVideo,
   UpdateCheckResult,
   WatchlistChannel,
+  YtDlpInstallResult,
 } from '../src/types/cliforge';
 
 const cliforgeApi = {
@@ -35,7 +36,8 @@ const cliforgeApi = {
   },
   binaries: {
     status: (): Promise<BinaryStatus> => ipcRenderer.invoke('binaries:status'),
-    installYtDlp: (): Promise<BinaryStatus> => ipcRenderer.invoke('binaries:installYtDlp'),
+    checkYtDlpUpdate: (): Promise<BinaryStatus> => ipcRenderer.invoke('binaries:checkYtDlpUpdate'),
+    installYtDlp: (force?: boolean): Promise<YtDlpInstallResult> => ipcRenderer.invoke('binaries:installYtDlp', force),
     installDeno: (): Promise<BinaryStatus> => ipcRenderer.invoke('binaries:installDeno'),
     locateYtDlp: (): Promise<BinaryStatus | null> => ipcRenderer.invoke('binaries:locateYtDlp'),
     openBinFolder: (): Promise<void> => ipcRenderer.invoke('binaries:openBinFolder'),

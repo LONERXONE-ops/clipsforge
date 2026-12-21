@@ -42,6 +42,7 @@ export default function App() {
   const [logs, setLogs] = useState<PipelineEvent[]>([]);
   const [syncing, setSyncing] = useState(false);
   const [installingYtDlp, setInstallingYtDlp] = useState(false);
+  const [checkingYtDlpUpdate, setCheckingYtDlpUpdate] = useState(false);
   const [installingDeno, setInstallingDeno] = useState(false);
   const [binaryDownloadProgress, setBinaryDownloadProgress] = useState<{ id: string; pct: number; message: string } | null>(null);
   const [binaryError, setBinaryError] = useState<string | null>(null);
@@ -304,17 +305,31 @@ export default function App() {
     setActiveTab('settings');
   }, []);
 
-  const handleInstallYtDlp = async () => {
+  const handleInstallYtDlp = async (force = false) => {
     setInstallingYtDlp(true);
     setBinaryError(null);
-    setBinaryDownloadProgress({ id: 'ytdlp', pct: 0, message: 'Connecting to GitHub Releases for yt-dlp...' });
+    setBinaryDownloadProgress({ id: 'ytdlp', pct: 0, message: 'Checking latest yt-dlp version on GitHub...' });
     try {
-      const status = await window.cliforge.binaries.installYtDlp();
-      setBinaries(status);
-      pushToast(`yt-dlp ${status.ytDlpVersion || ''} ready`, {
-        detail: status.ytDlpPath,
-        tone: 'success',
-      });
+      const result = await window.cliforge.binaries.installYtDlp(force);
+      setBinaries(result.status);
+      if (result.outcome === 'already_latest') {
+        pushToast(`yt-dlp is already up to date (${result.currentVersion || ''})`, {
+          detail: 'No download needed — you already have the latest yt-dlp release installed.',
+          tone: 'success',
+        });
+      } else if (result.outcome === 'updated') {
+        pushToast(`Updated yt-dlp to ${result.currentVersion || ''}`, {
+          detail: result.previousVersion
+            ? `Upgraded from ${result.previousVersion} → ${result.currentVersion}`
+            : result.status.ytDlpPath,
+          tone: 'success',
+        });
+      } else {
+        pushToast(`yt-dlp ${result.currentVersion || ''} installed & ready`, {
+          detail: result.status.ytDlpPath,
+          tone: 'success',
+        });
+      }
     } catch (err) {
       const msg = cleanErrorMessage(err);
       setBinaryError(msg);
@@ -322,6 +337,35 @@ export default function App() {
     } finally {
       setInstallingYtDlp(false);
       setBinaryDownloadProgress(null);
+    }
+  };
+
+  const handleCheckYtDlpUpdate = async () => {
+    setCheckingYtDlpUpdate(true);
+    setBinaryError(null);
+    try {
+      const fresh = await window.cliforge.binaries.checkYtDlpUpdate();
+      setBinaries(fresh);
+      if (!fresh.ytDlpLatestVersion) {
+        pushToast('Could not reach GitHub to check yt-dlp version', {
+          detail: 'Your installed yt-dlp is verified and ready locally.',
+          tone: 'info',
+        });
+      } else if (fresh.ytDlpUpdateAvailable) {
+        pushToast(`yt-dlp ${fresh.ytDlpLatestVersion} is available`, {
+          detail: `Installed: ${fresh.ytDlpVersion} — click Update yt-dlp to upgrade.`,
+          tone: 'info',
+        });
+      } else {
+        pushToast(`yt-dlp is up to date (${fresh.ytDlpVersion || fresh.ytDlpLatestVersion})`, {
+          detail: 'No newer yt-dlp release is available on GitHub.',
+          tone: 'success',
+        });
+      }
+    } catch (err) {
+      pushToast('Update check failed', { detail: cleanErrorMessage(err), tone: 'error' });
+    } finally {
+      setCheckingYtDlpUpdate(false);
     }
   };
 
@@ -402,7 +446,7 @@ export default function App() {
         binaries={binaries}
         binaryDownloadPct={binaryDownloadProgress?.pct ?? null}
         updateAvailable={Boolean(updateInfo?.updateAvailable)}
-        currentVersion={updateInfo?.currentVersion ?? '2.7.0'}
+        currentVersion={updateInfo?.currentVersion ?? '2.7.1'}
       />
 
       {/* Inset Rounded Solid Main Canvas */}
@@ -769,6 +813,7 @@ export default function App() {
                   pushToast('Encrypted credentials saved', { tone: 'success' });
                 }}
                 onInstallYtDlp={handleInstallYtDlp}
+                onCheckYtDlpUpdate={handleCheckYtDlpUpdate}
                 onInstallDeno={handleInstallDeno}
                 onLocateYtDlp={handleLocateYtDlp}
                 onRefreshBinaries={async () => {
@@ -780,6 +825,7 @@ export default function App() {
                   );
                 }}
                 installingYtDlp={installingYtDlp}
+                checkingYtDlpUpdate={checkingYtDlpUpdate}
                 installingDeno={installingDeno}
                 binaryDownloadProgress={binaryDownloadProgress}
                 binaryError={binaryError}

@@ -266,6 +266,7 @@ function registerIpcHandlers(): void {
 
   // Binaries & System
   ipcMain.handle('binaries:status', () => binaries.getStatus());
+  ipcMain.handle('binaries:checkYtDlpUpdate', () => binaries.checkYtDlpUpdate());
   ipcMain.handle('binaries:openBinFolder', async () => {
     shell.openPath(binaries.getBinDir());
   });
@@ -286,26 +287,40 @@ function registerIpcHandlers(): void {
     });
     return st;
   });
-  ipcMain.handle('binaries:installYtDlp', async () => {
-    const p = await binaries.installOrUpdateYtDlp((info) => {
-      const mbDone = (info.receivedBytes / (1024 * 1024)).toFixed(1);
-      const mbTotal = info.totalBytes > 0 ? ` / ${(info.totalBytes / (1024 * 1024)).toFixed(1)} MB` : '';
-      emitToRenderer({
-        type: 'binary_download',
-        id: 'ytdlp',
-        progress: info.pct,
-        message: `Downloading yt-dlp... ${info.pct}% (${mbDone}${mbTotal})`,
-        timestamp: new Date().toISOString(),
-      });
-    });
+  ipcMain.handle('binaries:installYtDlp', async (_e, force?: boolean) => {
+    const result = await binaries.installOrUpdateYtDlp(
+      (info) => {
+        const mbDone = (info.receivedBytes / (1024 * 1024)).toFixed(1);
+        const mbTotal = info.totalBytes > 0 ? ` / ${(info.totalBytes / (1024 * 1024)).toFixed(1)} MB` : '';
+        emitToRenderer({
+          type: 'binary_download',
+          id: 'ytdlp',
+          progress: info.pct,
+          message: `Downloading yt-dlp... ${info.pct}% (${mbDone}${mbTotal})`,
+          timestamp: new Date().toISOString(),
+        });
+      },
+      { force: Boolean(force) },
+    );
     const status = await binaries.getStatus();
+    const logMsg =
+      result.outcome === 'already_latest'
+        ? `yt-dlp is already on the latest version (${result.currentVersion || status.ytDlpVersion || ''}).`
+        : result.outcome === 'updated'
+          ? `Updated yt-dlp from ${result.previousVersion || 'previous'} to ${result.currentVersion || status.ytDlpVersion || ''}.`
+          : `yt-dlp ${result.currentVersion || status.ytDlpVersion || ''} installed and verified at ${result.path}`;
     emitToRenderer({
       type: 'log',
       level: 'success',
-      message: `yt-dlp ${status.ytDlpVersion || ''} installed and verified at ${p}`,
+      message: logMsg,
       timestamp: new Date().toISOString(),
     });
-    return status;
+    return {
+      status,
+      outcome: result.outcome,
+      previousVersion: result.previousVersion,
+      currentVersion: result.currentVersion ?? status.ytDlpVersion,
+    };
   });
   ipcMain.handle('binaries:installDeno', async () => {
     const p = await binaries.installDenoRuntime((info) => {
