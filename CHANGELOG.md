@@ -2,6 +2,30 @@
 
 All notable changes to **Cliforge** are documented here. Every tagged release automatically builds and publishes Windows installers to [GitHub Releases](https://github.com/LONERXONE-ops/clipsforge/releases).
 
+## [v2.6.0] - 2026-12-21
+
+### Analytics Monitor Overhaul
+- **Redesigned Analytics Monitor (`AnalyticsMonitor.tsx`, `analytics.ts`, `database.ts`, `ytdlp.ts`):**
+  - Added `content_type` (`short` / `video` / `post`) and `duration_sec` tracking across YouTube OAuth (`contentDetails` ISO duration), TikTok OAuth, and public channel scrapes.
+  - **Smart Day-1 Hero Chart:** Segmented **`[By Upload | Views Trend | Followers]`** chart switcher that auto-defaults to **`By Upload`** when fewer than 2 days of snapshots exist (so brand-new accounts immediately see a clean comparison bar chart instead of a single floating dot).
+  - **Timing & Format Intelligence Card:** Tabbed **`[Best Days | Best Hours | Shorts vs Video]`** covering all 24 hours in 6 contiguous 4-hour blocks (zero dropped uploads), auto-defaulting to `Best Days` when public scrapes lack exact hourly timestamps, and comparing Shorts vs Long-Form counts, views, avg views, and engagement.
+  - **Interactive Video & Outlier Explorer:** Search, Format filter pills (`All` / `Shorts` / `Long-form`), sortable columns (`Views`, `Likes`, `Comments`, `Eng %`, `Date`), subtle relative view bars, real **`× avg` Outlier badges** computed against median views, expandable inline row metrics (exact counts, daily velocity, like-to-view ratio), **1-click `Clip`** on YouTube videos, per-account refresh buttons, and **Export CSV**.
+  - Fixed multi-account daily `timeSeries` aggregation (summing per-account latest values instead of `Math.max`), views-weighted engagement rate, positive/negative/Day-1 delta badge tones, cancellation-safe overview queries, and removed the 12-post display cap (now up to 100 tracked posts).
+
+### Collapsible Side Dock Redesign & Spring Animation
+- **Fluid Single-Axis Side Dock (`Sidebar.tsx`, `index.css`):**
+  - Unified DOM architecture on a constant `w-11` (`44px`) icon axis (`68px` rail ↔ `236px` expanded) so icons never shift 1px horizontally or vertically during animation.
+  - Smooth `280ms` cubic-bezier spring width expansion, staged label/badge opacity+slide choreography, constant-height `h-6` section headers crossfading text ↔ centered divider, unified Royal Dark Blue active rail treatment, a single anchored right-edge seam chevron handle (plus **`Ctrl+B`**), fixed non-clipping rail tooltips with shortcut keycaps, inline `Ctrl+K` trigger, and a compact live engine status row.
+
+### Pro Creator Features
+- **Custom Manual Clip Creation (`+ New Cut`) & Playhead Markers:** Create manual clips from any downloaded/imported source video with live `<video>` scrubber, `Mark IN (I)` / `Mark OUT (O)`, and `+15s/+30s/+45s/+60s` presets (`clips:createManual`), slicing matching captions automatically.
+- **Duplicate A/B Variants, Cover Frame Capture, Save MP4 Copy & Render Selected:** Duplicate any clip to test alternate hooks/framing (`clips:duplicate`), grab any video frame as cover thumbnail (`clips:captureThumb`), save standalone MP4 copies (`clips:exportCopy`), and batch-render checked clips (`Render Selected (N)`).
+- **Global Command Palette (`Ctrl+K`) & Studio Keyboard Shortcuts:** Fuzzy-search pages, clips, sources, accounts, and quick actions (`Ctrl+K`), global `Ctrl+B` / `Ctrl+L` / `Ctrl+1..8`, Clip Studio shortcuts (`Space`, `←/→`, `↑/↓`, `I/O`, `Ctrl+Enter`), and direct clip deep-linking from Dashboard.
+
+### Deep Bug Audit & Stability Fixes
+- **Critical P0 Fixes:** Stopped `source_update` from spawning `binaries.status()` on every download progress tick (and throttled progress DB/IPC writes); added single-instance lock (`app.requestSingleInstanceLock()`) with tray restore; fixed `cliforge-media://` caching (`Cache-Control: no-store`), range validation (`416`), and cache-busted re-rendered previews/thumbs; fixed FFmpeg `smart_vertical` portrait/narrow source crashes, filter path apostrophe escaping, and temp `.ass` cleanup in `finally`; fixed `upsertAccount` metadata wipe; scoped `oauthRelayUrl` strictly to TikTok; fixed TikTok >10 MB chunked upload math per API v2 spec.
+- **High & Medium Fixes:** Added SQLite startup crash recovery for interrupted downloads/renders/publishes and Windows `EBUSY` safe `flushNow()`; debounced Clip Studio title/caption/pan edits to prevent dropped keystrokes & caret jumps; fixed **Crisp White** light-mode contrast across Analytics, Accounts, Clip Studio, and Studio Upload Modal; separated TikTok OAuth `draft_inbox` from Studio `awaiting_upload` in Scheduler; hardened X video polling & token refresh expiry states; cascaded `deleteSource` / `deleteAccount` / `deleteScheduledPost` cleanly; verified update & binary download byte integrity + safe Windows stream cleanup; lifted update download state across tabs; fixed short-video `safeDuration`, `AccountAvatar` error reset, `profileFetcher` compact counts & `\uXXXX` TikTok avatars, watchlist `lastVideoId` ordering, and strict `00:00–23:59` schedule slot validation.
+
 ## [v2.5.0] - 2026-12-18
 
 ### Upgraded & Fixed

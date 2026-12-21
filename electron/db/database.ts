@@ -39,7 +39,25 @@ export class CliforgeDatabase {
     }
 
     this.migrate();
+    this.recoverInterruptedJobs();
     this.flushNow();
+  }
+
+  private recoverInterruptedJobs(): void {
+    const now = new Date().toISOString();
+    this.db.run(
+      `UPDATE sources SET status = 'error', error_message = 'Interrupted when Cliforge closed. Click Retry to resume.', updated_at = ?
+       WHERE status IN ('downloading', 'analyzing')`,
+      [now],
+    );
+    this.db.run(
+      `UPDATE clips SET status = 'detected', render_progress = 0, error_message = 'Render interrupted when Cliforge closed. Render again.'
+       WHERE status = 'rendering'`,
+    );
+    this.db.run(
+      `UPDATE scheduled_posts SET status = 'failed', error_message = 'Publishing interrupted when Cliforge closed. Retry from Queue.'
+       WHERE status = 'publishing'`,
+    );
   }
 
   private scheduleSave(): void {
@@ -53,10 +71,25 @@ export class CliforgeDatabase {
       clearTimeout(this.saveTimer);
       this.saveTimer = null;
     }
-    const data = this.db.export();
-    const tmpPath = `${this.dbPath}.tmp`;
-    fs.writeFileSync(tmpPath, Buffer.from(data));
-    fs.renameSync(tmpPath, this.dbPath);
+    try {
+      const data = this.db.export();
+      const buf = Buffer.from(data);
+      const tmpPath = `${this.dbPath}.tmp`;
+      fs.writeFileSync(tmpPath, buf);
+      try {
+        fs.renameSync(tmpPath, this.dbPath);
+      } catch {
+        // Windows antivirus / Explorer lock fallback: write directly and clean up temp file
+        fs.writeFileSync(this.dbPath, buf);
+        try {
+          if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+        } catch {
+          /* ignore */
+        }
+      }
+    } catch {
+      /* non-fatal transient disk lock; next mutation will persist */
+    }
   }
 
   private migrate(): void {
@@ -214,6 +247,12 @@ export class CliforgeDatabase {
     if (!ppCols.includes('post_url')) {
       this.db.run("ALTER TABLE post_performance ADD COLUMN post_url TEXT NOT NULL DEFAULT ''");
     }
+    if (!ppCols.includes('content_type')) {
+      this.db.run("ALTER TABLE post_performance ADD COLUMN content_type TEXT NOT NULL DEFAULT 'short'");
+    }
+    if (!ppCols.includes('duration_sec')) {
+      this.db.run('ALTER TABLE post_performance ADD COLUMN duration_sec REAL NOT NULL DEFAULT 0');
+    }
   }
 
   private queryAll<T = Record<string, SqlValue>>(sql: string, params: SqlValue[] = []): T[] {
@@ -259,7 +298,14 @@ export class CliforgeDatabase {
 
   getSettings(defaultOutputDir: string): AppSettings {
     const raw = this.getKv('app_settings');
-    const parsed = raw ? (JSON.parse(raw) as Partial<AppSettings>) : {};
+    let parsed: Partial<AppSettings> = {};
+    if (raw) {
+      try {
+        parsed = JSON.parse(raw) as Partial<AppSettings>;
+      } catch {
+        parsed = {};
+      }
+    }
     const validModes = new Set(['solid_dark', 'solid_light']);
     const themeMode = parsed.themeMode && validModes.has(parsed.themeMode) ? parsed.themeMode : 'solid_dark';
     const sidebarMode = parsed.sidebarMode === 'rail' || parsed.sidebarMode === 'expanded' ? parsed.sidebarMode : 'expanded';
@@ -390,6 +436,7 @@ export class CliforgeDatabase {
   }
 
   deleteSource(id: string): void {
+    this.exec('DELETE FROM scheduled_posts WHERE clip_id IN (SELECT id FROM clips WHERE source_id = ?)', [id]);
     this.exec('DELETE FROM clips WHERE source_id = ?', [id]);
     this.exec('DELETE FROM sources WHERE id = ?', [id]);
   }
@@ -476,6 +523,10 @@ export class CliforgeDatabase {
     const existing = this.getClip(id);
     if (!existing) return null;
     const merged = { ...existing, ...patch };
+    const safeStart = Number.isFinite(Number(merged.startSec)) ? Math.max(0, Number(merged.startSec)) : existing.startSec;
+    const safeEnd = Number.isFinite(Number(merged.endSec)) ? Math.max(safeStart + 1, Number(merged.endSec)) : existing.endSec;
+    merged.startSec = Number(safeStart.toFixed(2));
+    merged.endSec = Number(safeEnd.toFixed(2));
     const duration = Math.max(1, Number((merged.endSec - merged.startSec).toFixed(2)));
     this.exec(
       `UPDATE clips SET
@@ -704,12 +755,14 @@ export class CliforgeDatabase {
     engagementRate?: number;
     metadata?: Record<string, unknown>;
   }): SocialAccount {
-    let existing = input.id
-      ? this.getAccountRaw(input.id)
-      : this.queryOne<Record<string, any>>(
-          'SELECT * FROM social_accounts WHERE platform = ? AND external_account_id = ?',
-          [input.platform, input.externalAccountId],
-        );
+    let existing = input.id ? this.getAccountRaw(input.id) : null;
+    if (!existing) {
+      const byExt = this.queryOne<{ id: string }>(
+        'SELECT id FROM social_accounts WHERE platform = ? AND external_account_id = ?',
+        [input.platform, input.externalAccountId],
+      );
+      if (byExt?.id) existing = this.getAccountRaw(byExt.id);
+    }
 
     // Prevent duplicate cards when upgrading a Studio/Public handle to OAuth (or matching by handle/channelId)
     if (!existing && input.handle) {
@@ -726,12 +779,12 @@ export class CliforgeDatabase {
       }
     }
 
-    const id = existing ? (existing as any).id : input.id ?? crypto.randomUUID();
+    const id = existing ? existing.id : input.id ?? crypto.randomUUID();
     const now = new Date().toISOString();
 
     if (existing) {
       const mergedMetadata = {
-        ...((existing as any).metadata ?? {}),
+        ...(existing.metadata ?? {}),
         ...(input.metadata ?? {}),
       };
       this.exec(
@@ -746,17 +799,17 @@ export class CliforgeDatabase {
         [
           input.displayName,
           input.handle,
-          input.avatarUrl || (existing as any).avatar_url || (existing as any).avatarUrl || '',
-          input.externalAccountId || (existing as any).external_account_id || (existing as any).externalAccountId || '',
+          input.avatarUrl || existing.avatarUrl || '',
+          input.externalAccountId || existing.externalAccountId || '',
           input.connectionType,
           input.status,
           input.accessTokenEnc ?? null,
           input.refreshTokenEnc ?? null,
           input.tokenExpiresAt ?? null,
-          input.followers ?? (existing as any).followers ?? 0,
-          input.totalViews ?? (existing as any).total_views ?? (existing as any).totalViews ?? 0,
-          input.totalLikes ?? (existing as any).total_likes ?? (existing as any).totalLikes ?? 0,
-          input.engagementRate ?? (existing as any).engagement_rate ?? (existing as any).engagementRate ?? 0,
+          input.followers ?? existing.followers ?? 0,
+          input.totalViews ?? existing.totalViews ?? 0,
+          input.totalLikes ?? existing.totalLikes ?? 0,
+          input.engagementRate ?? existing.engagementRate ?? 0,
           now,
           JSON.stringify(mergedMetadata),
           id,
@@ -857,10 +910,41 @@ export class CliforgeDatabase {
   }
 
   deleteAccount(id: string): void {
+    const affectedClips = this.queryAll<{ clip_id: string }>(
+      'SELECT DISTINCT clip_id FROM scheduled_posts WHERE account_id = ?',
+      [id],
+    ).map((r) => r.clip_id);
+
     this.exec('DELETE FROM analytics_snapshots WHERE account_id = ?', [id]);
     this.exec('DELETE FROM post_performance WHERE account_id = ?', [id]);
     this.exec('DELETE FROM scheduled_posts WHERE account_id = ?', [id]);
     this.exec('DELETE FROM social_accounts WHERE id = ?', [id]);
+
+    // Revert clips that are no longer scheduled on any remaining account
+    for (const clipId of affectedClips) {
+      this.reconcileClipScheduleStatus(clipId);
+    }
+
+    // Prune deleted account ID from watchlist channel target lists
+    for (const ch of this.listWatchlist()) {
+      if (ch.targetAccountIds.includes(id)) {
+        this.updateWatchlist(ch.id, {
+          targetAccountIds: ch.targetAccountIds.filter((tid) => tid !== id),
+        });
+      }
+    }
+  }
+
+  private reconcileClipScheduleStatus(clipId: string): void {
+    const clip = this.getClip(clipId);
+    if (!clip || clip.status !== 'scheduled') return;
+    const remaining = this.queryOne<{ cnt: number }>(
+      "SELECT COUNT(*) as cnt FROM scheduled_posts WHERE clip_id = ? AND status IN ('scheduled', 'publishing', 'awaiting_upload', 'draft_inbox', 'published')",
+      [clipId],
+    );
+    if (!remaining || Number(remaining.cnt) === 0) {
+      this.updateClip(clipId, { status: clip.outputPath ? 'rendered' : 'detected' });
+    }
   }
 
   /**
@@ -895,6 +979,14 @@ export class CliforgeDatabase {
         this.exec('UPDATE analytics_snapshots SET account_id = ? WHERE account_id = ?', [keeper.id, dup.id]);
         this.exec('DELETE FROM post_performance WHERE account_id = ?', [dup.id]);
         this.exec('DELETE FROM social_accounts WHERE id = ?', [dup.id]);
+        for (const ch of this.listWatchlist()) {
+          if (ch.targetAccountIds.includes(dup.id)) {
+            const remapped = Array.from(
+              new Set(ch.targetAccountIds.map((tid) => (tid === dup.id ? keeper.id : tid))),
+            );
+            this.updateWatchlist(ch.id, { targetAccountIds: remapped });
+          }
+        }
         mergedCount++;
       }
     }
@@ -1015,7 +1107,11 @@ export class CliforgeDatabase {
   }
 
   deleteScheduledPost(id: string): void {
+    const existing = this.getScheduledPost(id);
     this.exec('DELETE FROM scheduled_posts WHERE id = ?', [id]);
+    if (existing?.clipId) {
+      this.reconcileClipScheduleStatus(existing.clipId);
+    }
   }
 
   private mapScheduledPost(r: Record<string, any>): ScheduledPost {
@@ -1094,16 +1190,23 @@ export class CliforgeDatabase {
       'SELECT id FROM post_performance WHERE account_id = ? AND external_post_id = ?',
       [item.accountId, item.externalPostId],
     );
+    const contentType = item.contentType || (item.platform === 'x' ? 'post' : 'short');
+    const durationSec = Number.isFinite(Number(item.durationSec)) ? Number(item.durationSec) : 0;
+
     if (existing) {
       this.exec(
         `UPDATE post_performance SET
           title = ?, thumbnail_url = COALESCE(NULLIF(?, ''), thumbnail_url), post_url = COALESCE(NULLIF(?, ''), post_url),
+          content_type = COALESCE(NULLIF(?, ''), content_type), duration_sec = CASE WHEN ? > 0 THEN ? ELSE duration_sec END,
           views = ?, likes = ?, comments = ?, shares = ?, avg_watch_sec = ?, engagement_rate = ?, synced_at = ?
         WHERE id = ?`,
         [
           item.title,
           item.thumbnailUrl ?? '',
           item.postUrl ?? '',
+          contentType,
+          durationSec,
+          durationSec,
           item.views,
           item.likes,
           item.comments,
@@ -1117,9 +1220,9 @@ export class CliforgeDatabase {
     } else {
       this.exec(
         `INSERT INTO post_performance (
-          id, scheduled_post_id, account_id, platform, external_post_id, title, thumbnail_url, post_url, published_at,
+          id, scheduled_post_id, account_id, platform, external_post_id, title, thumbnail_url, post_url, content_type, duration_sec, published_at,
           views, likes, comments, shares, avg_watch_sec, engagement_rate, synced_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           crypto.randomUUID(),
           item.scheduledPostId,
@@ -1129,6 +1232,8 @@ export class CliforgeDatabase {
           item.title,
           item.thumbnailUrl ?? '',
           item.postUrl ?? '',
+          contentType,
+          durationSec,
           item.publishedAt,
           item.views,
           item.likes,
@@ -1144,8 +1249,8 @@ export class CliforgeDatabase {
 
   listPostPerformance(accountId?: string): PostPerformance[] {
     const sql = accountId
-      ? 'SELECT * FROM post_performance WHERE account_id = ? ORDER BY views DESC, published_at DESC LIMIT 50'
-      : 'SELECT * FROM post_performance ORDER BY views DESC, published_at DESC LIMIT 50';
+      ? 'SELECT * FROM post_performance WHERE account_id = ? ORDER BY views DESC, published_at DESC LIMIT 100'
+      : 'SELECT * FROM post_performance ORDER BY views DESC, published_at DESC LIMIT 100';
     const rows = this.queryAll<Record<string, any>>(sql, accountId ? [accountId] : []);
     return rows.map((r) => ({
       id: r.id,
@@ -1156,6 +1261,8 @@ export class CliforgeDatabase {
       title: r.title,
       thumbnailUrl: r.thumbnail_url ?? '',
       postUrl: r.post_url ?? '',
+      contentType: (r.content_type as PostPerformance['contentType']) || (r.platform === 'x' ? 'post' : 'short'),
+      durationSec: Number(r.duration_sec ?? 0),
       publishedAt: r.published_at,
       views: Number(r.views ?? 0),
       likes: Number(r.likes ?? 0),

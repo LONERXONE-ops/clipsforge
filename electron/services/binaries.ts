@@ -292,18 +292,44 @@ export class BinaryManager {
 
   private downloadFile(url: string, dest: string, onProgress?: (pct: number) => void, redirects = 0): Promise<void> {
     if (redirects > 8) return Promise.reject(new Error('Too many redirects downloading binary'));
+    if (!/^https:\/\//i.test(url)) return Promise.reject(new Error('Blocked non-HTTPS binary download URL'));
     return new Promise((resolve, reject) => {
-      const req = https.get(url, { headers: { 'User-Agent': 'Cliforge/2.3' } }, (res) => {
+      let settled = false;
+      const fail = (err: Error, stream?: fs.WriteStream) => {
+        if (settled) return;
+        settled = true;
+        if (stream) {
+          stream.close(() => {
+            try {
+              if (fs.existsSync(dest)) fs.unlinkSync(dest);
+            } catch {
+              /* ignore */
+            }
+            reject(err);
+          });
+        } else {
+          try {
+            if (fs.existsSync(dest)) fs.unlinkSync(dest);
+          } catch {
+            /* ignore */
+          }
+          reject(err);
+        }
+      };
+
+      const req = https.get(url, { headers: { 'User-Agent': 'Cliforge/2.6' } }, (res) => {
         if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
           res.resume();
-          this.downloadFile(res.headers.location, dest, onProgress, redirects + 1)
+          const nextUrl = new URL(res.headers.location, url).toString();
+          settled = true;
+          this.downloadFile(nextUrl, dest, onProgress, redirects + 1)
             .then(resolve)
             .catch(reject);
           return;
         }
         if (res.statusCode !== 200) {
           res.resume();
-          reject(new Error(`Download failed with HTTP ${res.statusCode}`));
+          fail(new Error(`Download failed with HTTP ${res.statusCode}`));
           return;
         }
         const total = Number(res.headers['content-length'] ?? 0);
@@ -315,17 +341,32 @@ export class BinaryManager {
             onProgress(Math.min(100, Math.round((received / total) * 100)));
           }
         });
+        res.on('error', (err) => fail(err, file));
+        res.on('aborted', () => fail(new Error('Binary download was interrupted.'), file));
         res.pipe(file);
         file.on('finish', () => {
-          file.close(() => resolve());
+          file.close(() => {
+            if (settled) return;
+            if (total > 0 && received < total) {
+              settled = true;
+              try {
+                if (fs.existsSync(dest)) fs.unlinkSync(dest);
+              } catch {
+                /* ignore */
+              }
+              reject(new Error(`Binary download incomplete (${received}/${total} bytes). Please retry.`));
+              return;
+            }
+            settled = true;
+            resolve();
+          });
         });
-        file.on('error', (err) => {
-          file.close();
-          if (fs.existsSync(dest)) fs.unlinkSync(dest);
-          reject(err);
-        });
+        file.on('error', (err) => fail(err, file));
       });
-      req.on('error', reject);
+      req.setTimeout(60_000, () => {
+        req.destroy(new Error('Binary download timed out.'));
+      });
+      req.on('error', (err) => fail(err));
     });
   }
 }

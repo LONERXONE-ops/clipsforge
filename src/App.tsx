@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Sidebar, type NavTab } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { BottomDock } from './components/BottomDock';
+import { CommandPalette } from './components/CommandPalette';
 import { ToastStack, type ToastItem } from './components/FeedbackUI';
 import { StudioUploadModal } from './components/StudioUploadModal';
 import { Dashboard } from './pages/Dashboard';
@@ -46,8 +47,14 @@ export default function App() {
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
   const [checkingUpdates, setCheckingUpdates] = useState(false);
   const [updateDownloadPct, setUpdateDownloadPct] = useState<number | null>(null);
+  const [updateDownloadingName, setUpdateDownloadingName] = useState<string | null>(null);
+  const [updateDownloadedPath, setUpdateDownloadedPath] = useState<string | null>(null);
   const [studioHandoff, setStudioHandoff] = useState<PublishOutcome | null>(null);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [studioClipDeepLink, setStudioClipDeepLink] = useState<string | null>(null);
+  const [manualCutSourceId, setManualCutSourceId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const topBarUrlInputRef = useRef<HTMLInputElement | null>(null);
 
   const dismissToast = useCallback((id: number) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -144,7 +151,6 @@ export default function App() {
       }
       if (ev.type === 'source_update') {
         void window.cliforge.sources.list().then(setSources);
-        void window.cliforge.binaries.status().then(setBinaries);
       }
       if (ev.type === 'clip_update') {
         void window.cliforge.clips.list().then(setClips);
@@ -173,11 +179,68 @@ export default function App() {
     document.documentElement.setAttribute('data-motion', settings.reducedMotion ? 'reduced' : 'normal');
   }, [settings]);
 
-  const handleSaveSettings = async (patch: Partial<AppSettings>, showToast = false) => {
-    const st = await window.cliforge.settings.save(patch);
-    setSettings(st);
-    if (showToast) pushToast('Settings saved', { tone: 'success' });
-  };
+  const handleSaveSettings = useCallback(
+    async (patch: Partial<AppSettings>, showToast = false) => {
+      const st = await window.cliforge.settings.save(patch);
+      setSettings(st);
+      if (showToast) pushToast('Settings saved', { tone: 'success' });
+    },
+    [pushToast],
+  );
+
+  // Global keyboard shortcuts: Ctrl+K (Command Palette), Ctrl+B (Toggle Side Dock), Ctrl+L (Focus URL), Ctrl+1..8 (Tabs)
+  useEffect(() => {
+    const tabMap: NavTab[] = ['dashboard', 'ingest', 'studio', 'calendar', 'accounts', 'analytics', 'updates', 'settings'];
+    const onGlobalKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (key === 'k') {
+        e.preventDefault();
+        setCommandPaletteOpen((v) => !v);
+      } else if (key === 'b') {
+        e.preventDefault();
+        void handleSaveSettings({
+          sidebarMode: settings?.sidebarMode === 'rail' ? 'expanded' : 'rail',
+        });
+      } else if (key === 'l') {
+        e.preventDefault();
+        topBarUrlInputRef.current?.focus();
+        topBarUrlInputRef.current?.select();
+      } else if (key >= '1' && key <= '8') {
+        e.preventDefault();
+        const target = tabMap[Number(key) - 1];
+        if (target) setActiveTab(target);
+      }
+    };
+    window.addEventListener('keydown', onGlobalKey);
+    return () => window.removeEventListener('keydown', onGlobalKey);
+  }, [handleSaveSettings, settings?.sidebarMode]);
+
+  const handleOpenClipDeepLink = useCallback((clipId: string) => {
+    setStudioClipDeepLink(clipId);
+    setActiveTab('studio');
+  }, []);
+
+  const handleOpenManualCutForSource = useCallback((sourceId: string) => {
+    setManualCutSourceId(sourceId);
+    setActiveTab('studio');
+  }, []);
+
+  const handleRefreshSingleAccount = useCallback(
+    async (id: string) => {
+      try {
+        const updated = await window.cliforge.accounts.refreshProfile(id);
+        await refreshAll();
+        pushToast(`Refreshed ${updated.displayName}`, {
+          detail: `${updated.handle} • Profile picture & stats synced.`,
+          tone: 'success',
+        });
+      } catch (err) {
+        pushToast('Profile refresh failed', { detail: cleanErrorMessage(err), tone: 'error' });
+      }
+    },
+    [refreshAll, pushToast],
+  );
 
   const handleIngestUrl = async (params: Parameters<typeof window.cliforge.sources.ingestUrl>[0]) => {
     try {
@@ -285,14 +348,16 @@ export default function App() {
             sidebarMode: settings?.sidebarMode === 'rail' ? 'expanded' : 'rail',
           })
         }
+        onOpenCommandPalette={() => setCommandPaletteOpen(true)}
         counts={{
           activeJobs: activeJobsCount,
           clipsReady: clips.length,
           scheduled: scheduledCount,
           accounts: accounts.length,
         }}
+        binaries={binaries}
         updateAvailable={Boolean(updateInfo?.updateAvailable)}
-        currentVersion={updateInfo?.currentVersion ?? '2.5.0'}
+        currentVersion={updateInfo?.currentVersion ?? '2.6.0'}
       />
 
       {/* Inset Rounded Solid Main Canvas */}
@@ -301,6 +366,8 @@ export default function App() {
           <TopBar
             onQuickIngest={(url, autoMode) => handleIngestUrl({ url, autoMode })}
             onSyncAnalytics={handleSyncAnalytics}
+            onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+            urlInputRef={topBarUrlInputRef}
             syncing={syncing}
           />
 
@@ -315,6 +382,7 @@ export default function App() {
                 logs={logs}
                 binaries={binaries}
                 onNavigate={setActiveTab}
+                onOpenClip={handleOpenClipDeepLink}
                 onPickLocalVideo={() => handlePickLocalVideo(false)}
                 onInstallYtDlp={handleInstallYtDlp}
                 installingYtDlp={installingYtDlp}
@@ -353,6 +421,7 @@ export default function App() {
                   await window.cliforge.sources.delete(id);
                   await refreshAll();
                 }}
+                onCreateManualCutForSource={handleOpenManualCutForSource}
                 onCreateWatchlist={async (input) => {
                   await window.cliforge.watchlist.create(input);
                   setWatchlist(await window.cliforge.watchlist.list());
@@ -387,6 +456,10 @@ export default function App() {
                 sources={sources}
                 accounts={accounts}
                 autoSlots={settings?.autoScheduleSlots ?? ['09:00', '14:00', '19:30']}
+                initialClipId={studioClipDeepLink}
+                onConsumeInitialClip={() => setStudioClipDeepLink(null)}
+                initialManualSourceId={manualCutSourceId}
+                onConsumeManualSource={() => setManualCutSourceId(null)}
                 onUpdateClip={async (id, patch) => {
                   const updated = await window.cliforge.clips.update(id, patch);
                   if (updated) setClips((prev) => prev.map((c) => (c.id === id ? updated : c)));
@@ -411,6 +484,56 @@ export default function App() {
                   pushToast(`Deleted ${removed} clip(s) from library`, { tone: 'info' });
                 }}
                 onImportClips={handleImportClipsToLibrary}
+                onCreateManualClip={async (input) => {
+                  try {
+                    const created = await window.cliforge.clips.createManual(input);
+                    await refreshAll();
+                    pushToast('Manual cut added to Clip Studio', { detail: created.title, tone: 'success' });
+                    return created;
+                  } catch (err) {
+                    pushToast('Could not create manual cut', { detail: cleanErrorMessage(err), tone: 'error' });
+                    throw err;
+                  }
+                }}
+                onDuplicateClip={async (clipId) => {
+                  try {
+                    const copy = await window.cliforge.clips.duplicate(clipId);
+                    setClips(await window.cliforge.clips.list());
+                    pushToast('Created A/B clip variant', { detail: copy.title, tone: 'success' });
+                    return copy;
+                  } catch (err) {
+                    pushToast('Duplicate failed', { detail: cleanErrorMessage(err), tone: 'error' });
+                    throw err;
+                  }
+                }}
+                onCaptureThumb={async (clipId, atSec) => {
+                  try {
+                    const updated = await window.cliforge.clips.captureThumb(clipId, atSec);
+                    setClips(await window.cliforge.clips.list());
+                    pushToast('Cover frame updated', { tone: 'success' });
+                    return updated;
+                  } catch (err) {
+                    pushToast('Could not capture frame', { detail: cleanErrorMessage(err), tone: 'error' });
+                    throw err;
+                  }
+                }}
+                onExportClipCopy={async (clipId) => {
+                  try {
+                    const saved = await window.cliforge.clips.exportCopy(clipId);
+                    if (saved) {
+                      pushToast('MP4 copy exported', {
+                        detail: saved,
+                        tone: 'success',
+                        actionLabel: 'Reveal',
+                        onAction: () => void window.cliforge.shell.openPath(saved),
+                      });
+                    }
+                    return saved;
+                  } catch (err) {
+                    pushToast('Export failed', { detail: cleanErrorMessage(err), tone: 'error' });
+                    return null;
+                  }
+                }}
                 onScheduleClip={async (input) => {
                   await window.cliforge.schedule.create(input);
                   await refreshAll();
@@ -518,18 +641,7 @@ export default function App() {
                     tone: 'success',
                   });
                 }}
-                onRefreshAccount={async (id) => {
-                  try {
-                    const updated = await window.cliforge.accounts.refreshProfile(id);
-                    await refreshAll();
-                    pushToast(`Refreshed ${updated.displayName}`, {
-                      detail: `${updated.handle} • Profile picture & stats synced.`,
-                      tone: 'success',
-                    });
-                  } catch (err) {
-                    pushToast('Profile refresh failed', { detail: cleanErrorMessage(err), tone: 'error' });
-                  }
-                }}
+                onRefreshAccount={handleRefreshSingleAccount}
                 onConnectPostiz={async (apiKey, baseUrl) => {
                   const imported = await window.cliforge.accounts.connectPostiz(apiKey, baseUrl);
                   await refreshAll();
@@ -556,7 +668,10 @@ export default function App() {
                 accounts={accounts}
                 isLight={settings?.themeMode === 'solid_light'}
                 onSyncAll={handleSyncAnalytics}
+                onRefreshAccount={handleRefreshSingleAccount}
+                onIngestVideo={(url) => handleIngestUrl({ url, autoMode: false })}
                 onGoToAccounts={() => setActiveTab('accounts')}
+                onNotify={(title, detail, tone) => pushToast(title, { detail, tone })}
                 syncing={syncing}
                 refreshToken={analyticsTick}
               />
@@ -567,18 +682,23 @@ export default function App() {
                 updateInfo={updateInfo}
                 checking={checkingUpdates}
                 downloadProgress={updateDownloadPct}
+                downloadingName={updateDownloadingName}
+                downloadedPath={updateDownloadedPath}
                 onCheckUpdates={() => handleCheckUpdates(false)}
                 onDownloadAsset={async (asset: ReleaseAsset) => {
+                  setUpdateDownloadingName(asset.name);
+                  setUpdateDownloadedPath(null);
                   setUpdateDownloadPct(0);
                   try {
                     const savedPath = await window.cliforge.updates.download(asset.downloadUrl, asset.name);
                     setUpdateDownloadPct(100);
+                    setUpdateDownloadedPath(savedPath);
                     pushToast('Update downloaded', { detail: `${asset.name} is ready to install.`, tone: 'success' });
-                    return savedPath;
                   } catch (err) {
                     setUpdateDownloadPct(null);
                     pushToast('Update download failed', { detail: cleanErrorMessage(err), tone: 'error' });
-                    return null;
+                  } finally {
+                    setUpdateDownloadingName(null);
                   }
                 }}
                 onInstallDownloaded={async (filePath: string) => {
@@ -620,6 +740,7 @@ export default function App() {
               clips={clips}
               posts={posts}
               binaries={binaries}
+              clipEngine={settings?.clipEngine ?? 'local_fast'}
               autopilotEnabled={settings?.autopilotEnabled ?? true}
               onToggleAutopilot={() =>
                 handleSaveSettings({ autopilotEnabled: !(settings?.autopilotEnabled ?? true) }, false)
@@ -629,6 +750,31 @@ export default function App() {
           )}
         </div>
       </div>
+
+      <CommandPalette
+        open={commandPaletteOpen}
+        onClose={() => setCommandPaletteOpen(false)}
+        clips={clips}
+        sources={sources}
+        accounts={accounts}
+        themeMode={settings?.themeMode ?? 'solid_dark'}
+        onNavigate={setActiveTab}
+        onOpenClip={handleOpenClipDeepLink}
+        onPickLocalVideo={() => handlePickLocalVideo(false)}
+        onImportClips={handleImportClipsToLibrary}
+        onSyncAnalytics={handleSyncAnalytics}
+        onToggleSidebar={() =>
+          void handleSaveSettings({
+            sidebarMode: settings?.sidebarMode === 'rail' ? 'expanded' : 'rail',
+          })
+        }
+        onToggleTheme={() =>
+          void handleSaveSettings({
+            themeMode: settings?.themeMode === 'solid_dark' ? 'solid_light' : 'solid_dark',
+          })
+        }
+        onCheckUpdates={() => handleCheckUpdates(false)}
+      />
 
       <StudioUploadModal
         outcome={studioHandoff}

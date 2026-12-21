@@ -294,6 +294,7 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
   const [openStepIdx, setOpenStepIdx] = useState<number | null>(0);
   const [openGuideId, setOpenGuideId] = useState<string | null>(null);
   const [modalError, setModalError] = useState<string | null>(null);
+  const [postizError, setPostizError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [refreshingId, setRefreshingId] = useState<string | null>(null);
   const [confirmDisconnect, setConfirmDisconnect] = useState<SocialAccount | null>(null);
@@ -313,10 +314,10 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
 
   useEffect(() => {
     if (settings) {
-      setPostizUrl(settings.postizBaseUrl);
-      setRelayUrl(settings.oauthRelayUrl);
+      setPostizUrl((prev) => prev || settings.postizBaseUrl);
+      setRelayUrl((prev) => prev || settings.oauthRelayUrl);
     }
-  }, [settings]);
+  }, [settings?.postizBaseUrl, settings?.oauthRelayUrl]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -410,13 +411,16 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
     e.preventDefault();
     if (!postizKey.trim()) return;
     setModalError(null);
+    setPostizError(null);
     setBusyAction('postiz');
     try {
       await onConnectPostiz(postizKey.trim(), postizUrl.trim());
       setPostizKey('');
       setModalPlatform(null);
     } catch (err) {
-      setModalError(cleanErrorMessage(err));
+      const msg = cleanErrorMessage(err);
+      if (modalPlatform) setModalError(msg);
+      else setPostizError(msg);
     } finally {
       setBusyAction(null);
     }
@@ -472,8 +476,8 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
 
         <div className="p-6">
           {accounts.length === 0 ? (
-            /* Redesigned Pure-Black Empty Connected Accounts Placeholder */
-            <div className="rounded-2xl bg-black border border-[var(--cf-border)] p-8 text-center space-y-6">
+            /* Redesigned Semantic Empty Connected Accounts Placeholder (Light & Dark Safe) */
+            <div className="rounded-2xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-8 text-center space-y-6">
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[var(--cf-surface-2)] border border-[var(--cf-border)] text-[11px] font-mono-code text-[#3b82f6]">
                 <span className="w-2 h-2 rounded-full bg-[#1d4ed8]" />
                 <span>READY TO LINK YOUR CHANNELS</span>
@@ -527,7 +531,7 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                 return (
                   <div
                     key={acc.id}
-                    className={`cf-stagger-${Math.min(4, idx + 1)} rounded-2xl bg-black border border-[var(--cf-border)] hover:border-[var(--cf-border-strong)] p-5 flex flex-col justify-between gap-4 transition-colors`}
+                    className={`cf-stagger-${Math.min(4, idx + 1)} rounded-2xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] hover:border-[var(--cf-border-strong)] p-5 flex flex-col justify-between gap-4 transition-colors`}
                   >
                     <div className="space-y-4">
                       {/* Identity Row */}
@@ -536,7 +540,7 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                           <AccountAvatar account={acc} size="lg" />
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5 min-w-0">
-                              <h3 className="text-sm font-bold text-white truncate">{acc.displayName}</h3>
+                              <h3 className="text-sm font-bold text-[var(--cf-text)] truncate">{acc.displayName}</h3>
                               {summary.isVerified && (
                                 <span title="Verified channel profile">
                                   <BadgeCheck className="w-4 h-4 text-[#2563eb] shrink-0" />
@@ -654,7 +658,13 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                       ) : acc.platform !== 'postiz' ? (
                         <button
                           type="button"
-                          onClick={() => void onOpenStudioLogin(acc.platform as ConnectPlatform, acc.handle, acc.id)}
+                          onClick={async () => {
+                            try {
+                              await onOpenStudioLogin(acc.platform as ConnectPlatform, acc.handle, acc.id);
+                            } catch (err) {
+                              setPostizError(cleanErrorMessage(err));
+                            }
+                          }}
                           className="cf-bubble h-7 px-2.5 text-[11px]"
                         >
                           <span>Studio</span>
@@ -666,8 +676,8 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                 );
               })}
 
-              {/* Add Another Account Pure-Black Placeholder Card */}
-              <div className="rounded-2xl bg-black border border-dashed border-[var(--cf-border-strong)] p-5 flex flex-col items-center justify-center text-center gap-4 min-h-[240px]">
+              {/* Add Another Account Semantic Placeholder Card */}
+              <div className="rounded-2xl bg-[var(--cf-surface-2)] border border-dashed border-[var(--cf-border-strong)] p-5 flex flex-col items-center justify-center text-center gap-4 min-h-[240px]">
                 <span className="w-11 h-11 rounded-2xl bg-[#172554] border border-[#1d4ed8] text-white flex items-center justify-center">
                   <Plus className="w-5 h-5" />
                 </span>
@@ -725,7 +735,7 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                 <p className="text-xs text-[var(--cf-text-muted)] mt-1.5 leading-relaxed">
                   {meta.shortDesc}
                 </p>
-                <div className="mt-3 inline-flex items-center px-2.5 py-1 rounded-full bg-black border border-[var(--cf-border)] text-[10px] font-mono-code text-[var(--cf-text-2)]">
+                <div className="mt-3 inline-flex items-center px-2.5 py-1 rounded-full bg-[var(--cf-surface-2)] border border-[var(--cf-border)] text-[10px] font-mono-code text-[var(--cf-text-2)]">
                   {meta.freeSummary}
                 </div>
               </div>
@@ -775,7 +785,7 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                 </button>
 
                 {isOpen && (
-                  <div className="animate-cf-dropdown px-6 pb-5 pt-2 bg-black/50 space-y-4">
+                  <div className="animate-cf-dropdown px-6 pb-5 pt-2 bg-[var(--cf-surface-2)] space-y-4">
                     <p className="text-xs text-[var(--cf-text-2)] leading-relaxed">{guide.summary}</p>
                     <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-4 space-y-2.5">
                       <div className="text-[10px] font-mono-code uppercase tracking-wider text-[var(--cf-text-muted)]">
@@ -812,29 +822,38 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
           badge={settings?.hasPostizApiKey ? <StatusBadge label="API Key Saved" tone="success" /> : <StatusBadge label="Optional" tone="neutral" />}
         />
 
-        <div className="p-5 grid grid-cols-1 md:grid-cols-12 gap-3">
-          <input
-            type="password"
-            value={postizKey}
-            onChange={(e) => setPostizKey(e.target.value)}
-            placeholder="Paste Postiz Public API Key..."
-            className="cf-input md:col-span-5 h-10 px-3.5 rounded-xl text-xs"
-          />
-          <input
-            type="text"
-            value={postizUrl}
-            onChange={(e) => setPostizUrl(e.target.value)}
-            placeholder="https://api.postiz.com/public/v1"
-            className="cf-input md:col-span-4 h-10 px-3.5 rounded-xl text-xs font-mono-code"
-          />
-          <button
-            type="submit"
-            disabled={busyAction === 'postiz' || !postizKey.trim()}
-            className="cf-btn-contrast md:col-span-3 h-10 px-4 rounded-xl text-xs flex items-center justify-center gap-2 cursor-pointer"
-          >
-            {busyAction === 'postiz' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            <span>Import Channels</span>
-          </button>
+        <div className="p-5 space-y-3">
+          {postizError && (
+            <InlineErrorCard
+              title="Postiz Bridge connection failed"
+              message={postizError}
+              onDismiss={() => setPostizError(null)}
+            />
+          )}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+            <input
+              type="password"
+              value={postizKey}
+              onChange={(e) => setPostizKey(e.target.value)}
+              placeholder="Paste Postiz Public API Key..."
+              className="cf-input md:col-span-5 h-10 px-3.5 rounded-xl text-xs"
+            />
+            <input
+              type="text"
+              value={postizUrl}
+              onChange={(e) => setPostizUrl(e.target.value)}
+              placeholder="https://api.postiz.com/public/v1"
+              className="cf-input md:col-span-4 h-10 px-3.5 rounded-xl text-xs font-mono-code"
+            />
+            <button
+              type="submit"
+              disabled={busyAction === 'postiz' || !postizKey.trim()}
+              className="cf-btn-contrast md:col-span-3 h-10 px-4 rounded-xl text-xs flex items-center justify-center gap-2 cursor-pointer"
+            >
+              {busyAction === 'postiz' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              <span>Import Channels</span>
+            </button>
+          </div>
         </div>
       </form>
 
@@ -905,8 +924,8 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                 />
               )}
 
-              {/* Collapsible Per-Step Accordion Guide (Clean, never walls of text!) */}
-              <div className="rounded-2xl bg-black border border-[var(--cf-border)] overflow-hidden">
+              {/* Collapsible Per-Step Accordion Guide (Light & Dark Safe) */}
+              <div className="rounded-2xl bg-[var(--cf-surface)] border border-[var(--cf-border)] overflow-hidden">
                 <div className="px-4 py-3 border-b border-[var(--cf-border)] bg-[var(--cf-surface-2)] flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-[var(--cf-text)]">
                     Exact Setup Walkthrough ({activeModalSteps.length} Steps) — Click Any Step
@@ -957,38 +976,44 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                   })}
                 </div>
 
-                {modalTab === 'direct_oauth' && (
-                  <div className="px-4 py-3.5 border-t border-[var(--cf-border)] bg-[var(--cf-surface)] space-y-2.5">
-                    <div className="flex items-center justify-between gap-2 font-mono-code text-[11px] bg-black border border-[var(--cf-border)] rounded-xl px-3 py-2">
-                      <span className="truncate text-[var(--cf-text-2)]">{redirects[modalPlatform]}</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void navigator.clipboard.writeText(redirects[modalPlatform]);
-                          setCopied(true);
-                          setTimeout(() => setCopied(false), 1600);
-                        }}
-                        className="cf-bubble-active h-7 px-3 text-[11px] shrink-0"
-                      >
-                        {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                        <span>{copied ? 'Copied' : 'Copy URI'}</span>
-                      </button>
+                {modalTab === 'direct_oauth' && (() => {
+                  const effectiveUri =
+                    modalPlatform === 'tiktok' && relayUrl.trim()
+                      ? `${relayUrl.trim().replace(/\/$/, '')}/api/oauth/callback/tiktok`
+                      : redirects[modalPlatform];
+                  return (
+                    <div className="px-4 py-3.5 border-t border-[var(--cf-border)] bg-[var(--cf-surface-2)] space-y-2.5">
+                      <div className="flex items-center justify-between gap-2 font-mono-code text-[11px] bg-[var(--cf-input-bg)] border border-[var(--cf-border)] rounded-xl px-3 py-2">
+                        <span className="truncate text-[var(--cf-text)]">{effectiveUri}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void navigator.clipboard.writeText(effectiveUri);
+                            setCopied(true);
+                            setTimeout(() => setCopied(false), 1600);
+                          }}
+                          className="cf-bubble-active h-7 px-3 text-[11px] shrink-0"
+                        >
+                          {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                          <span>{copied ? 'Copied' : 'Copy URI'}</span>
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void window.cliforge.shell.openExternal(PLATFORM_META[modalPlatform].consoleUrl)}
+                          className="text-xs text-[#3b82f6] hover:underline font-semibold flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <span>Open {PLATFORM_META[modalPlatform].consoleName}</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <p className="text-[11px] text-[var(--cf-text-muted)] leading-relaxed pt-1 border-t border-[var(--cf-border)]">
+                        <strong className="text-[var(--cf-text-2)]">Good to know:</strong> {PLATFORM_META[modalPlatform].oauthNote}
+                      </p>
                     </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => void window.cliforge.shell.openExternal(PLATFORM_META[modalPlatform].consoleUrl)}
-                        className="text-xs text-[#3b82f6] hover:underline font-semibold flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <span>Open {PLATFORM_META[modalPlatform].consoleName}</span>
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                    <p className="text-[11px] text-[var(--cf-text-muted)] leading-relaxed pt-1 border-t border-[var(--cf-border)]">
-                      <strong className="text-[var(--cf-text-2)]">Good to know:</strong> {PLATFORM_META[modalPlatform].oauthNote}
-                    </p>
-                  </div>
-                )}
+                  );
+                })()}
               </div>
 
               {/* TAB 1: Instant Zero-Key */}

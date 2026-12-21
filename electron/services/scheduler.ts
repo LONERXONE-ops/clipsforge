@@ -11,6 +11,7 @@ export class BackgroundScheduler {
   private analyticsTimer: NodeJS.Timeout | null = null;
   private busyPublishing = false;
   private busyWatchlist = false;
+  private busyAnalytics = false;
   private lastAnalyticsRun = 0;
 
   constructor(
@@ -173,16 +174,12 @@ export class BackgroundScheduler {
     }
 
     const newest = latest[0];
-    this.db.updateWatchlist(channel.id, {
-      lastCheckedAt: nowIso,
-      lastVideoId: newest.id,
-    });
-
     if (channel.lastVideoId === newest.id) {
+      this.db.updateWatchlist(channel.id, { lastCheckedAt: nowIso });
       return { foundNew: false };
     }
 
-    // Trigger automated ingest pipeline for the new video!
+    // Trigger automated ingest pipeline BEFORE persisting lastVideoId so failed ingests retry on the next poll
     await this.pipeline.ingestUrl({
       url: newest.url,
       autoMode: channel.autoSchedule,
@@ -191,6 +188,11 @@ export class BackgroundScheduler {
       minViralScore: channel.minViralScore,
       maxClips: channel.maxClipsPerVideo,
       targetAccountIds: channel.targetAccountIds,
+    });
+
+    this.db.updateWatchlist(channel.id, {
+      lastCheckedAt: nowIso,
+      lastVideoId: newest.id,
     });
 
     return { foundNew: true, videoTitle: newest.title };
@@ -233,6 +235,7 @@ export class BackgroundScheduler {
   }
 
   private async tickAnalytics(): Promise<void> {
+    if (this.busyAnalytics) return;
     const settings = this.db.getSettings(this.defaultOutputDir);
     const intervalMs = Math.max(5, settings.analyticsPollIntervalMin) * 60_000;
     if (Date.now() - this.lastAnalyticsRun < intervalMs) return;
@@ -240,8 +243,15 @@ export class BackgroundScheduler {
     const accounts = this.db.listAccounts();
     if (accounts.length === 0) return;
 
+    this.busyAnalytics = true;
     this.lastAnalyticsRun = Date.now();
-    await this.analytics.syncAllAccounts();
-    this.emit({ type: 'analytics_update', timestamp: new Date().toISOString() });
+    try {
+      await this.analytics.syncAllAccounts();
+      this.emit({ type: 'analytics_update', timestamp: new Date().toISOString() });
+    } catch {
+      /* non-fatal periodic sync failure; will retry next cycle */
+    } finally {
+      this.busyAnalytics = false;
+    }
   }
 }

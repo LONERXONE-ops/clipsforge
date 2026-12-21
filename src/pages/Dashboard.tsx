@@ -40,6 +40,7 @@ interface DashboardProps {
   logs: PipelineEvent[];
   binaries: BinaryStatus | null;
   onNavigate: (tab: NavTab) => void;
+  onOpenClip: (clipId: string) => void;
   onPickLocalVideo: () => Promise<void>;
   onInstallYtDlp: () => Promise<void>;
   installingYtDlp: boolean;
@@ -54,6 +55,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   logs,
   binaries,
   onNavigate,
+  onOpenClip,
   onPickLocalVideo,
   onInstallYtDlp,
   installingYtDlp,
@@ -293,7 +295,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 {topClips.map((clip, i) => (
                   <div
                     key={clip.id}
-                    onClick={() => onNavigate('studio')}
+                    onClick={() => onOpenClip(clip.id)}
                     className="py-3.5 flex items-center justify-between gap-4 hover:bg-[var(--cf-surface-2)] -mx-3 px-3 rounded-xl cursor-pointer transition-colors"
                   >
                     <div className="flex items-center gap-3.5 min-w-0">
@@ -403,7 +405,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   const errParsed = entry.level === 'error' ? parseStructuredError(entry.message) : null;
                   return (
                     <div key={`${entry.timestamp}-${idx}`} className="flex items-start gap-2.5 leading-relaxed">
-                      <span className="text-[var(--cf-text-muted)] shrink-0">{entry.timestamp.slice(11, 19)}</span>
+                      <span className="text-[var(--cf-text-muted)] shrink-0">
+                        {new Date(entry.timestamp).toLocaleTimeString([], {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          second: '2-digit',
+                          hour12: false,
+                        })}
+                      </span>
                       {errParsed ? (
                         <div className="min-w-0 space-y-0.5">
                           <div className="text-[#ef4444] font-semibold">{errParsed.title}</div>

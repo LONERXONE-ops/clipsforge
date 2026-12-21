@@ -26,6 +26,8 @@ const cliforgeApi = {
     pickVideo: (): Promise<string | null> => ipcRenderer.invoke('dialog:pickVideo'),
     pickVideos: (): Promise<string[]> => ipcRenderer.invoke('dialog:pickVideos'),
     pickFolder: (): Promise<string | null> => ipcRenderer.invoke('dialog:pickFolder'),
+    saveCsv: (defaultName: string, csvContent: string): Promise<string | null> =>
+      ipcRenderer.invoke('dialog:saveCsv', defaultName, csvContent),
   },
   shell: {
     openPath: (filePath: string) => ipcRenderer.invoke('shell:openPath', filePath),
@@ -68,6 +70,18 @@ const cliforgeApi = {
     delete: (clipId: string): Promise<boolean> => ipcRenderer.invoke('clips:delete', clipId),
     deleteBatch: (clipIds: string[]): Promise<number> => ipcRenderer.invoke('clips:deleteBatch', clipIds),
     importFiles: (filePaths: string[]): Promise<ClipItem[]> => ipcRenderer.invoke('clips:importFiles', filePaths),
+    createManual: (input: {
+      sourceId: string;
+      startSec: number;
+      endSec: number;
+      title?: string;
+      framingMode?: FramingMode;
+      captionStyle?: CaptionStyle;
+    }): Promise<ClipItem> => ipcRenderer.invoke('clips:createManual', input),
+    duplicate: (clipId: string): Promise<ClipItem> => ipcRenderer.invoke('clips:duplicate', clipId),
+    captureThumb: (clipId: string, atSec: number): Promise<ClipItem> =>
+      ipcRenderer.invoke('clips:captureThumb', clipId, atSec),
+    exportCopy: (clipId: string): Promise<string | null> => ipcRenderer.invoke('clips:exportCopy', clipId),
   },
   watchlist: {
     list: (): Promise<WatchlistChannel[]> => ipcRenderer.invoke('watchlist:list'),

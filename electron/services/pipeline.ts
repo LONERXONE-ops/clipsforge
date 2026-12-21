@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { CliforgeDatabase } from '../db/database';
 import type { YtDlpService } from './ytdlp';
-import type { ClipDetectorService } from './clipDetector';
+import { parseSubtitleFile, type ClipDetectorService } from './clipDetector';
 import type { VideoRendererService } from './renderer';
 import type { SecretVault } from './vault';
 import type { ClipItem, FramingMode, CaptionStyle, PipelineEvent, SourceVideo } from '../../src/types/cliforge';
@@ -10,6 +10,8 @@ import type { ClipItem, FramingMode, CaptionStyle, PipelineEvent, SourceVideo } 
 export type EventEmitterFn = (event: PipelineEvent) => void;
 
 export class PipelineOrchestrator {
+  private renderingClips = new Set<string>();
+
   constructor(
     private db: CliforgeDatabase,
     private ytdlp: YtDlpService,
@@ -98,14 +100,21 @@ export class PipelineOrchestrator {
 
       const rootDir = this.getOutputRoot();
       this.log(`Downloading "${meta.title}"...`, 'info', sourceId);
+      let lastMappedPct = -1;
+      let lastEmitTs = 0;
       const downloaded = await this.ytdlp.downloadSource(
         params.url,
         sourceId,
         rootDir,
         (pct) => {
           const mapped = Math.round(10 + pct * 0.55);
-          this.db.updateSource(sourceId, { progress: mapped });
-          this.emit({ type: 'source_update', id: sourceId, progress: mapped, timestamp: new Date().toISOString() });
+          const now = Date.now();
+          if (mapped !== lastMappedPct && (now - lastEmitTs >= 300 || mapped >= 65)) {
+            lastMappedPct = mapped;
+            lastEmitTs = now;
+            this.db.updateSource(sourceId, { progress: mapped });
+            this.emit({ type: 'source_update', id: sourceId, progress: mapped, timestamp: new Date().toISOString() });
+          }
         },
         (msg, lvl) => this.log(msg, lvl ?? 'info', sourceId),
       );
@@ -244,106 +253,236 @@ export class PipelineOrchestrator {
     const source = this.db.getSource(sourceId);
     if (!source || !source.localVideoPath) return [];
 
-    const settings = this.db.getSettings(this.defaultOutputDir);
-    const effectiveSettings = {
-      ...settings,
-      maxClipsPerVideo: opts.maxClips ?? settings.maxClipsPerVideo,
-    };
-    const cloudApiKey = this.vault.decrypt(this.db.getKv('secret_cloud_api_key'));
+    try {
+      const settings = this.db.getSettings(this.defaultOutputDir);
+      const effectiveSettings = {
+        ...settings,
+        maxClipsPerVideo: opts.maxClips ?? settings.maxClipsPerVideo,
+      };
+      const cloudApiKey = this.vault.decrypt(this.db.getKv('secret_cloud_api_key'));
 
-    const detected = await this.detector.detectClips({
-      videoPath: source.localVideoPath,
-      transcriptPath: source.transcriptPath,
-      sourceTitle: source.title,
-      durationSec: source.durationSec,
-      settings: effectiveSettings,
-      cloudApiKey,
-      onLog: (m) => this.log(m, 'info', sourceId),
-    });
-
-    const rootDir = this.getOutputRoot();
-    const createdClips: ClipItem[] = [];
-    for (let idx = 0; idx < detected.length; idx++) {
-      const cand = detected[idx];
-      // Extract a real frame thumbnail at ~35% into each clip so Clip Library shows real video previews immediately!
-      const thumbAt = cand.startSec + Math.max(0.5, (cand.endSec - cand.startSec) * 0.35);
-      const draftThumbPath = path.join(rootDir, 'clips', `draft-${sourceId.slice(0, 8)}-${idx + 1}-${Date.now().toString(36)}.jpg`);
-      const extractedThumb = await this.renderer.extractSourceThumbnail(source.localVideoPath, draftThumbPath, thumbAt);
-
-      const clip = this.db.createClip({
-        sourceId,
-        title: cand.title,
-        captionText: cand.captionText,
-        hashtags: cand.hashtags,
-        startSec: cand.startSec,
-        endSec: cand.endSec,
-        durationSec: Math.max(1, Number((cand.endSec - cand.startSec).toFixed(2))),
-        viralScore: cand.viralScore,
-        scoreBreakdown: cand.scoreBreakdown,
-        reason: cand.reason,
-        engineUsed: cand.engineUsed,
-        framingMode: opts.framingMode,
-        cropOffsetX: 0,
-        captionStyle: opts.captionStyle,
-        transcriptExcerpt: cand.transcriptExcerpt,
-        cues: cand.cues,
-        outputPath: null,
-        thumbnailPath: extractedThumb,
-        status: 'detected',
-        renderProgress: 0,
-        errorMessage: null,
+      const detected = await this.detector.detectClips({
+        videoPath: source.localVideoPath,
+        transcriptPath: source.transcriptPath,
+        sourceTitle: source.title,
+        durationSec: source.durationSec,
+        settings: effectiveSettings,
+        cloudApiKey,
+        onLog: (m) => this.log(m, 'info', sourceId),
       });
-      createdClips.push(clip);
-    }
 
-    this.db.updateSource(sourceId, { status: 'ready', progress: 100 });
-    this.log(`Found ${createdClips.length} viral clip candidates for "${source.title}".`, 'success', sourceId);
-    this.emit({ type: 'source_update', id: sourceId, progress: 100, timestamp: new Date().toISOString() });
-    this.emit({ type: 'clip_update', id: sourceId, timestamp: new Date().toISOString() });
+      const rootDir = this.getOutputRoot();
+      const createdClips: ClipItem[] = [];
+      for (let idx = 0; idx < detected.length; idx++) {
+        const cand = detected[idx];
+        // Extract a real frame thumbnail at ~35% into each clip so Clip Library shows real video previews immediately!
+        const thumbAt = cand.startSec + Math.max(0.5, (cand.endSec - cand.startSec) * 0.35);
+        const draftThumbPath = path.join(rootDir, 'clips', `draft-${sourceId.slice(0, 8)}-${idx + 1}-${Date.now().toString(36)}.jpg`);
+        const extractedThumb = await this.renderer.extractSourceThumbnail(source.localVideoPath, draftThumbPath, thumbAt);
 
-    // Full Autopilot Mode: render qualifying clips and auto-queue across connected accounts!
-    if (opts.autoMode) {
-      const qualifying = createdClips.filter((c) => c.viralScore >= opts.minViralScore);
-      const targets =
-        opts.targetAccountIds && opts.targetAccountIds.length > 0
-          ? opts.targetAccountIds
-          : this.db.listAccounts().map((a) => a.id);
+        const clip = this.db.createClip({
+          sourceId,
+          title: cand.title,
+          captionText: cand.captionText,
+          hashtags: cand.hashtags,
+          startSec: cand.startSec,
+          endSec: cand.endSec,
+          durationSec: Math.max(1, Number((cand.endSec - cand.startSec).toFixed(2))),
+          viralScore: cand.viralScore,
+          scoreBreakdown: cand.scoreBreakdown,
+          reason: cand.reason,
+          engineUsed: cand.engineUsed,
+          framingMode: opts.framingMode,
+          cropOffsetX: 0,
+          captionStyle: opts.captionStyle,
+          transcriptExcerpt: cand.transcriptExcerpt,
+          cues: cand.cues,
+          outputPath: null,
+          thumbnailPath: extractedThumb,
+          status: 'detected',
+          renderProgress: 0,
+          errorMessage: null,
+        });
+        createdClips.push(clip);
+      }
 
-      for (const clip of qualifying) {
-        try {
-          const rendered = await this.renderClip(clip.id);
-          if (targets.length > 0) {
-            for (const accountId of targets) {
-              const acc = this.db.getAccountRaw(accountId);
-              if (!acc) continue;
-              const slot = this.computeNextScheduleSlot(accountId, settings.autoScheduleSlots);
-              this.db.createScheduledPost({
-                clipId: rendered.id,
-                accountId,
-                platform: acc.platform,
-                title: rendered.title,
-                description: rendered.captionText,
-                hashtags: rendered.hashtags,
-                privacyLevel: 'PUBLIC',
-                scheduledFor: slot,
-              });
-              this.db.updateClip(rendered.id, { status: 'scheduled' });
+      this.db.updateSource(sourceId, { status: 'ready', progress: 100, errorMessage: null });
+      this.log(`Found ${createdClips.length} viral clip candidates for "${source.title}".`, 'success', sourceId);
+      this.emit({ type: 'source_update', id: sourceId, progress: 100, timestamp: new Date().toISOString() });
+      this.emit({ type: 'clip_update', id: sourceId, timestamp: new Date().toISOString() });
+
+      // Full Autopilot Mode: render qualifying clips and auto-queue across connected accounts!
+      if (opts.autoMode) {
+        const qualifying = createdClips.filter((c) => c.viralScore >= opts.minViralScore);
+        const targets =
+          opts.targetAccountIds && opts.targetAccountIds.length > 0
+            ? opts.targetAccountIds
+            : this.db.listAccounts().map((a) => a.id);
+
+        for (const clip of qualifying) {
+          try {
+            const rendered = await this.renderClip(clip.id);
+            if (targets.length > 0) {
+              for (const accountId of targets) {
+                const acc = this.db.getAccountRaw(accountId);
+                if (!acc) continue;
+                const slot = this.computeNextScheduleSlot(accountId, settings.autoScheduleSlots);
+                this.db.createScheduledPost({
+                  clipId: rendered.id,
+                  accountId,
+                  platform: acc.platform,
+                  title: rendered.title,
+                  description: rendered.captionText,
+                  hashtags: rendered.hashtags,
+                  privacyLevel: 'PUBLIC',
+                  scheduledFor: slot,
+                });
+                this.db.updateClip(rendered.id, { status: 'scheduled' });
+              }
+              this.emit({ type: 'post_update', id: rendered.id, timestamp: new Date().toISOString() });
             }
-            this.emit({ type: 'post_update', id: rendered.id, timestamp: new Date().toISOString() });
+          } catch (err: any) {
+            this.log(`Autopilot render failed for "${clip.title}": ${err.message}`, 'error', clip.id);
           }
-        } catch (err: any) {
-          this.log(`Autopilot render failed for "${clip.title}": ${err.message}`, 'error', clip.id);
+        }
+        if (qualifying.length > 0) {
+          this.log(`Autopilot rendered & queued ${qualifying.length} clips automatically.`, 'success', sourceId);
         }
       }
-      if (qualifying.length > 0) {
-        this.log(`Autopilot rendered & queued ${qualifying.length} clips automatically.`, 'success', sourceId);
-      }
+
+      return createdClips;
+    } catch (err: any) {
+      const msg = String(err?.message || 'Clip analysis failed');
+      this.db.updateSource(sourceId, { status: 'error', errorMessage: msg });
+      this.log(`Clip detection failed for "${source.title}": ${msg}`, 'error', sourceId);
+      this.emit({ type: 'source_update', id: sourceId, timestamp: new Date().toISOString() });
+      return [];
+    }
+  }
+
+  async createManualClip(input: {
+    sourceId: string;
+    startSec: number;
+    endSec: number;
+    title?: string;
+    framingMode?: FramingMode;
+    captionStyle?: CaptionStyle;
+  }): Promise<ClipItem> {
+    const source = this.db.getSource(input.sourceId);
+    if (!source || !source.localVideoPath || !fs.existsSync(source.localVideoPath)) {
+      throw new Error('Selected source video file could not be found on disk.');
     }
 
-    return createdClips;
+    const settings = this.db.getSettings(this.defaultOutputDir);
+    const maxDur = source.durationSec > 0 ? source.durationSec : Math.max(input.endSec, 60);
+    const startSec = Number(Math.max(0, Math.min(maxDur - 2, Number(input.startSec) || 0)).toFixed(2));
+    const endSec = Number(Math.max(startSec + 2, Math.min(maxDur, Number(input.endSec) || startSec + 30)).toFixed(2));
+    const durationSec = Math.max(2, Number((endSec - startSec).toFixed(2)));
+
+    const allCues = source.transcriptPath ? parseSubtitleFile(source.transcriptPath) : [];
+    const sliceCues = allCues.filter((c) => c.end > startSec && c.start < endSec);
+    const excerpt = sliceCues.map((c) => c.text).join(' ').replace(/\s+/g, ' ').trim();
+
+    const cleanTitle = (input.title || '').trim() || `${source.title.slice(0, 52)} (${Math.round(startSec)}s–${Math.round(endSec)}s)`;
+    const captionText = excerpt
+      ? `${cleanTitle}\n\n"${excerpt.slice(0, 150)}${excerpt.length > 150 ? '...' : ''}"`
+      : `${cleanTitle}\n\nCustom cut from "${source.title}".`;
+
+    const rootDir = this.getOutputRoot();
+    const thumbAt = startSec + Math.max(0.4, durationSec * 0.35);
+    const thumbDest = path.join(rootDir, 'clips', `manual-${source.id.slice(0, 8)}-${Date.now().toString(36)}.jpg`);
+    const extractedThumb = await this.renderer.extractSourceThumbnail(source.localVideoPath, thumbDest, thumbAt);
+
+    const clip = this.db.createClip({
+      sourceId: source.id,
+      title: cleanTitle,
+      captionText,
+      hashtags: '#shorts #clips #viral #fyp',
+      startSec,
+      endSec,
+      durationSec,
+      viralScore: 86,
+      scoreBreakdown: { hook: 86, energy: 85, pacing: 87, quotability: 85 },
+      reason: 'Custom manual cut created in Clip Studio',
+      engineUsed: 'manual_cut',
+      framingMode: input.framingMode ?? settings.defaultFraming,
+      cropOffsetX: 0,
+      captionStyle: input.captionStyle ?? settings.defaultCaptionStyle,
+      transcriptExcerpt: excerpt || `Manual cut from ${Math.round(startSec)}s to ${Math.round(endSec)}s.`,
+      cues: sliceCues,
+      outputPath: null,
+      thumbnailPath: extractedThumb,
+      status: 'detected',
+      renderProgress: 0,
+      errorMessage: null,
+    });
+
+    this.log(`Created manual cut "${clip.title}" (${Math.round(durationSec)}s).`, 'success', clip.id);
+    this.emit({ type: 'clip_update', id: clip.id, timestamp: new Date().toISOString() });
+    return clip;
+  }
+
+  duplicateClip(clipId: string): ClipItem {
+    const orig = this.db.getClip(clipId);
+    if (!orig) throw new Error('Clip not found.');
+    const baseTitle = orig.title.replace(/\s*\(Variant [A-Z0-9]+\)$/i, '').trim();
+    const copy = this.db.createClip({
+      sourceId: orig.sourceId,
+      title: `${baseTitle} (Variant B)`.slice(0, 96),
+      captionText: orig.captionText,
+      hashtags: orig.hashtags,
+      startSec: orig.startSec,
+      endSec: orig.endSec,
+      durationSec: orig.durationSec,
+      viralScore: orig.viralScore,
+      scoreBreakdown: { ...orig.scoreBreakdown },
+      reason: `A/B Variant duplicated from "${orig.title}"`,
+      engineUsed: orig.engineUsed,
+      framingMode: orig.framingMode,
+      cropOffsetX: orig.cropOffsetX,
+      captionStyle: orig.captionStyle,
+      transcriptExcerpt: orig.transcriptExcerpt,
+      cues: [...orig.cues],
+      outputPath: null,
+      thumbnailPath: orig.thumbnailPath,
+      status: 'detected',
+      renderProgress: 0,
+      errorMessage: null,
+    });
+    this.log(`Duplicated "${orig.title}" as A/B variant.`, 'info', copy.id);
+    this.emit({ type: 'clip_update', id: copy.id, timestamp: new Date().toISOString() });
+    return copy;
+  }
+
+  async captureClipThumbnail(clipId: string, atSec: number): Promise<ClipItem> {
+    const clip = this.db.getClip(clipId);
+    if (!clip) throw new Error('Clip not found.');
+    const source = this.db.getSource(clip.sourceId);
+
+    const hasRendered = Boolean(clip.outputPath && fs.existsSync(clip.outputPath));
+    const videoFile = hasRendered ? clip.outputPath! : source?.localVideoPath;
+    if (!videoFile || !fs.existsSync(videoFile)) {
+      throw new Error('No local video file available to capture a frame from.');
+    }
+
+    const rootDir = this.getOutputRoot();
+    const thumbPath = path.join(rootDir, 'clips', `frame-${clip.id.slice(0, 6)}-${Date.now().toString(36)}.jpg`);
+    const safeAt = Math.max(0.1, Number.isFinite(atSec) ? atSec : 0.5);
+    const extracted = await this.renderer.extractSourceThumbnail(videoFile, thumbPath, safeAt);
+    if (!extracted) {
+      throw new Error('Could not extract a frame thumbnail at that timestamp.');
+    }
+
+    const updated = this.db.updateClip(clipId, { thumbnailPath: extracted })!;
+    this.log(`Captured custom cover frame for "${clip.title}" at ${safeAt.toFixed(1)}s.`, 'success', clipId);
+    this.emit({ type: 'clip_update', id: clipId, timestamp: new Date().toISOString() });
+    return updated;
   }
 
   async renderClip(clipId: string): Promise<ClipItem> {
+    if (this.renderingClips.has(clipId)) {
+      throw new Error('This clip is already rendering.');
+    }
     const clip = this.db.getClip(clipId);
     if (!clip) throw new Error('Clip not found.');
     const source = this.db.getSource(clip.sourceId);
@@ -351,19 +490,27 @@ export class PipelineOrchestrator {
       throw new Error('Original source video file is missing.');
     }
 
+    this.renderingClips.add(clipId);
     this.db.updateClip(clipId, { status: 'rendering', renderProgress: 5, errorMessage: null });
     this.emit({ type: 'clip_update', id: clipId, progress: 5, timestamp: new Date().toISOString() });
 
     try {
       const rootDir = this.getOutputRoot();
+      let lastPct = 5;
+      let lastEmitTs = 0;
       const result = await this.renderer.renderClip(source.localVideoPath, clip, rootDir, (pct) => {
-        this.db.updateClip(clipId, { renderProgress: pct });
-        this.emit({ type: 'clip_update', id: clipId, progress: pct, timestamp: new Date().toISOString() });
+        const now = Date.now();
+        if (pct !== lastPct && (now - lastEmitTs >= 200 || pct >= 99)) {
+          lastPct = pct;
+          lastEmitTs = now;
+          this.db.updateClip(clipId, { renderProgress: pct });
+          this.emit({ type: 'clip_update', id: clipId, progress: pct, timestamp: new Date().toISOString() });
+        }
       });
 
       const updated = this.db.updateClip(clipId, {
         outputPath: result.outputPath,
-        thumbnailPath: result.thumbnailPath,
+        thumbnailPath: result.thumbnailPath ?? clip.thumbnailPath,
         status: 'rendered',
         renderProgress: 100,
         errorMessage: null,
@@ -375,6 +522,8 @@ export class PipelineOrchestrator {
       this.db.updateClip(clipId, { status: 'error', errorMessage: err.message || 'FFmpeg render failed' });
       this.emit({ type: 'clip_update', id: clipId, timestamp: new Date().toISOString() });
       throw err;
+    } finally {
+      this.renderingClips.delete(clipId);
     }
   }
 

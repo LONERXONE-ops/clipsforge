@@ -64,6 +64,10 @@ function registerMediaProtocol(): void {
       }
 
       const stat = fs.statSync(filePath);
+      if (!stat.isFile() || stat.size <= 0) {
+        return new Response('Media file unavailable', { status: 404 });
+      }
+
       const ext = path.extname(filePath).toLowerCase();
       const mimeMap: Record<string, string> = {
         '.mp4': 'video/mp4',
@@ -82,6 +86,15 @@ function registerMediaProtocol(): void {
         const match = rangeHeader.match(/bytes=(\d+)-(\d*)/);
         const start = match ? Number(match[1]) : 0;
         const end = match && match[2] ? Math.min(stat.size - 1, Number(match[2])) : stat.size - 1;
+        if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= stat.size || end < start) {
+          return new Response('Requested range not satisfiable', {
+            status: 416,
+            headers: {
+              'Content-Range': `bytes */${stat.size}`,
+              'Cache-Control': 'no-store',
+            },
+          });
+        }
         const chunkSize = end - start + 1;
         const nodeStream = fs.createReadStream(filePath, { start, end });
         const webStream = Readable.toWeb(nodeStream) as ReadableStream;
@@ -92,6 +105,7 @@ function registerMediaProtocol(): void {
             'Content-Range': `bytes ${start}-${end}/${stat.size}`,
             'Accept-Ranges': 'bytes',
             'Content-Length': String(chunkSize),
+            'Cache-Control': 'no-store',
           },
         });
       }
@@ -104,6 +118,7 @@ function registerMediaProtocol(): void {
           'Content-Type': contentType,
           'Accept-Ranges': 'bytes',
           'Content-Length': String(stat.size),
+          'Cache-Control': 'no-store',
         },
       });
     } catch {
@@ -165,6 +180,16 @@ function createWindow(): void {
   });
 }
 
+function showAndFocusMainWindow(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow();
+    return;
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
 function setupTray(): void {
   try {
     const iconPath = resolveAppIconPath();
@@ -175,7 +200,7 @@ function setupTray(): void {
     tray.setToolTip('Cliforge — Autopilot & Analytics Active');
     tray.setContextMenu(
       Menu.buildFromTemplate([
-        { label: 'Open Cliforge', click: () => mainWindow?.show() },
+        { label: 'Open Cliforge', click: () => showAndFocusMainWindow() },
         { type: 'separator' },
         {
           label: 'Quit Cliforge',
@@ -186,7 +211,7 @@ function setupTray(): void {
         },
       ]),
     );
-    tray.on('double-click', () => mainWindow?.show());
+    tray.on('double-click', () => showAndFocusMainWindow());
   } catch {
     /* tray optional if OS denies */
   }
@@ -220,6 +245,17 @@ function registerIpcHandlers(): void {
   ipcMain.handle('dialog:pickFolder', async () => {
     const res = await dialog.showOpenDialog({ properties: ['openDirectory'] });
     return res.canceled ? null : res.filePaths[0];
+  });
+  ipcMain.handle('dialog:saveCsv', async (_e, defaultName: string, csvContent: string) => {
+    const safeName = (defaultName || 'cliforge-analytics.csv').replace(/[^a-zA-Z0-9._-]/g, '_');
+    const res = await dialog.showSaveDialog({
+      title: 'Export Analytics CSV',
+      defaultPath: path.join(app.getPath('documents'), safeName),
+      filters: [{ name: 'CSV Spreadsheet', extensions: ['csv'] }],
+    });
+    if (res.canceled || !res.filePath) return null;
+    fs.writeFileSync(res.filePath, csvContent, 'utf8');
+    return res.filePath;
   });
   ipcMain.handle('shell:openPath', async (_e, filePath: string) => {
     if (filePath && fs.existsSync(filePath)) shell.showItemInFolder(filePath);
@@ -323,6 +359,30 @@ function registerIpcHandlers(): void {
     emitToRenderer({ type: 'clip_update', timestamp: new Date().toISOString() });
     return removed;
   });
+  ipcMain.handle('clips:createManual', (_e, input) => pipeline.createManualClip(input));
+  ipcMain.handle('clips:duplicate', (_e, clipId: string) => pipeline.duplicateClip(clipId));
+  ipcMain.handle('clips:captureThumb', (_e, clipId: string, atSec: number) =>
+    pipeline.captureClipThumbnail(clipId, atSec),
+  );
+  ipcMain.handle('clips:exportCopy', async (_e, clipId: string) => {
+    const clip = db.getClip(clipId);
+    if (!clip || !clip.outputPath || !fs.existsSync(clip.outputPath)) {
+      throw new Error('Render this clip first before exporting a standalone MP4 copy.');
+    }
+    const safeName =
+      (clip.title || 'cliforge-clip')
+        .replace(/[^a-zA-Z0-9._ -]/g, '')
+        .trim()
+        .slice(0, 64) || 'cliforge-clip';
+    const res = await dialog.showSaveDialog({
+      title: 'Save MP4 Copy',
+      defaultPath: path.join(app.getPath('videos'), `${safeName}.mp4`),
+      filters: [{ name: 'MP4 Video', extensions: ['mp4'] }],
+    });
+    if (res.canceled || !res.filePath) return null;
+    fs.copyFileSync(clip.outputPath, res.filePath);
+    return res.filePath;
+  });
   ipcMain.handle('clips:importFiles', async (_e, filePaths: string[]) => {
     const settings = db.getSettings(defaultOutputDir);
     const rootDir = settings.outputDirectory || defaultOutputDir;
@@ -350,6 +410,9 @@ function registerIpcHandlers(): void {
 
       const thumbDest = path.join(rootDir, 'clips', `thumb-${src.id.slice(0, 8)}.jpg`);
       const thumbPath = await renderer.extractSourceThumbnail(filePath, thumbDest);
+      if (thumbPath) {
+        db.updateSource(src.id, { thumbnailUrl: `cliforge-media://local?path=${encodeURIComponent(thumbPath)}` });
+      }
 
       const clip = db.createClip({
         sourceId: src.id,
@@ -425,6 +488,8 @@ function registerIpcHandlers(): void {
       title: string;
       thumbnailUrl: string;
       postUrl: string;
+      contentType: 'short' | 'video' | 'post';
+      durationSec: number;
       views: number;
       likes: number;
       publishedAt: string;
@@ -491,6 +556,8 @@ function registerIpcHandlers(): void {
         title: v.title,
         thumbnailUrl: v.thumbnailUrl,
         postUrl: v.postUrl,
+        contentType: v.contentType,
+        durationSec: v.durationSec,
         publishedAt: v.publishedAt,
         views: v.views,
         likes: v.likes,
@@ -528,7 +595,6 @@ function registerIpcHandlers(): void {
           nodeIntegration: false,
         },
       });
-      void studioWin.loadURL(urls[platform]);
 
       const rawInput = (handleOrUrl || '').trim();
       const normalized = rawInput ? normalizeSocialInput(platform, rawInput) : null;
@@ -547,17 +613,106 @@ function registerIpcHandlers(): void {
       let engagementRate = 0;
       let videoCount = 0;
       let recentVideos: Array<{
-      id: string;
-      title: string;
-      thumbnailUrl: string;
-      postUrl: string;
-      views: number;
-      likes: number;
-      publishedAt: string;
-    }> = [];
+        id: string;
+        title: string;
+        thumbnailUrl: string;
+        postUrl: string;
+        contentType: 'short' | 'video' | 'post';
+        durationSec: number;
+        views: number;
+        likes: number;
+        publishedAt: string;
+      }> = [];
 
-      // Immediately pull real channel name, PFP, canonical @handle, and stats when a handle/URL was supplied
-      if (normalized) {
+      // Track target account ID so navigation listeners attached immediately never miss fast redirects
+      let targetAccountId: string | null = existingAccountId ?? null;
+      let lastDetectedStudioChannelId = channelId;
+
+      const inspectStudioNavigation = async (navUrl: string) => {
+        if (!navUrl || studioWin.isDestroyed() || !targetAccountId) return;
+        const currentAcc = db.getAccountRaw(targetAccountId);
+        if (!currentAcc) return;
+        const isOAuthAccount = currentAcc.connectionType === 'oauth_direct';
+        try {
+          if (platform === 'youtube') {
+            const match = navUrl.match(/studio\.youtube\.com\/channel\/(UC[a-zA-Z0-9_-]+)/i);
+            if (match) {
+              const detectedId = match[1];
+              const alreadyMarked = Boolean(currentAcc.metadata?.studioSignedIn);
+              if (detectedId !== lastDetectedStudioChannelId || !alreadyMarked) {
+                lastDetectedStudioChannelId = detectedId;
+                if (isOAuthAccount) {
+                  db.updateAccountProfile(currentAcc.id, {
+                    metadata: {
+                      studioUrl: `https://studio.youtube.com/channel/${detectedId}`,
+                      studioSignedIn: true,
+                    },
+                  });
+                } else {
+                  const liveProfile = await fetchPublicChannelProfile(
+                    'youtube',
+                    `https://www.youtube.com/channel/${detectedId}`,
+                  );
+                  db.updateAccountProfile(currentAcc.id, {
+                    displayName: liveProfile.displayName || currentAcc.displayName,
+                    handle: liveProfile.handle || currentAcc.handle,
+                    avatarUrl: liveProfile.avatarUrl || currentAcc.avatarUrl,
+                    followers: liveProfile.followers || currentAcc.followers,
+                    totalViews: liveProfile.totalViews || currentAcc.totalViews,
+                    status: 'connected',
+                    metadata: {
+                      studioUrl: `https://studio.youtube.com/channel/${detectedId}`,
+                      channelUrl: liveProfile.channelUrl,
+                      channelId: detectedId,
+                      videoCount: liveProfile.videoCount,
+                      profileVerified: true,
+                      studioSignedIn: true,
+                    },
+                  });
+                  emitToRenderer({
+                    type: 'log',
+                    level: 'success',
+                    message: `Verified YouTube Studio sign-in for ${liveProfile.displayName} (${liveProfile.handle}).`,
+                    timestamp: new Date().toISOString(),
+                  });
+                }
+                emitToRenderer({ type: 'analytics_update', timestamp: new Date().toISOString() });
+              }
+            }
+          } else if (platform === 'tiktok') {
+            if (/tiktok\.com\/tiktokstudio/i.test(navUrl) && !/login/i.test(navUrl)) {
+              db.updateAccountProfile(currentAcc.id, {
+                status: 'connected',
+                metadata: { studioSignedIn: true },
+              });
+              emitToRenderer({ type: 'analytics_update', timestamp: new Date().toISOString() });
+            }
+          } else if (platform === 'x') {
+            if (/x\.com\/home/i.test(navUrl)) {
+              db.updateAccountProfile(currentAcc.id, {
+                status: 'connected',
+                metadata: { studioSignedIn: true },
+              });
+              emitToRenderer({ type: 'analytics_update', timestamp: new Date().toISOString() });
+            }
+          }
+        } catch {
+          /* non-fatal detection */
+        }
+      };
+
+      studioWin.webContents.on('did-navigate', (_ev, url) => void inspectStudioNavigation(url));
+      studioWin.webContents.on('did-navigate-in-page', (_ev, url) => void inspectStudioNavigation(url));
+      studioWin.webContents.on('did-finish-load', () => {
+        if (!studioWin.isDestroyed()) void inspectStudioNavigation(studioWin.webContents.getURL());
+      });
+      void studioWin.loadURL(urls[platform]);
+
+      const existing = existingAccountId ? db.getAccountRaw(existingAccountId) : null;
+      const isExistingOAuth = existing?.connectionType === 'oauth_direct';
+
+      // Only fetch public channel profile if not already an authoritative OAuth account
+      if (normalized && !isExistingOAuth) {
         try {
           const stats = await ytdlp.fetchPublicChannelStats(platform, normalized.channelUrl);
           displayName = stats.displayName || displayName;
@@ -571,31 +726,34 @@ function registerIpcHandlers(): void {
           videoCount = stats.videoCount;
           recentVideos = stats.recentVideos;
           totalLikes = recentVideos.reduce((s, v) => s + v.likes, 0);
-          engagementRate = totalViews > 0 ? Number(((totalLikes / totalViews) * 100).toFixed(2)) : 0;
+          const recentViewsSum = recentVideos.reduce((s, v) => s + v.views, 0);
+          const engDenom = recentViewsSum > 0 ? recentViewsSum : totalViews;
+          engagementRate = engDenom > 0 ? Number(((totalLikes / engDenom) * 100).toFixed(2)) : 0;
         } catch {
           /* continue cleanly even if offline */
         }
       }
 
-      const existing = existingAccountId ? db.getAccountRaw(existingAccountId) : null;
       const acc = existing
-        ? db.updateAccountProfile(existing.id, {
-            displayName: verified ? displayName : existing.displayName,
-            handle: normalized ? handle : existing.handle,
-            avatarUrl: avatarUrl || existing.avatarUrl,
-            followers: followers || existing.followers,
-            totalViews: totalViews || existing.totalViews,
-            totalLikes: totalLikes || existing.totalLikes,
-            engagementRate: engagementRate || existing.engagementRate,
-            status: 'connected',
-            metadata: {
-              studioUrl: urls[platform],
-              channelUrl,
-              channelId,
-              videoCount,
-              profileVerified: verified || Boolean(existing.metadata?.profileVerified),
-            },
-          })!
+        ? isExistingOAuth
+          ? existing
+          : db.updateAccountProfile(existing.id, {
+              displayName: verified ? displayName : existing.displayName,
+              handle: normalized ? handle : existing.handle,
+              avatarUrl: avatarUrl || existing.avatarUrl,
+              followers: followers || existing.followers,
+              totalViews: totalViews || existing.totalViews,
+              totalLikes: totalLikes || existing.totalLikes,
+              engagementRate: engagementRate || existing.engagementRate,
+              status: 'connected',
+              metadata: {
+                studioUrl: urls[platform],
+                channelUrl,
+                channelId,
+                videoCount: videoCount || existing.metadata?.videoCount || 0,
+                profileVerified: verified || Boolean(existing.metadata?.profileVerified),
+              },
+            })!
         : db.upsertAccount({
             platform,
             displayName,
@@ -618,8 +776,10 @@ function registerIpcHandlers(): void {
             },
           });
 
+      targetAccountId = acc.id;
+
       const now = new Date().toISOString();
-      if (recentVideos.length > 0 || followers > 0 || totalViews > 0) {
+      if (!isExistingOAuth && (recentVideos.length > 0 || followers > 0 || totalViews > 0)) {
         db.insertSnapshot({
           accountId: acc.id,
           platform,
@@ -639,6 +799,10 @@ function registerIpcHandlers(): void {
             platform,
             externalPostId: v.id,
             title: v.title,
+            thumbnailUrl: v.thumbnailUrl,
+            postUrl: v.postUrl,
+            contentType: v.contentType,
+            durationSec: v.durationSec,
             publishedAt: v.publishedAt,
             views: v.views,
             likes: v.likes,
@@ -651,74 +815,10 @@ function registerIpcHandlers(): void {
         }
       }
 
-      // Live Studio Sign-In Verification: detect the signed-in channel directly from Studio URL navigation!
-      let lastDetectedStudioChannelId = channelId;
-      const inspectStudioNavigation = async (navUrl: string) => {
-        if (!navUrl || studioWin.isDestroyed()) return;
-        try {
-          if (platform === 'youtube') {
-            const match = navUrl.match(/studio\.youtube\.com\/channel\/(UC[a-zA-Z0-9_-]+)/i);
-            if (match) {
-              const detectedId = match[1];
-              const alreadyMarked = Boolean(db.getAccountRaw(acc.id)?.metadata?.studioSignedIn);
-              if (detectedId !== lastDetectedStudioChannelId || !alreadyMarked) {
-                lastDetectedStudioChannelId = detectedId;
-                const liveProfile = await fetchPublicChannelProfile(
-                  'youtube',
-                  `https://www.youtube.com/channel/${detectedId}`,
-                );
-                db.updateAccountProfile(acc.id, {
-                  displayName: liveProfile.displayName || acc.displayName,
-                  handle: liveProfile.handle || acc.handle,
-                  avatarUrl: liveProfile.avatarUrl || acc.avatarUrl,
-                  followers: liveProfile.followers || acc.followers,
-                  totalViews: liveProfile.totalViews || acc.totalViews,
-                  status: 'connected',
-                  metadata: {
-                    studioUrl: `https://studio.youtube.com/channel/${detectedId}`,
-                    channelUrl: liveProfile.channelUrl,
-                    channelId: detectedId,
-                    videoCount: liveProfile.videoCount,
-                    profileVerified: true,
-                    studioSignedIn: true,
-                  },
-                });
-                emitToRenderer({
-                  type: 'log',
-                  level: 'success',
-                  message: `Verified YouTube Studio sign-in for ${liveProfile.displayName} (${liveProfile.handle}).`,
-                  timestamp: new Date().toISOString(),
-                });
-                emitToRenderer({ type: 'analytics_update', timestamp: new Date().toISOString() });
-              }
-            }
-          } else if (platform === 'tiktok') {
-            if (/tiktok\.com\/tiktokstudio/i.test(navUrl) && !/login/i.test(navUrl)) {
-              db.updateAccountProfile(acc.id, {
-                status: 'connected',
-                metadata: { studioSignedIn: true },
-              });
-              emitToRenderer({ type: 'analytics_update', timestamp: new Date().toISOString() });
-            }
-          } else if (platform === 'x') {
-            if (/x\.com\/home/i.test(navUrl)) {
-              db.updateAccountProfile(acc.id, {
-                status: 'connected',
-                metadata: { studioSignedIn: true },
-              });
-              emitToRenderer({ type: 'analytics_update', timestamp: new Date().toISOString() });
-            }
-          }
-        } catch {
-          /* non-fatal detection */
-        }
-      };
-
-      studioWin.webContents.on('did-navigate', (_ev, url) => void inspectStudioNavigation(url));
-      studioWin.webContents.on('did-navigate-in-page', (_ev, url) => void inspectStudioNavigation(url));
-      studioWin.webContents.on('did-finish-load', () => {
-        if (!studioWin.isDestroyed()) void inspectStudioNavigation(studioWin.webContents.getURL());
-      });
+      // Catch up if Studio window already finished navigating while we were saving the account
+      if (!studioWin.isDestroyed()) {
+        void inspectStudioNavigation(studioWin.webContents.getURL());
+      }
 
       emitToRenderer({ type: 'analytics_update', timestamp: now });
       return acc;
@@ -809,7 +909,15 @@ if (process.platform === 'win32') {
   app.setAppUserModelId('com.cliforge.desktop');
 }
 
-app.whenReady().then(async () => {
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    showAndFocusMainWindow();
+  });
+
+  app.whenReady().then(async () => {
   const userDataDir = app.getPath('userData');
   defaultOutputDir = path.join(app.getPath('videos'), 'Cliforge');
   fs.mkdirSync(defaultOutputDir, { recursive: true });
@@ -855,10 +963,12 @@ app.whenReady().then(async () => {
       });
   }, 1500);
 
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+      else showAndFocusMainWindow();
+    });
   });
-});
+}
 
 app.on('before-quit', () => {
   isQuitting = true;

@@ -131,14 +131,17 @@ export const SchedulerCalendar: React.FC<SchedulerCalendarProps> = ({
 
               <div className="divide-y divide-[var(--cf-border)]">
                 {dayPosts.map((post) => {
-                  const awaitingStudio = post.status === 'awaiting_upload' || post.status === 'draft_inbox';
+                  const awaitingStudio = post.status === 'awaiting_upload';
+                  const inDraftInbox = post.status === 'draft_inbox';
                   const statusLabel = awaitingStudio
                     ? 'Awaiting Studio Upload'
-                    : post.status === 'published'
-                      ? 'Published'
-                      : post.status === 'publishing'
-                        ? 'Publishing...'
-                        : post.status;
+                    : inDraftInbox
+                      ? 'In TikTok Drafts'
+                      : post.status === 'published'
+                        ? 'Published'
+                        : post.status === 'publishing'
+                          ? 'Publishing...'
+                          : post.status;
 
                   return (
                     <div key={post.id} className="p-5 space-y-3">
@@ -187,11 +190,13 @@ export const SchedulerCalendar: React.FC<SchedulerCalendarProps> = ({
                                 ? 'success'
                                 : awaitingStudio
                                   ? 'warn'
-                                  : post.status === 'failed'
-                                    ? 'danger'
-                                    : post.status === 'publishing'
-                                      ? 'royal'
-                                      : 'neutral'
+                                  : inDraftInbox
+                                    ? 'royal'
+                                    : post.status === 'failed'
+                                      ? 'danger'
+                                      : post.status === 'publishing'
+                                        ? 'royal'
+                                        : 'neutral'
                             }
                             pulse={post.status === 'publishing'}
                           />
@@ -242,6 +247,28 @@ export const SchedulerCalendar: React.FC<SchedulerCalendarProps> = ({
                             </>
                           )}
 
+                          {inDraftInbox && (
+                            <>
+                              <button
+                                onClick={() =>
+                                  void window.cliforge.shell.openExternal(post.externalPostUrl || 'https://www.tiktok.com')
+                                }
+                                className="cf-btn-secondary h-8 px-3 rounded-lg text-xs flex items-center gap-1.5 cursor-pointer"
+                                title="Open TikTok Drafts to finish publishing"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                                <span>Open TikTok</span>
+                              </button>
+                              <button
+                                onClick={() => void onMarkPublished(post.id)}
+                                className="h-8 px-3 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                <span>Mark Published</span>
+                              </button>
+                            </>
+                          )}
+
                           {post.clipOutputPath && awaitingStudio && (
                             <button
                               onClick={() => void window.cliforge.shell.openPath(post.clipOutputPath!)}
@@ -276,6 +303,12 @@ export const SchedulerCalendar: React.FC<SchedulerCalendarProps> = ({
                       {awaitingStudio && (
                         <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] px-3.5 py-2.5 text-[11px] text-[var(--cf-text-muted)] leading-relaxed">
                           <strong className="text-[var(--cf-text)]">Not uploaded yet:</strong> Studio Sign-In opens your upload screen with the MP4 ready to drop. Click <strong>Open Upload</strong> to drop the file in Studio, then click <strong>Mark Published</strong> — or connect <strong>Free YouTube OAuth</strong> in Social Accounts for hands-free background uploads.
+                        </div>
+                      )}
+
+                      {inDraftInbox && (
+                        <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] px-3.5 py-2.5 text-[11px] text-[var(--cf-text-muted)] leading-relaxed">
+                          <strong className="text-[var(--cf-text)]">Uploaded to TikTok Drafts Inbox:</strong> Your rendered MP4 was already uploaded via TikTok API. Open TikTok notifications/drafts to finish posting, then click <strong>Mark Published</strong>.
                         </div>
                       )}
 

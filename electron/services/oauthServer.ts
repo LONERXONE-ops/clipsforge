@@ -21,13 +21,24 @@ function base64Url(buf: Buffer): string {
   return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+function escapeHtml(text: string): string {
+  return String(text || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function renderCallbackPage(title: string, subtitle: string, ok: boolean): string {
   const badgeBg = ok ? '#1D4ED8' : '#DC2626';
+  const safeTitle = escapeHtml(title);
+  const safeSubtitle = escapeHtml(subtitle);
   return `<!doctype html>
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Cliforge — ${title}</title>
+  <title>Cliforge — ${safeTitle}</title>
   <style>
     body { margin:0; background:#000000; color:#ffffff; font-family:Inter,Segoe UI,sans-serif; display:grid; place-items:center; height:100vh; }
     .card { width:420px; padding:32px; border-radius:16px; background:#0B0C10; border:1px solid #1F2433; text-align:center; }
@@ -39,8 +50,8 @@ function renderCallbackPage(title: string, subtitle: string, ok: boolean): strin
 <body>
   <div class="card">
     <div class="badge">${ok ? 'Connected' : 'Connection Failed'}</div>
-    <h1>${title}</h1>
-    <p>${subtitle}</p>
+    <h1>${safeTitle}</h1>
+    <p>${safeSubtitle}</p>
   </div>
 </body>
 </html>`;
@@ -97,17 +108,20 @@ export class OAuthConnectorService {
     const codeVerifier = base64Url(crypto.randomBytes(32));
     const codeChallenge = base64Url(crypto.createHash('sha256').update(codeVerifier).digest());
 
-    const redirectUri = relayBase
-      ? `${relayBase}/api/oauth/callback/${platform}`
-      : this.getLocalRedirectUri(platform);
+    // Only TikTok requires an HTTPS relay URL — keep YouTube & X strictly on localhost so configuring TikTok never breaks them
+    const redirectUri =
+      platform === 'tiktok' && relayBase
+        ? `${relayBase}/api/oauth/callback/${platform}`
+        : this.getLocalRedirectUri(platform);
 
     let authUrl = '';
 
     if (platform === 'youtube') {
       const clientId = this.vault.decrypt(this.db.getKv('secret_youtube_client_id'));
-      if (!clientId) {
+      const clientSecret = this.vault.decrypt(this.db.getKv('secret_youtube_client_secret'));
+      if (!clientId || !clientSecret) {
         throw new Error(
-          'YouTube Client ID not configured yet. Add your Google OAuth Client ID & Secret in Accounts → Setup Credentials, or connect instantly via Postiz Bridge.',
+          'YouTube Client ID & Client Secret are both required. Paste both in Accounts → YouTube Shorts → OAuth Auto-Post.',
         );
       }
       const params = new URLSearchParams({
@@ -128,9 +142,10 @@ export class OAuthConnectorService {
       authUrl = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
     } else if (platform === 'tiktok') {
       const clientKey = this.vault.decrypt(this.db.getKv('secret_tiktok_client_key'));
-      if (!clientKey) {
+      const clientSecret = this.vault.decrypt(this.db.getKv('secret_tiktok_client_secret'));
+      if (!clientKey || !clientSecret) {
         throw new Error(
-          'TikTok Client Key not configured yet. Add your TikTok Developer credentials in Accounts → Setup Credentials (or use Postiz Bridge for 1-click TikTok connect).',
+          'TikTok Client Key & Client Secret are both required. Add them in Accounts → TikTok → OAuth Auto-Post (or use Studio Sign-In / Postiz Bridge).',
         );
       }
       const params = new URLSearchParams({
@@ -260,8 +275,13 @@ export class OAuthConnectorService {
       );
       const chanJson: any = await chanRes.json();
       const ch = chanJson?.items?.[0];
-      const snippet = ch?.snippet ?? {};
-      const stats = ch?.statistics ?? {};
+      if (!ch) {
+        throw new Error(
+          'This Google account does not have a YouTube channel yet. Visit youtube.com, create your channel first, then click Sign In again.',
+        );
+      }
+      const snippet = ch.snippet ?? {};
+      const stats = ch.statistics ?? {};
 
       const customHandle = snippet.customUrl
         ? (String(snippet.customUrl).startsWith('@') ? String(snippet.customUrl) : `@${snippet.customUrl}`)

@@ -4,6 +4,7 @@ import {
   Plus,
   Radio,
   RefreshCw,
+  Scissors,
   Trash2,
 } from 'lucide-react';
 import type {
@@ -33,6 +34,7 @@ interface IngestWatchlistProps {
   onReanalyzeSource: (id: string) => Promise<void>;
   onRetrySource: (id: string) => Promise<void>;
   onDeleteSource: (id: string) => Promise<void>;
+  onCreateManualCutForSource: (sourceId: string) => void;
   onCreateWatchlist: (
     input: Omit<WatchlistChannel, 'id' | 'createdAt' | 'lastCheckedAt' | 'lastVideoId'>,
   ) => Promise<void>;
@@ -70,6 +72,7 @@ export const IngestWatchlist: React.FC<IngestWatchlistProps> = ({
   onReanalyzeSource,
   onRetrySource,
   onDeleteSource,
+  onCreateManualCutForSource,
   onCreateWatchlist,
   onToggleWatchlist,
   onCheckWatchlistNow,
@@ -113,9 +116,9 @@ export const IngestWatchlist: React.FC<IngestWatchlistProps> = ({
       platform: chPlatform,
       channelUrl: chUrl.trim(),
       enabled: true,
-      pollIntervalMin: chPollMin,
-      minViralScore: chMinScore,
-      maxClipsPerVideo: chMaxClips,
+      pollIntervalMin: Math.max(5, Math.min(720, Math.round(Number(chPollMin) || 30))),
+      minViralScore: Math.max(50, Math.min(95, Math.round(Number(chMinScore) || 76))),
+      maxClipsPerVideo: Math.max(1, Math.min(12, Math.round(Number(chMaxClips) || 4))),
       defaultFraming: framing,
       defaultCaptionStyle: captionStyle,
       autoSchedule: chAutoSched,
@@ -495,13 +498,26 @@ export const IngestWatchlist: React.FC<IngestWatchlistProps> = ({
                         }
                         pulse={active}
                       />
-                      {src.localVideoPath && (
-                        <button
-                          onClick={() => void onReanalyzeSource(src.id)}
-                          className="cf-btn-secondary h-8 px-3 rounded-lg text-xs cursor-pointer"
-                        >
-                          Re-Detect
-                        </button>
+                      {src.localVideoPath && !active && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => onCreateManualCutForSource(src.id)}
+                            className="cf-bubble h-8 px-3 text-xs"
+                            title="Create a custom manual clip from this video"
+                          >
+                            <Scissors className="w-3.5 h-3.5" />
+                            <span>Manual Cut</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={active}
+                            onClick={() => void onReanalyzeSource(src.id)}
+                            className="cf-btn-secondary h-8 px-3 rounded-lg text-xs cursor-pointer"
+                          >
+                            Re-Detect
+                          </button>
+                        </>
                       )}
                       <button
                         onClick={() => void onDeleteSource(src.id)}

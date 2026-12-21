@@ -4,6 +4,35 @@ import type { YtDlpService } from './ytdlp';
 import { accountNeedsRepairOrHydration, normalizeSocialInput, type ConnectablePlatform } from './profileFetcher';
 import type { AnalyticsOverview, SocialAccount, SocialPlatform } from '../../src/types/cliforge';
 
+function parseIsoDurationSec(iso: string | null | undefined): number {
+  if (!iso) return 0;
+  const match = String(iso).match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/i);
+  if (!match) return 0;
+  const h = Number(match[1] ?? 0);
+  const m = Number(match[2] ?? 0);
+  const s = Number(match[3] ?? 0);
+  return h * 3600 + m * 60 + s;
+}
+
+function calcMedian(nums: number[]): number {
+  if (nums.length === 0) return 0;
+  const sorted = [...nums].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+}
+
+function calcWeightedEngagement(accounts: SocialAccount[]): number {
+  if (accounts.length === 0) return 0;
+  const totalViews = accounts.reduce((s, a) => s + Math.max(0, a.totalViews), 0);
+  if (totalViews > 0) {
+    const weighted = accounts.reduce((s, a) => s + Math.max(0, a.totalViews) * a.engagementRate, 0) / totalViews;
+    return Number(weighted.toFixed(2));
+  }
+  const active = accounts.filter((a) => a.engagementRate > 0);
+  if (active.length === 0) return 0;
+  return Number((active.reduce((s, a) => s + a.engagementRate, 0) / active.length).toFixed(2));
+}
+
 export class AnalyticsMonitorService {
   constructor(
     private db: CliforgeDatabase,
@@ -69,10 +98,20 @@ export class AnalyticsMonitorService {
         try {
           const stats = await this.ytdlp.fetchPublicChannelStats(account.platform as ConnectablePlatform, rawTarget);
           const likesSum = stats.recentVideos.reduce((s, v) => s + v.likes, 0);
-          const followers = stats.verified ? stats.followers : (stats.followers || account.followers);
-          const totalViews = stats.verified ? stats.totalViews : Math.max(stats.totalViews, account.totalViews);
-          const totalLikes = likesSum || account.totalLikes;
-          const eng = totalViews > 0 ? Number(((totalLikes / totalViews) * 100).toFixed(2)) : 0;
+          const recentViewsSum = stats.recentVideos.reduce((s, v) => s + v.views, 0);
+          const followers =
+            stats.followers > 0
+              ? stats.followers
+              : stats.profileStatsVerified
+                ? stats.followers
+                : account.followers;
+          const totalViews =
+            stats.totalViews > 0
+              ? Math.max(stats.totalViews, stats.profileStatsVerified ? 0 : account.totalViews)
+              : account.totalViews;
+          const totalLikes = likesSum > 0 ? likesSum : account.totalLikes;
+          const engDenom = recentViewsSum > 0 ? recentViewsSum : totalViews;
+          const eng = engDenom > 0 && totalLikes > 0 ? Number(((totalLikes / engDenom) * 100).toFixed(2)) : account.engagementRate;
 
           const updated = this.db.updateAccountProfile(account.id, {
             displayName: stats.displayName || account.displayName,
@@ -86,8 +125,8 @@ export class AnalyticsMonitorService {
             metadata: {
               channelUrl: stats.channelUrl,
               channelId: stats.channelId,
-              videoCount: stats.videoCount,
-              profileVerified: stats.verified,
+              videoCount: stats.videoCount || account.metadata?.videoCount || 0,
+              profileVerified: stats.verified || Boolean(account.metadata?.profileVerified),
             },
           });
 
@@ -113,6 +152,8 @@ export class AnalyticsMonitorService {
               title: v.title,
               thumbnailUrl: v.thumbnailUrl,
               postUrl: v.postUrl,
+              contentType: v.contentType,
+              durationSec: v.durationSec,
               publishedAt: v.publishedAt,
               views: v.views,
               likes: v.likes,
@@ -193,7 +234,7 @@ export class AnalyticsMonitorService {
 
         if (videoIds.length > 0) {
           const vidRes = await fetch(
-            `https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics&id=${videoIds.join(',')}`,
+            `https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics,contentDetails&id=${videoIds.join(',')}`,
             { headers: { Authorization: `Bearer ${token}` } },
           );
           const vidJson: any = await vidRes.json();
@@ -202,6 +243,8 @@ export class AnalyticsMonitorService {
             const vViews = Number(v.statistics?.viewCount ?? 0);
             const vLikes = Number(v.statistics?.likeCount ?? 0);
             const vComments = Number(v.statistics?.commentCount ?? 0);
+            const durationSec = parseIsoDurationSec(v.contentDetails?.duration);
+            const isShort = durationSec > 0 ? durationSec <= 65 : /#shorts\b/i.test(`${v.snippet?.title || ''} ${v.snippet?.description || ''}`);
             const vThumb =
               v.snippet?.thumbnails?.medium?.url ||
               v.snippet?.thumbnails?.high?.url ||
@@ -218,7 +261,9 @@ export class AnalyticsMonitorService {
               externalPostId: v.id,
               title: v.snippet?.title || 'YouTube Short',
               thumbnailUrl: vThumb,
-              postUrl: `https://www.youtube.com/watch?v=${v.id}`,
+              postUrl: isShort ? `https://www.youtube.com/shorts/${v.id}` : `https://www.youtube.com/watch?v=${v.id}`,
+              contentType: isShort ? 'short' : 'video',
+              durationSec,
               publishedAt: v.snippet?.publishedAt || now,
               views: vViews,
               likes: vLikes,
@@ -271,7 +316,7 @@ export class AnalyticsMonitorService {
 
     if (account.platform === 'tiktok') {
       const userRes = await fetch(
-        'https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,username,follower_count,likes_count,video_count',
+        'https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,username,avatar_url,follower_count,likes_count,video_count',
         { headers: { Authorization: `Bearer ${token}` } },
       );
       const userJson: any = await userRes.json();
@@ -284,7 +329,7 @@ export class AnalyticsMonitorService {
       let videoShares = 0;
 
       const listRes = await fetch(
-        'https://open.tiktokapis.com/v2/video/list/?fields=id,title,create_time,cover_image_url,share_url,view_count,like_count,comment_count,share_count',
+        'https://open.tiktokapis.com/v2/video/list/?fields=id,title,duration,create_time,cover_image_url,share_url,view_count,like_count,comment_count,share_count',
         {
           method: 'POST',
           headers: {
@@ -314,6 +359,8 @@ export class AnalyticsMonitorService {
             title: v.title || 'TikTok Clip',
             thumbnailUrl: v.cover_image_url || '',
             postUrl: v.share_url || '',
+            contentType: 'short',
+            durationSec: Number(v.duration ?? 0),
             publishedAt: v.create_time ? new Date(Number(v.create_time) * 1000).toISOString() : now,
             views,
             likes,
@@ -334,12 +381,16 @@ export class AnalyticsMonitorService {
       const updated = this.db.updateAccountProfile(account.id, {
         displayName: user.display_name || account.displayName,
         handle: user.username ? `@${user.username}` : account.handle,
+        avatarUrl: user.avatar_url || account.avatarUrl,
         followers,
         totalViews: videoViews,
         totalLikes,
         engagementRate: engRate,
         status: 'connected',
-        metadata: { profileVerified: true },
+        metadata: {
+          profileVerified: true,
+          videoCount: Number(user.video_count ?? 0),
+        },
       });
       this.db.insertSnapshot({
         accountId: account.id,
@@ -393,6 +444,9 @@ export class AnalyticsMonitorService {
             platform: 'x',
             externalPostId: String(t.id),
             title: String(t.text || 'X Video Post').slice(0, 80),
+            postUrl: `https://x.com/i/status/${t.id}`,
+            contentType: 'post',
+            durationSec: 0,
             publishedAt: t.created_at || now,
             views: imp,
             likes: lk,
@@ -442,12 +496,14 @@ export class AnalyticsMonitorService {
     const totalLikes = accounts.reduce((s, a) => s + a.totalLikes, 0);
     const totalComments = posts.reduce((s, p) => s + p.comments, 0);
     const totalShares = posts.reduce((s, p) => s + p.shares, 0);
-    const avgEngagementRate =
-      accounts.length > 0
-        ? Number((accounts.reduce((s, a) => s + a.engagementRate, 0) / accounts.length).toFixed(2))
-        : 0;
+    const avgEngagementRate = calcWeightedEngagement(accounts);
 
-    // Platform rollup
+    const postViewsList = posts.map((p) => p.views);
+    const avgViewsPerVideo =
+      posts.length > 0 ? Math.round(postViewsList.reduce((s, v) => s + v, 0) / posts.length) : 0;
+    const medianViewsPerVideo = calcMedian(postViewsList);
+
+    // Platform rollup (views-weighted engagement rate)
     const platforms: SocialPlatform[] = ['youtube', 'tiktok', 'x'];
     const byPlatform = platforms.map((platform) => {
       const list = accounts.filter((a) => a.platform === platform);
@@ -457,43 +513,50 @@ export class AnalyticsMonitorService {
         followers: list.reduce((s, a) => s + a.followers, 0),
         views: list.reduce((s, a) => s + a.totalViews, 0),
         likes: list.reduce((s, a) => s + a.totalLikes, 0),
-        engagementRate:
-          list.length > 0
-            ? Number((list.reduce((s, a) => s + a.engagementRate, 0) / list.length).toFixed(2))
-            : 0,
+        engagementRate: calcWeightedEngagement(list),
       };
     });
 
-    // Time series grouped by day (YYYY-MM-DD)
+    // Time series grouped by day (YYYY-MM-DD), summing per-account latest values so multiple accounts on one platform never clobber each other
     const dayMap = new Map<
       string,
-      { date: string; youtube: number; tiktok: number; x: number; followersByAcc: Map<string, number> }
+      {
+        date: string;
+        viewsByAcc: Map<string, { platform: SocialPlatform; views: number }>;
+        followersByAcc: Map<string, number>;
+      }
     >();
 
     for (const snap of snapshots) {
       const dayKey = snap.recordedAt.slice(0, 10);
       if (!dayMap.has(dayKey)) {
-        dayMap.set(dayKey, { date: dayKey, youtube: 0, tiktok: 0, x: 0, followersByAcc: new Map() });
+        dayMap.set(dayKey, { date: dayKey, viewsByAcc: new Map(), followersByAcc: new Map() });
       }
       const bucket = dayMap.get(dayKey)!;
-      if (snap.platform === 'youtube') bucket.youtube = Math.max(bucket.youtube, snap.views);
-      if (snap.platform === 'tiktok') bucket.tiktok = Math.max(bucket.tiktok, snap.views);
-      if (snap.platform === 'x') bucket.x = Math.max(bucket.x, snap.views);
+      bucket.viewsByAcc.set(snap.accountId, { platform: snap.platform, views: snap.views });
       bucket.followersByAcc.set(snap.accountId, snap.followers);
     }
 
     const sortedDays = Array.from(dayMap.values()).sort((a, b) => a.date.localeCompare(b.date));
     const timeSeries = sortedDays.map((d) => {
+      let youtube = 0;
+      let tiktok = 0;
+      let x = 0;
+      d.viewsByAcc.forEach(({ platform, views }) => {
+        if (platform === 'youtube') youtube += views;
+        else if (platform === 'tiktok') tiktok += views;
+        else if (platform === 'x') x += views;
+      });
       let fol = 0;
       d.followersByAcc.forEach((v) => {
         fol += v;
       });
       return {
         date: d.date.slice(5), // MM-DD
-        youtube: d.youtube,
-        tiktok: d.tiktok,
-        x: d.x,
-        totalViews: d.youtube + d.tiktok + d.x,
+        youtube,
+        tiktok,
+        x,
+        totalViews: youtube + tiktok + x,
         followers: fol,
       };
     });
@@ -511,25 +574,97 @@ export class AnalyticsMonitorService {
       }
     }
 
-    // Best posting hours rollup
-    const hourBuckets = new Map<number, { sumViews: number; count: number }>();
+    // Recent uploads series (chronological, up to 12 most recent uploads — powers Day-1 "By Upload" bar chart!)
+    const recentPostSeries = [...posts]
+      .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime())
+      .slice(0, 12)
+      .reverse()
+      .map((p, idx) => {
+        const cleanTitle = (p.title || `Upload #${idx + 1}`).trim();
+        return {
+          label: cleanTitle.length > 14 ? `${cleanTitle.slice(0, 13)}…` : cleanTitle,
+          fullTitle: cleanTitle,
+          views: p.views,
+          likes: p.likes,
+          platform: p.platform,
+          publishedAt: p.publishedAt,
+        };
+      });
+
+    // Detect if posts carry real publication timestamps vs synthetic noon-UTC date-only strings from public scraping
+    const hasExactTimestamps = posts.some((p) => !/T12:00:00(?:\.000)?Z$/i.test(p.publishedAt));
+
+    // Day-of-week performance (Mon -> Sun)
+    const dayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const dowBuckets = new Map<number, { sumViews: number; count: number }>();
     for (const p of posts) {
       const dt = new Date(p.publishedAt);
-      const hr = Number.isFinite(dt.getHours()) ? dt.getHours() : 14;
-      const cur = hourBuckets.get(hr) ?? { sumViews: 0, count: 0 };
+      if (!Number.isFinite(dt.getTime())) continue;
+      // Convert JS getDay() (0=Sun..6=Sat) to 0=Mon..6=Sun
+      const idx = (dt.getDay() + 6) % 7;
+      const cur = dowBuckets.get(idx) ?? { sumViews: 0, count: 0 };
       cur.sumViews += p.views;
       cur.count += 1;
-      hourBuckets.set(hr, cur);
+      dowBuckets.set(idx, cur);
     }
-    const hourlyPerformance = [9, 12, 14, 17, 19, 21].map((h) => {
-      const b = hourBuckets.get(h);
-      const label = h === 12 ? '12 PM' : h > 12 ? `${h - 12} PM` : `${h} AM`;
+    const dayOfWeekPerformance = dayLabels.map((day, idx) => {
+      const b = dowBuckets.get(idx);
       return {
-        hour: label,
+        day,
         avgViews: b ? Math.round(b.sumViews / b.count) : 0,
         posts: b ? b.count : 0,
       };
     });
+
+    // 6 contiguous 4-hour blocks covering all 24 hours so zero posts are ever silently dropped
+    const blockDefs = [
+      { block: '00–04', range: '12 AM – 4 AM', start: 0, end: 4 },
+      { block: '04–08', range: '4 AM – 8 AM', start: 4, end: 8 },
+      { block: '08–12', range: '8 AM – 12 PM', start: 8, end: 12 },
+      { block: '12–16', range: '12 PM – 4 PM', start: 12, end: 16 },
+      { block: '16–20', range: '4 PM – 8 PM', start: 16, end: 20 },
+      { block: '20–24', range: '8 PM – 12 AM', start: 20, end: 24 },
+    ];
+    const blockBuckets = blockDefs.map(() => ({ sumViews: 0, count: 0 }));
+    for (const p of posts) {
+      const dt = new Date(p.publishedAt);
+      if (!Number.isFinite(dt.getTime())) continue;
+      const hr = dt.getHours();
+      const bIdx = Math.min(5, Math.max(0, Math.floor(hr / 4)));
+      blockBuckets[bIdx].sumViews += p.views;
+      blockBuckets[bIdx].count += 1;
+    }
+    const timeBlockPerformance = blockDefs.map((def, i) => ({
+      block: def.block,
+      range: def.range,
+      avgViews: blockBuckets[i].count > 0 ? Math.round(blockBuckets[i].sumViews / blockBuckets[i].count) : 0,
+      posts: blockBuckets[i].count,
+    }));
+
+    const hourlyPerformance = timeBlockPerformance.map((tb) => ({
+      hour: tb.block,
+      avgViews: tb.avgViews,
+      posts: tb.posts,
+    }));
+
+    // Shorts vs Long-Form split
+    const shortPosts = posts.filter((p) => p.contentType === 'short' || (p.durationSec && p.durationSec > 0 && p.durationSec <= 65));
+    const longPosts = posts.filter((p) => !shortPosts.includes(p));
+    const summarizeFormat = (list: typeof posts) => {
+      const views = list.reduce((s, p) => s + p.views, 0);
+      const weightedEng =
+        views > 0
+          ? Number((list.reduce((s, p) => s + p.views * p.engagementRate, 0) / views).toFixed(2))
+          : list.length > 0
+            ? Number((list.reduce((s, p) => s + p.engagementRate, 0) / list.length).toFixed(2))
+            : 0;
+      return {
+        count: list.length,
+        views,
+        avgViews: list.length > 0 ? Math.round(views / list.length) : 0,
+        avgEngagement: weightedEng,
+      };
+    };
 
     return {
       totalViews,
@@ -540,10 +675,22 @@ export class AnalyticsMonitorService {
       avgEngagementRate,
       viewsDeltaPct,
       followersDeltaPct,
+      avgViewsPerVideo,
+      medianViewsPerVideo,
+      totalVideosTracked: posts.length,
+      snapshotDaysCount: timeSeries.length,
+      hasExactTimestamps,
       byPlatform,
       timeSeries,
-      topPosts: posts.slice(0, 12),
+      recentPostSeries,
+      topPosts: posts,
       hourlyPerformance,
+      dayOfWeekPerformance,
+      timeBlockPerformance,
+      formatSplit: {
+        shorts: summarizeFormat(shortPosts),
+        videos: summarizeFormat(longPosts),
+      },
     };
   }
 }

@@ -249,11 +249,7 @@ export class ClipDetectorService {
     let candidates = this.detectLocalFast(cues, energy, durationSec, sourceTitle, settings);
 
     // 3. Optional fast Cloud AI upgrade (Groq / OpenAI / Gemini) for viral hook scoring & titles
-    if (
-      (settings.clipEngine === 'hybrid_cloud' || settings.cloudAiProvider !== 'none') &&
-      cloudApiKey &&
-      cues.length > 4
-    ) {
+    if (settings.cloudAiProvider !== 'none' && cloudApiKey && cues.length > 4) {
       try {
         onLog?.(`Boosting viral titles & hook rankings via ${settings.cloudAiProvider.toUpperCase()}...`);
         candidates = await this.enhanceWithCloudAI(candidates, sourceTitle, settings, cloudApiKey);
@@ -272,8 +268,9 @@ export class ClipDetectorService {
     sourceTitle: string,
     settings: AppSettings,
   ): DetectedClipCandidate[] {
-    const safeDuration = Math.max(durationSec || 60, cues.at(-1)?.end ?? 60);
-    const minLen = Math.min(settings.minClipSec, Math.max(10, Math.floor(safeDuration * 0.6)));
+    const cueEnd = cues.at(-1)?.end ?? 0;
+    const safeDuration = durationSec > 0 ? Math.max(1, durationSec, cueEnd) : Math.max(1, cueEnd || 60);
+    const minLen = Math.min(settings.minClipSec, Math.max(5, Math.floor(safeDuration * 0.6)));
     const maxLen = Math.min(settings.maxClipSec, safeDuration);
     const targetLen = Math.round((minLen + maxLen) / 2);
 

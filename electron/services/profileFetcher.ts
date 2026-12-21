@@ -22,8 +22,8 @@ export interface ResolvedChannelProfile {
 
 function decodeHtmlEntities(str: string): string {
   return str
-    .replace(/\\u0026/g, '&')
-    .replace(/\\u003d/g, '=')
+    .replace(/\\u([0-9a-fA-F]{4})/g, (_m, hex: string) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/\\\//g, '/')
     .replace(/\\"/g, '"')
     .replace(/&amp;/g, '&')
     .replace(/&quot;/g, '"')
@@ -36,7 +36,7 @@ function decodeHtmlEntities(str: string): string {
 export function parseCompactCount(raw: string | null | undefined): number {
   if (!raw) return 0;
   const cleaned = raw.replace(/,/g, '').trim();
-  const match = cleaned.match(/(\d+(?:\.\d+)?)\s*([KMB])?/i);
+  const match = cleaned.match(/(\d+(?:\.\d+)?)\s*([KMB])?(?![a-zA-Z])/i);
   if (!match) return 0;
   const num = Number(match[1]);
   if (!Number.isFinite(num)) return 0;
@@ -160,13 +160,15 @@ export function normalizeSocialInput(platform: ConnectablePlatform, rawInput: st
     };
   }
 
-  // Plain handle or username
-  const stripped = text
+  // Plain handle or username (strip any leftover URL scheme/domain so invalid URLs never become "@https")
+  const withoutScheme = text.replace(/^https?:\/\/[^/]*\/?/i, '');
+  const stripped = withoutScheme
     .split(/[/?#\s]/)[0]
     .replace(/^@+/, '')
     .replace(/[^a-zA-Z0-9._-]/g, '');
 
-  const safeName = stripped || `${platform}_account`;
+  const safeName =
+    stripped && !['http', 'https', 'www'].includes(stripped.toLowerCase()) ? stripped : `${platform}_account`;
   const handle = `@${safeName}`;
   const channelUrl =
     platform === 'youtube'
@@ -207,10 +209,10 @@ export async function fetchPublicChannelProfile(
   };
 
   if (platform === 'youtube') {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12_000);
     try {
       const targetAboutUrl = `${normalized.channelUrl.replace(/\/$/, '')}/about`;
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 12_000);
       const res = await fetch(targetAboutUrl, {
         signal: controller.signal,
         headers: {
@@ -220,7 +222,6 @@ export async function fetchPublicChannelProfile(
           Cookie: 'CONSENT=YES+cb.20210328-17-p0.en+FX+667',
         },
       });
-      clearTimeout(timer);
 
       if (!res.ok) return fallback;
       const html = await res.text();
@@ -280,13 +281,15 @@ export async function fetchPublicChannelProfile(
       };
     } catch {
       return fallback;
+    } finally {
+      clearTimeout(timer);
     }
   }
 
   if (platform === 'tiktok') {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10_000);
     try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 10_000);
       const res = await fetch(normalized.channelUrl, {
         signal: controller.signal,
         headers: {
@@ -295,7 +298,6 @@ export async function fetchPublicChannelProfile(
           'Accept-Language': 'en-US,en;q=0.9',
         },
       });
-      clearTimeout(timer);
       if (!res.ok) return fallback;
       const html = await res.text();
 
@@ -325,6 +327,8 @@ export async function fetchPublicChannelProfile(
       };
     } catch {
       return fallback;
+    } finally {
+      clearTimeout(timer);
     }
   }
 

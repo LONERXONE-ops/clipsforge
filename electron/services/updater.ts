@@ -31,7 +31,7 @@ export class AppUpdaterService {
   }
 
   getCurrentVersion(): string {
-    return app.getVersion() || '1.1.0';
+    return app.getVersion() || '2.6.0';
   }
 
   async checkForUpdates(): Promise<UpdateCheckResult> {
@@ -156,18 +156,46 @@ export class AppUpdaterService {
     redirects = 0,
   ): Promise<void> {
     if (redirects > 8) return Promise.reject(new Error('Too many redirects while downloading update.'));
+    if (!/^https:\/\/(github\.com|objects\.githubusercontent\.com|release-assets\.githubusercontent\.com)\//i.test(url)) {
+      return Promise.reject(new Error('Blocked redirect to untrusted download host.'));
+    }
     return new Promise((resolve, reject) => {
+      let settled = false;
+      const fail = (err: Error, stream?: fs.WriteStream) => {
+        if (settled) return;
+        settled = true;
+        if (stream) {
+          stream.close(() => {
+            try {
+              if (fs.existsSync(dest)) fs.unlinkSync(dest);
+            } catch {
+              /* ignore */
+            }
+            reject(err);
+          });
+        } else {
+          try {
+            if (fs.existsSync(dest)) fs.unlinkSync(dest);
+          } catch {
+            /* ignore */
+          }
+          reject(err);
+        }
+      };
+
       const req = https.get(url, { headers: { 'User-Agent': `Cliforge/${this.getCurrentVersion()}` } }, (res) => {
         if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
           res.resume();
-          this.streamDownload(res.headers.location, dest, onProgress, redirects + 1)
+          const nextUrl = new URL(res.headers.location, url).toString();
+          settled = true;
+          this.streamDownload(nextUrl, dest, onProgress, redirects + 1)
             .then(resolve)
             .catch(reject);
           return;
         }
         if (res.statusCode !== 200) {
           res.resume();
-          reject(new Error(`Update download failed (HTTP ${res.statusCode})`));
+          fail(new Error(`Update download failed (HTTP ${res.statusCode})`));
           return;
         }
 
@@ -187,15 +215,33 @@ export class AppUpdaterService {
           }
         });
 
+        res.on('error', (err) => fail(err, out));
+        res.on('aborted', () => fail(new Error('Update download was interrupted before completion.'), out));
+
         res.pipe(out);
-        out.on('finish', () => out.close(() => resolve()));
-        out.on('error', (err) => {
-          out.close();
-          if (fs.existsSync(dest)) fs.unlinkSync(dest);
-          reject(err);
+        out.on('finish', () => {
+          out.close(() => {
+            if (settled) return;
+            if (total > 0 && received < total) {
+              settled = true;
+              try {
+                if (fs.existsSync(dest)) fs.unlinkSync(dest);
+              } catch {
+                /* ignore */
+              }
+              reject(new Error(`Update download incomplete (${received}/${total} bytes). Please retry.`));
+              return;
+            }
+            settled = true;
+            resolve();
+          });
         });
+        out.on('error', (err) => fail(err, out));
       });
-      req.on('error', reject);
+      req.setTimeout(60_000, () => {
+        req.destroy(new Error('Update download timed out.'));
+      });
+      req.on('error', (err) => fail(err));
     });
   }
 }

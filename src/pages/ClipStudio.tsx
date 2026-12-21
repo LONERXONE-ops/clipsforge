@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
   CalendarClock,
+  Camera,
   Check,
   CheckCircle2,
   CheckSquare,
@@ -10,6 +11,8 @@ import {
   ChevronRight,
   Clock,
   Columns2,
+  CopyPlus,
+  Download,
   FileText,
   Film,
   FolderOpen,
@@ -52,11 +55,26 @@ interface ClipStudioProps {
   sources: SourceVideo[];
   accounts: SocialAccount[];
   autoSlots: string[];
+  initialClipId?: string | null;
+  onConsumeInitialClip?: () => void;
+  initialManualSourceId?: string | null;
+  onConsumeManualSource?: () => void;
   onUpdateClip: (id: string, patch: Partial<ClipItem>) => Promise<void>;
   onRenderClip: (id: string) => Promise<void>;
   onDeleteClip: (id: string) => Promise<void>;
   onDeleteClipsBatch: (ids: string[]) => Promise<void>;
   onImportClips: () => Promise<void>;
+  onCreateManualClip: (input: {
+    sourceId: string;
+    startSec: number;
+    endSec: number;
+    title?: string;
+    framingMode?: FramingMode;
+    captionStyle?: CaptionStyle;
+  }) => Promise<ClipItem>;
+  onDuplicateClip: (clipId: string) => Promise<ClipItem>;
+  onCaptureThumb: (clipId: string, atSec: number) => Promise<ClipItem>;
+  onExportClipCopy: (clipId: string) => Promise<string | null>;
   onScheduleClip: (input: {
     clipId: string;
     accountId: string;
@@ -121,9 +139,9 @@ const FRAMING_CARDS: Array<{ mode: FramingMode; label: string; desc: string }> =
 ];
 
 function getViralTier(score: number): { label: string; color: string; stroke: string } {
-  if (score >= 84) return { label: 'High Viral Potential', color: 'text-[#4ade80]', stroke: '#16a34a' };
-  if (score >= 72) return { label: 'Strong Hook Cut', color: 'text-[#60a5fa]', stroke: '#1d4ed8' };
-  return { label: 'Solid Highlight', color: 'text-[#fbbf24]', stroke: '#d97706' };
+  if (score >= 84) return { label: 'High Viral Potential', color: 'text-[#16a34a]', stroke: '#16a34a' };
+  if (score >= 72) return { label: 'Strong Hook Cut', color: 'text-[#2563eb]', stroke: '#1d4ed8' };
+  return { label: 'Solid Highlight', color: 'text-[#d97706]', stroke: '#d97706' };
 }
 
 function buildDescriptionPreset(
@@ -132,7 +150,9 @@ function buildDescriptionPreset(
 ): string {
   const cleanTitle = clip.title.trim();
   const excerpt =
-    clip.transcriptExcerpt && !clip.transcriptExcerpt.toLowerCase().startsWith('audio energy') && !clip.transcriptExcerpt.toLowerCase().startsWith('high-energy audio')
+    clip.transcriptExcerpt &&
+    !clip.transcriptExcerpt.toLowerCase().startsWith('audio energy') &&
+    !clip.transcriptExcerpt.toLowerCase().startsWith('high-energy audio')
       ? clip.transcriptExcerpt.slice(0, 140).trim()
       : '';
 
@@ -145,22 +165,36 @@ function buildDescriptionPreset(
   return `${cleanTitle}\n\nDrop a like if you caught this moment and comment what clip we should drop next.`;
 }
 
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName.toLowerCase();
+  return tag === 'input' || tag === 'textarea' || tag === 'select' || target.isContentEditable;
+}
+
 export const ClipStudio: React.FC<ClipStudioProps> = ({
   clips,
   sources,
   accounts,
   autoSlots,
+  initialClipId,
+  onConsumeInitialClip,
+  initialManualSourceId,
+  onConsumeManualSource,
   onUpdateClip,
   onRenderClip,
   onDeleteClip,
   onDeleteClipsBatch,
   onImportClips,
+  onCreateManualClip,
+  onDuplicateClip,
+  onCaptureThumb,
+  onExportClipCopy,
   onScheduleClip,
   onPublishClipNow,
   onGoToIngest,
   onGoToAccounts,
 }) => {
-  const [selectedId, setSelectedId] = useState<string | null>(clips[0]?.id ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialClipId ?? clips[0]?.id ?? null);
   const [libraryTab, setLibraryTab] = useState<LibraryTab>('all');
   const [viewMode, setViewMode] = useState<StudioViewMode>('split');
   const [searchQuery, setSearchQuery] = useState('');
@@ -168,11 +202,28 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
   const [renderingId, setRenderingId] = useState<string | null>(null);
   const [batchRendering, setBatchRendering] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [duplicating, setDuplicating] = useState(false);
+  const [capturingThumb, setCapturingThumb] = useState(false);
+  const [mediaRevision, setMediaRevision] = useState(1);
+
+  // Active video player ref for playhead Mark IN / OUT, Capture Frame & Space/Arrow hotkeys
+  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   // Multi-select & Delete Confirmation Pop-up
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
-  const [deleteTarget, setDeleteTarget] = useState<{ mode: 'single'; clip: ClipItem } | { mode: 'batch'; ids: string[] } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<
+    { mode: 'single'; clip: ClipItem } | { mode: 'batch'; ids: string[] } | null
+  >(null);
   const [deleting, setDeleting] = useState(false);
+
+  // Manual Cut Creator Modal
+  const [showManualModal, setShowManualModal] = useState(false);
+  const [manualSourceId, setManualSourceId] = useState<string>('');
+  const [manualTitle, setManualTitle] = useState('');
+  const [manualStart, setManualStart] = useState(0);
+  const [manualEnd, setManualEnd] = useState(30);
+  const [creatingManual, setCreatingManual] = useState(false);
+  const manualVideoRef = useRef<HTMLVideoElement | null>(null);
 
   // Publish & Schedule Modal state
   const [showPublishModal, setShowPublishModal] = useState(false);
@@ -182,20 +233,79 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
   const [customDateTime, setCustomDateTime] = useState('');
   const [privacyLevel, setPrivacyLevel] = useState<ScheduledPost['privacyLevel']>('PUBLIC');
   const [submittingPublish, setSubmittingPublish] = useState(false);
+  const [publishDateError, setPublishDateError] = useState<string | null>(null);
 
+  // Debounced local editor drafts so fast typing & slider drags never drop characters
   const [startDraft, setStartDraft] = useState('0');
   const [endDraft, setEndDraft] = useState('30');
+  const [titleDraft, setTitleDraft] = useState('');
+  const [captionDraft, setCaptionDraft] = useState('');
+  const [cropDraft, setCropDraft] = useState(0);
+  const saveTimerRef = useRef<number | null>(null);
+  const pendingPatchRef = useRef<{ id: string; patch: Partial<ClipItem> } | null>(null);
 
+  const readySources = useMemo(
+    () => sources.filter((s) => Boolean(s.localVideoPath) && s.status !== 'downloading'),
+    [sources],
+  );
+
+  // Handle deep-link from Dashboard / Command Palette
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setShowPublishModal(false);
-        setDeleteTarget(null);
+    if (initialClipId && clips.some((c) => c.id === initialClipId)) {
+      setLibraryTab('all');
+      setSearchQuery('');
+      setFilterSource('all');
+      setViewMode('split');
+      setSelectedId(initialClipId);
+      onConsumeInitialClip?.();
+    }
+  }, [initialClipId, clips, onConsumeInitialClip]);
+
+  // Handle deep-link Manual Cut from Ingest page
+  useEffect(() => {
+    if (initialManualSourceId) {
+      const target = sources.find((s) => s.id === initialManualSourceId && s.localVideoPath);
+      if (target) {
+        setManualSourceId(target.id);
+        setManualTitle('');
+        setManualStart(0);
+        setManualEnd(Math.min(30, Math.max(5, Math.round(target.durationSec || 30))));
+        setShowManualModal(true);
       }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+      onConsumeManualSource?.();
+    }
+  }, [initialManualSourceId, sources, onConsumeManualSource]);
+
+  const flushPendingDrafts = useCallback(() => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    if (pendingPatchRef.current) {
+      const { id, patch } = pendingPatchRef.current;
+      pendingPatchRef.current = null;
+      void onUpdateClip(id, patch);
+    }
+  }, [onUpdateClip]);
+
+  const scheduleDraftSave = useCallback(
+    (id: string, patch: Partial<ClipItem>) => {
+      if (pendingPatchRef.current && pendingPatchRef.current.id !== id) {
+        flushPendingDrafts();
+      }
+      pendingPatchRef.current = {
+        id,
+        patch: { ...(pendingPatchRef.current?.patch ?? {}), ...patch },
+      };
+      if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = window.setTimeout(() => {
+        flushPendingDrafts();
+      }, 260);
+    },
+    [flushPendingDrafts],
+  );
+
+  useEffect(() => () => flushPendingDrafts(), [flushPendingDrafts]);
 
   const tabCounts = useMemo(
     () => ({
@@ -218,6 +328,16 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
     [sources],
   );
 
+  const manualSourceOptions: Array<DropdownOption<string>> = useMemo(
+    () =>
+      readySources.map((s) => ({
+        value: s.id,
+        label: s.title.length > 48 ? `${s.title.slice(0, 48)}...` : s.title,
+        description: s.durationSec > 0 ? `${formatDuration(s.durationSec)} • ${s.platform.toUpperCase()}` : s.platform.toUpperCase(),
+      })),
+    [readySources],
+  );
+
   const filteredClips = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return clips.filter((c) => {
@@ -231,6 +351,14 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
     });
   }, [clips, filterSource, libraryTab, searchQuery]);
 
+  const filteredDraftsCount = useMemo(
+    () => filteredClips.filter((c) => c.status === 'detected' || c.status === 'error').length,
+    [filteredClips],
+  );
+
+  const allFilteredChecked =
+    filteredClips.length > 0 && filteredClips.every((c) => checkedIds.includes(c.id));
+
   const activeIndex = useMemo(() => {
     const idx = filteredClips.findIndex((c) => c.id === selectedId);
     return idx >= 0 ? idx : filteredClips.length > 0 ? 0 : -1;
@@ -238,13 +366,25 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
 
   const activeClip = activeIndex >= 0 ? filteredClips[activeIndex] : null;
 
+  // Sync local drafts when switching clips
   useEffect(() => {
     if (activeClip) {
       setSelectedId(activeClip.id);
       setStartDraft(String(activeClip.startSec));
       setEndDraft(String(activeClip.endSec));
+      setTitleDraft(activeClip.title);
+      setCaptionDraft(activeClip.captionText);
+      setCropDraft(activeClip.cropOffsetX);
     }
-  }, [activeClip?.id, activeClip?.startSec, activeClip?.endSec]);
+  }, [activeClip?.id]);
+
+  // Keep trim bounds synced when updated externally (e.g. Mark IN / OUT buttons)
+  useEffect(() => {
+    if (activeClip) {
+      setStartDraft(String(activeClip.startSec));
+      setEndDraft(String(activeClip.endSec));
+    }
+  }, [activeClip?.startSec, activeClip?.endSec]);
 
   // Prune stale checked IDs when clips change
   useEffect(() => {
@@ -252,16 +392,28 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
     setCheckedIds((prev) => prev.filter((id) => valid.has(id)));
   }, [clips]);
 
+  const selectClipSafely = useCallback(
+    (id: string) => {
+      flushPendingDrafts();
+      setSelectedId(id);
+    },
+    [flushPendingDrafts],
+  );
+
   const toggleChecked = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     setCheckedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
-  const stepClip = (dir: -1 | 1) => {
-    if (filteredClips.length <= 1 || activeIndex < 0) return;
-    const nextIdx = (activeIndex + dir + filteredClips.length) % filteredClips.length;
-    setSelectedId(filteredClips[nextIdx].id);
-  };
+  const stepClip = useCallback(
+    (dir: -1 | 1) => {
+      if (filteredClips.length <= 1 || activeIndex < 0) return;
+      flushPendingDrafts();
+      const nextIdx = (activeIndex + dir + filteredClips.length) % filteredClips.length;
+      setSelectedId(filteredClips[nextIdx].id);
+    },
+    [filteredClips, activeIndex, flushPendingDrafts],
+  );
 
   const activeSource = useMemo(() => {
     if (!activeClip) return null;
@@ -271,34 +423,109 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
   const videoPreviewUrl = useMemo(() => {
     if (!activeClip) return null;
     if (activeClip.outputPath) {
-      return `cliforge-media://local?path=${encodeURIComponent(activeClip.outputPath)}`;
+      return `cliforge-media://local?path=${encodeURIComponent(activeClip.outputPath)}&v=${mediaRevision}`;
     }
     if (activeSource?.localVideoPath) {
-      return `cliforge-media://local?path=${encodeURIComponent(activeSource.localVideoPath)}#t=${activeClip.startSec},${activeClip.endSec}`;
+      return `cliforge-media://local?path=${encodeURIComponent(activeSource.localVideoPath)}&v=${mediaRevision}#t=${activeClip.startSec},${activeClip.endSec}`;
     }
     return null;
-  }, [activeClip, activeSource]);
+  }, [activeClip, activeSource, mediaRevision]);
 
-  const commitTrim = (nextStartRaw: string, nextEndRaw: string) => {
-    if (!activeClip) return;
-    const maxSourceDur = activeSource?.durationSec && activeSource.durationSec > 5 ? activeSource.durationSec : 99999;
-    const s = Math.min(maxSourceDur - 2, Math.max(0, Number(nextStartRaw) || 0));
-    const e = Math.min(maxSourceDur, Math.max(s + 2, Number(nextEndRaw) || s + 10));
-    const startVal = Number(s.toFixed(1));
-    const endVal = Number(e.toFixed(1));
-    setStartDraft(String(startVal));
-    setEndDraft(String(endVal));
-    void onUpdateClip(activeClip.id, { startSec: startVal, endSec: endVal });
-  };
+  const commitTrim = useCallback(
+    (nextStartRaw: string, nextEndRaw: string) => {
+      if (!activeClip) return;
+      const maxSourceDur = activeSource?.durationSec && activeSource.durationSec > 0 ? activeSource.durationSec : 99999;
+      const minGap = maxSourceDur <= 3 ? 1 : 2;
+      const s = Math.min(Math.max(0, maxSourceDur - minGap), Math.max(0, Number(nextStartRaw) || 0));
+      const e = Math.min(maxSourceDur, Math.max(s + minGap, Number(nextEndRaw) || s + 10));
+      const startVal = Number(s.toFixed(1));
+      const endVal = Number(e.toFixed(1));
+      setStartDraft(String(startVal));
+      setEndDraft(String(endVal));
+      void onUpdateClip(activeClip.id, { startSec: startVal, endSec: endVal });
+    },
+    [activeClip, activeSource, onUpdateClip],
+  );
 
-  const handleRender = async (clipId: string) => {
-    setRenderingId(clipId);
-    try {
-      await onRenderClip(clipId);
-    } finally {
-      setRenderingId(null);
-    }
-  };
+  const handleMarkPlayhead = useCallback(
+    (edge: 'in' | 'out') => {
+      if (!activeClip || activeClip.outputPath || !videoRef.current) return;
+      const cur = Number(videoRef.current.currentTime.toFixed(1));
+      if (!Number.isFinite(cur)) return;
+      if (edge === 'in') {
+        const nextEnd = Math.max(cur + 2, Number(endDraft) || cur + 15);
+        commitTrim(String(cur), String(nextEnd));
+      } else {
+        const nextStart = Math.min(Number(startDraft) || 0, Math.max(0, cur - 2));
+        commitTrim(String(nextStart), String(Math.max(nextStart + 2, cur)));
+      }
+    },
+    [activeClip, startDraft, endDraft, commitTrim],
+  );
+
+  const handleRender = useCallback(
+    async (clipId: string) => {
+      flushPendingDrafts();
+      setRenderingId(clipId);
+      try {
+        await onRenderClip(clipId);
+        setMediaRevision((r) => r + 1);
+      } finally {
+        setRenderingId(null);
+      }
+    },
+    [flushPendingDrafts, onRenderClip],
+  );
+
+  // Studio keyboard shortcuts (Space play/pause, Arrows seek/step, I/O mark IN/OUT, Ctrl+Enter render, Escape close modals)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowPublishModal(false);
+        setDeleteTarget(null);
+        setShowManualModal(false);
+        return;
+      }
+      if (showPublishModal || deleteTarget || showManualModal) return;
+      if (isEditableElement(e.target)) return;
+
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && activeClip) {
+        e.preventDefault();
+        if (renderingId !== activeClip.id && activeClip.status !== 'rendering') {
+          void handleRender(activeClip.id);
+        }
+        return;
+      }
+
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (e.key === ' ' && videoRef.current) {
+        e.preventDefault();
+        if (videoRef.current.paused) void videoRef.current.play();
+        else videoRef.current.pause();
+      } else if (e.key === 'ArrowLeft' && videoRef.current) {
+        e.preventDefault();
+        videoRef.current.currentTime = Math.max(0, videoRef.current.currentTime - (e.shiftKey ? 5 : 2));
+      } else if (e.key === 'ArrowRight' && videoRef.current) {
+        e.preventDefault();
+        videoRef.current.currentTime = videoRef.current.currentTime + (e.shiftKey ? 5 : 2);
+      } else if (e.key === 'ArrowUp' || e.key === '[') {
+        e.preventDefault();
+        stepClip(-1);
+      } else if (e.key === 'ArrowDown' || e.key === ']') {
+        e.preventDefault();
+        stepClip(1);
+      } else if (e.key.toLowerCase() === 'i' && activeClip && !activeClip.outputPath) {
+        e.preventDefault();
+        handleMarkPlayhead('in');
+      } else if (e.key.toLowerCase() === 'o' && activeClip && !activeClip.outputPath) {
+        e.preventDefault();
+        handleMarkPlayhead('out');
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showPublishModal, deleteTarget, showManualModal, activeClip, renderingId, handleRender, stepClip, handleMarkPlayhead]);
 
   const handleBatchRenderDrafts = async () => {
     const drafts = filteredClips.filter((c) => c.status === 'detected' || c.status === 'error');
@@ -306,9 +533,24 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
     setBatchRendering(true);
     try {
       for (const c of drafts) {
-        setSelectedId(c.id);
+        selectClipSafely(c.id);
         await handleRender(c.id);
       }
+    } finally {
+      setBatchRendering(false);
+    }
+  };
+
+  const handleBatchRenderSelected = async () => {
+    const targets = clips.filter((c) => checkedIds.includes(c.id) && c.status !== 'rendering');
+    if (targets.length === 0 || batchRendering) return;
+    setBatchRendering(true);
+    try {
+      for (const c of targets) {
+        selectClipSafely(c.id);
+        await handleRender(c.id);
+      }
+      setCheckedIds([]);
     } finally {
       setBatchRendering(false);
     }
@@ -320,6 +562,63 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
       await onImportClips();
     } finally {
       setImporting(false);
+    }
+  };
+
+  const openManualModal = () => {
+    const preferred = activeSource?.localVideoPath ? activeSource : readySources[0];
+    if (!preferred) return;
+    setManualSourceId(preferred.id);
+    setManualTitle('');
+    setManualStart(0);
+    setManualEnd(Math.min(30, Math.max(5, Math.round(preferred.durationSec || 30))));
+    setShowManualModal(true);
+  };
+
+  const handleCreateManualSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!manualSourceId || creatingManual) return;
+    setCreatingManual(true);
+    try {
+      const created = await onCreateManualClip({
+        sourceId: manualSourceId,
+        startSec: manualStart,
+        endSec: manualEnd,
+        title: manualTitle.trim() || undefined,
+      });
+      setShowManualModal(false);
+      setLibraryTab('all');
+      setSearchQuery('');
+      setFilterSource('all');
+      setViewMode('split');
+      setSelectedId(created.id);
+      setMediaRevision((r) => r + 1);
+    } finally {
+      setCreatingManual(false);
+    }
+  };
+
+  const handleDuplicateActive = async () => {
+    if (!activeClip || duplicating) return;
+    flushPendingDrafts();
+    setDuplicating(true);
+    try {
+      const copy = await onDuplicateClip(activeClip.id);
+      setSelectedId(copy.id);
+    } finally {
+      setDuplicating(false);
+    }
+  };
+
+  const handleCaptureFrame = async () => {
+    if (!activeClip || capturingThumb) return;
+    const atSec = videoRef.current?.currentTime ?? (activeClip.outputPath ? activeClip.durationSec * 0.35 : activeClip.startSec + 1);
+    setCapturingThumb(true);
+    try {
+      await onCaptureThumb(activeClip.id, atSec);
+      setMediaRevision((r) => r + 1);
+    } finally {
+      setCapturingThumb(false);
     }
   };
 
@@ -340,6 +639,8 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
   };
 
   const openPublishModal = (preferredMode: PublishTimingMode = 'publish_now') => {
+    flushPendingDrafts();
+    setPublishDateError(null);
     setTargetAccIds(accounts.map((a) => a.id));
     setPublishMode(preferredMode);
     setScheduleSlotMode('auto_slot');
@@ -349,6 +650,22 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
   const handlePublishOrScheduleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeClip || !activeClip.outputPath || targetAccIds.length === 0) return;
+    flushPendingDrafts();
+    setPublishDateError(null);
+
+    let scheduledIso: string | undefined;
+    if (publishMode === 'schedule_later' && scheduleSlotMode === 'custom') {
+      const parsed = new Date(customDateTime);
+      if (!customDateTime || Number.isNaN(parsed.getTime())) {
+        setPublishDateError('Please choose a valid future date and time.');
+        return;
+      }
+      scheduledIso = parsed.toISOString();
+    }
+
+    const effectiveTitle = titleDraft.trim() || activeClip.title;
+    const effectiveDesc = captionDraft;
+
     setSubmittingPublish(true);
     try {
       for (const accId of targetAccIds) {
@@ -356,28 +673,29 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
         if (!acc) continue;
 
         if (publishMode === 'publish_now') {
-          await onPublishClipNow({
-            clipId: activeClip.id,
-            accountId: acc.id,
-            platform: acc.platform,
-            title: activeClip.title,
-            description: activeClip.captionText,
-            hashtags: activeClip.hashtags,
-            privacyLevel,
-          });
+          try {
+            await onPublishClipNow({
+              clipId: activeClip.id,
+              accountId: acc.id,
+              platform: acc.platform,
+              title: effectiveTitle,
+              description: effectiveDesc,
+              hashtags: activeClip.hashtags,
+              privacyLevel,
+            });
+          } catch {
+            /* error toast already shown by parent; continue processing remaining selected accounts */
+          }
         } else {
           await onScheduleClip({
             clipId: activeClip.id,
             accountId: acc.id,
             platform: acc.platform,
-            title: activeClip.title,
-            description: activeClip.captionText,
+            title: effectiveTitle,
+            description: effectiveDesc,
             hashtags: activeClip.hashtags,
             privacyLevel,
-            scheduledFor:
-              scheduleSlotMode === 'custom' && customDateTime
-                ? new Date(customDateTime).toISOString()
-                : undefined,
+            scheduledFor: scheduledIso,
           });
         }
       }
@@ -403,14 +721,16 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
     (a) => a.connectionType === 'studio_session' || a.connectionType === 'public_channel',
   );
 
-  // Resolve best thumbnail for any clip (extracted frame or parent source thumbnail fallback)
+  // Resolve best thumbnail for any clip (cache-busted local frame or parent source thumbnail fallback)
   const getClipThumbUrl = (clip: ClipItem): string | null => {
     if (clip.thumbnailPath) {
-      return `cliforge-media://local?path=${encodeURIComponent(clip.thumbnailPath)}`;
+      return `cliforge-media://local?path=${encodeURIComponent(clip.thumbnailPath)}&v=${mediaRevision}`;
     }
     const parent = sources.find((s) => s.id === clip.sourceId);
     return parent?.thumbnailUrl || null;
   };
+
+  const manualSourceObj = readySources.find((s) => s.id === manualSourceId) ?? null;
 
   return (
     <div className="animate-cf-page cf-page-wrap flex flex-col cf-section-gap">
@@ -419,10 +739,22 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
         eyebrow="Creative Workspace"
         icon={Film}
         title="Clip Studio & Library"
-        subtitle="Review viral moment scores, discard unwanted cuts, craft descriptions & hashtag bubbles, render 9:16 MP4s, and publish."
+        subtitle="Review viral moments, create custom cuts, A/B duplicate variants, capture cover frames, render 9:16 MP4s, and publish."
         badge={<StatusBadge label={`${clips.length} Clips`} tone={clips.length > 0 ? 'royal' : 'neutral'} />}
         actions={
           <>
+            {readySources.length > 0 && (
+              <button
+                type="button"
+                onClick={openManualModal}
+                className="cf-bubble h-9 px-3.5 text-xs"
+                title="Cut a custom clip manually from any downloaded or imported source video"
+              >
+                <Scissors className="w-3.5 h-3.5 shrink-0 text-[#2563eb]" />
+                <span>+ New Cut</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => void handleImportClick()}
@@ -433,7 +765,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
               <span>Import Clips</span>
             </button>
 
-            {tabCounts.drafts > 1 && (
+            {filteredDraftsCount > 1 && (
               <button
                 type="button"
                 onClick={() => void handleBatchRenderDrafts()}
@@ -441,7 +773,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                 className="cf-bubble h-9 px-4 text-xs"
               >
                 {batchRendering && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
-                <span>{batchRendering ? 'Rendering...' : `Render Drafts (${tabCounts.drafts})`}</span>
+                <span>{batchRendering ? 'Rendering...' : `Render Drafts (${filteredDraftsCount})`}</span>
               </button>
             )}
 
@@ -469,13 +801,13 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
 
       {/* Floating Bulk Selection Bar when clips are checked */}
       {checkedIds.length > 0 && (
-        <div className="animate-cf-dropdown rounded-2xl bg-black border border-[#1d4ed8] px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="animate-cf-dropdown rounded-2xl bg-[var(--cf-surface)] border border-[#1d4ed8] px-5 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <span className="inline-flex items-center justify-center px-3 py-1 rounded-full bg-[#1d4ed8] text-white font-mono-code text-xs font-bold">
               {checkedIds.length} Selected
             </span>
             <span className="text-xs text-[var(--cf-text-2)]">
-              Discard clips you don&apos;t plan to use to keep your studio clean.
+              Batch-render selected cuts to 9:16 MP4 or discard clips you don&apos;t need.
             </span>
           </div>
 
@@ -496,6 +828,15 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
             </button>
             <button
               type="button"
+              disabled={batchRendering}
+              onClick={() => void handleBatchRenderSelected()}
+              className="cf-bubble-active h-8 px-3.5 text-xs"
+            >
+              {batchRendering ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Film className="w-3.5 h-3.5" />}
+              <span>Render Selected ({checkedIds.length})</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setDeleteTarget({ mode: 'batch', ids: checkedIds })}
               className="cf-bubble-danger h-8 px-3.5 text-xs"
             >
@@ -511,10 +852,10 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
         <EmptyPlaceholder
           icon={Film}
           title="Your Clip Library is empty"
-          description="Import finished MP4 clips directly into your library, or ingest a YouTube/Twitch link so Cliforge automatically detects viral clips."
+          description="Import finished MP4 clips directly into your library, ingest a YouTube/Twitch link, or create a manual cut from any downloaded source video."
           steps={[
-            { title: 'Load Multiple Clips', detail: 'Click Import Clips or paste a video link in the top bar.' },
-            { title: 'Review & Trim', detail: 'Inspect viral score gauges, discard extras, and refine copy.' },
+            { title: 'Load Multiple Clips', detail: 'Click Import Clips, + New Cut, or paste a video link in the top bar.' },
+            { title: 'Review & Trim', detail: 'Inspect viral scores, mark IN/OUT points, and refine copy & hashtags.' },
             { title: 'Publish or Schedule', detail: 'Render 9:16 MP4s and publish now or queue for peak slots.' },
           ]}
           primaryLabel="Import Clips to Library"
@@ -528,7 +869,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
           <PanelHeader
             icon={LayoutGrid}
             title="Clip Library Gallery"
-            subtitle="Hover or check clips to bulk-delete unwanted cuts, or click any card to open the editor"
+            subtitle="Check clips to batch-render or delete, or click any card to open the editor"
             badge={<StatusBadge label={`${filteredClips.length} shown`} tone="neutral" />}
             actions={
               <div className="flex flex-wrap items-center gap-2">
@@ -597,11 +938,13 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                     <div
                       key={clip.id}
                       onClick={() => {
-                        setSelectedId(clip.id);
+                        selectClipSafely(clip.id);
                         setViewMode('split');
                       }}
                       className={`group rounded-2xl overflow-hidden border cursor-pointer transition-colors flex flex-col ${
-                        isSelected ? 'border-[#1d4ed8] bg-[#172554] text-white' : 'bg-black border-[var(--cf-border)] hover:border-[var(--cf-border-strong)]'
+                        isSelected
+                          ? 'border-[#1d4ed8] bg-[#172554] text-white'
+                          : 'bg-[var(--cf-surface-2)] border-[var(--cf-border)] hover:border-[var(--cf-border-strong)]'
                       }`}
                     >
                       <div className="relative aspect-video bg-black border-b border-[var(--cf-border)] overflow-hidden">
@@ -618,7 +961,6 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                           </div>
                         )}
 
-                        {/* Multi-select checkbox bubble */}
                         <button
                           type="button"
                           onClick={(e) => toggleChecked(clip.id, e)}
@@ -632,7 +974,6 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                           {isChecked ? <Check className="w-3.5 h-3.5" /> : <Square className="w-3 h-3" />}
                         </button>
 
-                        {/* Quick delete bubble */}
                         <button
                           type="button"
                           onClick={(e) => {
@@ -674,7 +1015,9 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                                   : 'neutral'
                             }
                           />
-                          <span className="text-xs font-semibold text-[#3b82f6]">Edit →</span>
+                          <span className={`text-xs font-semibold ${isSelected ? 'text-[#93c5fd]' : 'text-[#2563eb]'}`}>
+                            Edit →
+                          </span>
                         </div>
                       </div>
                     </div>
@@ -687,34 +1030,31 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
       ) : (
         /* REDESIGNED PRO STUDIO WORKSPACE */
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-          {/* LEFT PANEL: Framed Clip Library with Real Thumbnails, Checkboxes & Quick Delete */}
+          {/* LEFT PANEL: Framed Clip Library */}
           <div className="xl:col-span-4 cf-card rounded-2xl overflow-hidden flex flex-col">
             <PanelHeader
               icon={Film}
               title="Clip Library"
-              subtitle="Click to review • Use trash or checkboxes to delete"
+              subtitle="Use ↑/↓ to switch • Checkboxes for bulk render/delete"
               badge={<StatusBadge label={`${filteredClips.length}`} tone="royal" />}
               actions={
                 filteredClips.length > 0 && (
                   <button
                     type="button"
                     onClick={() =>
-                      setCheckedIds((prev) =>
-                        prev.length === filteredClips.length ? [] : filteredClips.map((c) => c.id),
-                      )
+                      setCheckedIds(allFilteredChecked ? [] : filteredClips.map((c) => c.id))
                     }
                     className="cf-bubble h-7 px-2.5 text-[10px]"
-                    title="Select all visible clips for bulk delete"
+                    title="Select all visible clips"
                   >
                     <CheckSquare className="w-3 h-3" />
-                    <span>{checkedIds.length === filteredClips.length ? 'Unselect' : 'Select'}</span>
+                    <span>{allFilteredChecked ? 'Unselect' : 'Select'}</span>
                   </button>
                 )
               }
             />
 
             <div className="p-4 space-y-3 border-b border-[var(--cf-border)]">
-              {/* Filter Bubble Strip */}
               <div className="flex flex-wrap gap-1.5">
                 {(
                   [
@@ -736,7 +1076,6 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                 ))}
               </div>
 
-              {/* Search & Source */}
               <div className="space-y-2">
                 <div className="relative">
                   <Search className="w-3.5 h-3.5 text-[var(--cf-text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -783,14 +1122,13 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                   return (
                     <div
                       key={clip.id}
-                      onClick={() => setSelectedId(clip.id)}
+                      onClick={() => selectClipSafely(clip.id)}
                       className={`group rounded-xl p-3 cursor-pointer transition-colors border flex gap-3 ${
                         selected
                           ? 'bg-[#172554] border-[#1d4ed8] text-white'
-                          : 'bg-black border-[var(--cf-border)] hover:border-[var(--cf-border-strong)] hover:bg-[var(--cf-surface-hover)]'
+                          : 'bg-[var(--cf-surface-2)] border-[var(--cf-border)] hover:border-[var(--cf-border-strong)] hover:bg-[var(--cf-surface-hover)]'
                       }`}
                     >
-                      {/* Thumbnail with quick-select checkbox */}
                       <div className="w-16 h-[78px] rounded-lg bg-black border border-white/10 overflow-hidden shrink-0 relative flex items-center justify-center">
                         {thumbSrc ? (
                           <img
@@ -806,7 +1144,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                         <button
                           type="button"
                           onClick={(e) => toggleChecked(clip.id, e)}
-                          title="Select for bulk delete"
+                          title="Select for batch render or delete"
                           className={`absolute top-1 left-1 w-5 h-5 rounded-full border flex items-center justify-center cursor-pointer transition-colors ${
                             isChecked
                               ? 'bg-[#1d4ed8] border-[#1d4ed8] text-white'
@@ -891,7 +1229,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
             </div>
           </div>
 
-          {/* RIGHT WORKSPACE: 3 Pure-Black Pro Studio Panels */}
+          {/* RIGHT WORKSPACE: 3 Architectural Pro Studio Panels */}
           {activeClip && (
             <div className="xl:col-span-8 flex flex-col gap-5 min-w-0">
               {/* PANEL 1: Clip Review, Viral Gauge & Precision Trim */}
@@ -901,7 +1239,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                   title="Clip Review & Viral Analysis"
                   subtitle={activeClip.sourceTitle || 'Imported Library Clip'}
                   badge={
-                    <span className="font-mono-code text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-black border border-[var(--cf-border)] text-[var(--cf-text)]">
+                    <span className="font-mono-code text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[var(--cf-surface-2)] border border-[var(--cf-border)] text-[var(--cf-text)]">
                       Clip {activeIndex + 1} / {filteredClips.length}
                     </span>
                   }
@@ -912,6 +1250,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                         disabled={filteredClips.length <= 1}
                         onClick={() => stepClip(-1)}
                         className="cf-bubble h-8 px-3 text-xs"
+                        title="Previous clip (↑ or [)"
                       >
                         <ChevronLeft className="w-3.5 h-3.5" />
                         <span>Prev</span>
@@ -921,6 +1260,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                         disabled={filteredClips.length <= 1}
                         onClick={() => stepClip(1)}
                         className="cf-bubble h-8 px-3 text-xs"
+                        title="Next clip (↓ or ])"
                       >
                         <span>Next</span>
                         <ChevronRight className="w-3.5 h-3.5" />
@@ -938,7 +1278,13 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                       }`}
                     >
                       {videoPreviewUrl ? (
-                        <video key={videoPreviewUrl} src={videoPreviewUrl} controls className="w-full h-full object-cover" />
+                        <video
+                          ref={videoRef}
+                          key={videoPreviewUrl}
+                          src={videoPreviewUrl}
+                          controls
+                          className="w-full h-full object-cover"
+                        />
                       ) : (
                         <div className="w-full h-full flex flex-col items-center justify-center text-[#6b7280] p-4 text-center">
                           <Play className="w-8 h-8 mb-2" />
@@ -956,21 +1302,73 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                     </div>
 
                     {/* Timecode Pill Strip */}
-                    <div className="mt-3 w-full max-w-[250px] flex items-center justify-between text-[11px] font-mono-code px-3.5 py-2 rounded-full bg-black border border-[var(--cf-border)] text-[var(--cf-text-muted)]">
+                    <div className="mt-3 w-full max-w-[250px] flex items-center justify-between text-[11px] font-mono-code px-3.5 py-2 rounded-full bg-[var(--cf-surface-2)] border border-[var(--cf-border)] text-[var(--cf-text-muted)]">
                       <span>IN {formatDuration(activeClip.startSec)}</span>
-                      <span className="text-white font-bold">{Math.round(activeClip.durationSec)}s</span>
+                      <span className="text-[var(--cf-text)] font-bold">{Math.round(activeClip.durationSec)}s</span>
                       <span>OUT {formatDuration(activeClip.endSec)}</span>
                     </div>
 
+                    {/* Playhead Mark IN / OUT + Cover Frame Capture + Export Actions */}
+                    <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
+                      {!activeClip.outputPath && videoPreviewUrl && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleMarkPlayhead('in')}
+                            className="cf-bubble h-7 px-2.5 text-[11px]"
+                            title="Set clip start to current video playhead (Key: I)"
+                          >
+                            Mark IN (I)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleMarkPlayhead('out')}
+                            className="cf-bubble h-7 px-2.5 text-[11px]"
+                            title="Set clip end to current video playhead (Key: O)"
+                          >
+                            Mark OUT (O)
+                          </button>
+                        </>
+                      )}
+
+                      {videoPreviewUrl && (
+                        <button
+                          type="button"
+                          disabled={capturingThumb}
+                          onClick={() => void handleCaptureFrame()}
+                          className="cf-bubble h-7 px-2.5 text-[11px]"
+                          title="Save current video frame as this clip's cover thumbnail"
+                        >
+                          {capturingThumb ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <Camera className="w-3 h-3 text-[#2563eb]" />
+                          )}
+                          <span>Cover Frame</span>
+                        </button>
+                      )}
+                    </div>
+
                     {activeClip.outputPath && (
-                      <button
-                        type="button"
-                        onClick={() => void window.cliforge.shell.openPath(activeClip.outputPath!)}
-                        className="mt-2.5 cf-bubble h-8 px-3.5 text-xs"
-                      >
-                        <FolderOpen className="w-3.5 h-3.5 text-[#3b82f6] shrink-0" />
-                        <span>Reveal Rendered MP4</span>
-                      </button>
+                      <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void window.cliforge.shell.openPath(activeClip.outputPath!)}
+                          className="cf-bubble h-8 px-3 text-xs"
+                        >
+                          <FolderOpen className="w-3.5 h-3.5 text-[#2563eb] shrink-0" />
+                          <span>Reveal MP4</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void onExportClipCopy(activeClip.id)}
+                          className="cf-bubble h-8 px-3 text-xs"
+                          title="Save a standalone copy of this rendered MP4 anywhere on your PC"
+                        >
+                          <Download className="w-3.5 h-3.5 text-[#2563eb] shrink-0" />
+                          <span>Save Copy...</span>
+                        </button>
+                      </div>
                     )}
                   </div>
 
@@ -980,12 +1378,13 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                       const tier = getViralTier(activeClip.viralScore);
                       const radius = 30;
                       const circumference = 2 * Math.PI * radius;
-                      const offset = circumference - (Math.min(100, Math.max(0, activeClip.viralScore)) / 100) * circumference;
+                      const offset =
+                        circumference - (Math.min(100, Math.max(0, activeClip.viralScore)) / 100) * circumference;
 
                       return (
-                        <div className="rounded-2xl bg-black border border-[var(--cf-border)] p-5 space-y-4">
+                        <div className="rounded-2xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-5 space-y-4">
                           <div className="flex items-center gap-4">
-                            {/* Crisp Flat SVG Ring Score Gauge (Zero Glow) */}
+                            {/* Crisp Flat SVG Ring Score Gauge */}
                             <div className="relative w-[76px] h-[76px] shrink-0 flex items-center justify-center">
                               <svg className="w-full h-full -rotate-90" viewBox="0 0 76 76">
                                 <circle
@@ -993,7 +1392,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                                   cy="38"
                                   r={radius}
                                   fill="none"
-                                  stroke="#1a2030"
+                                  stroke="var(--cf-border)"
                                   strokeWidth="7"
                                 />
                                 <circle
@@ -1009,7 +1408,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                                 />
                               </svg>
                               <div className="absolute inset-0 flex flex-col items-center justify-center">
-                                <span className="font-display text-xl font-bold text-white leading-none tabular-nums">
+                                <span className="font-display text-xl font-bold text-[var(--cf-text)] leading-none tabular-nums">
                                   {activeClip.viralScore}
                                 </span>
                                 <span className="text-[9px] font-mono-code text-[var(--cf-text-muted)]">/100</span>
@@ -1018,11 +1417,13 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
 
                             <div className="min-w-0 flex-1 space-y-1.5">
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                                  <Sparkles className="w-3.5 h-3.5 text-[#3b82f6]" />
+                                <span className="text-xs font-bold text-[var(--cf-text)] flex items-center gap-1.5">
+                                  <Sparkles className="w-3.5 h-3.5 text-[#2563eb]" />
                                   <span>Viral Moment Review</span>
                                 </span>
-                                <span className={`text-[10px] font-mono-code font-bold px-2.5 py-0.5 rounded-full bg-[var(--cf-surface-2)] border border-[var(--cf-border)] ${tier.color}`}>
+                                <span
+                                  className={`text-[10px] font-mono-code font-bold px-2.5 py-0.5 rounded-full bg-[var(--cf-surface)] border border-[var(--cf-border)] ${tier.color}`}
+                                >
                                   {tier.label}
                                 </span>
                               </div>
@@ -1048,9 +1449,9 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                               >
                                 <div className="flex items-center justify-between text-[11px]">
                                   <span className="font-semibold text-[var(--cf-text)]">{label}</span>
-                                  <span className="font-mono-code font-bold text-[#60a5fa] tabular-nums">{val}</span>
+                                  <span className="font-mono-code font-bold text-[#2563eb] tabular-nums">{val}</span>
                                 </div>
-                                <div className="h-1.5 rounded-full bg-black overflow-hidden">
+                                <div className="h-1.5 rounded-full bg-[var(--cf-surface-2)] overflow-hidden">
                                   <div
                                     className="h-full rounded-full transition-all duration-300"
                                     style={{
@@ -1068,19 +1469,19 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                     })()}
 
                     {/* Visual Source Timeline & Precision Trim */}
-                    <div className="rounded-2xl bg-black border border-[var(--cf-border)] p-4 space-y-3.5">
+                    <div className="rounded-2xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-4 space-y-3.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                          <Scissors className="w-3.5 h-3.5 text-[#3b82f6]" />
+                        <span className="text-xs font-bold text-[var(--cf-text)] flex items-center gap-1.5">
+                          <Scissors className="w-3.5 h-3.5 text-[#2563eb]" />
                           <span>Timeline Trim Range</span>
                         </span>
                         <span className="text-[11px] font-mono-code text-[var(--cf-text-muted)]">
-                          Length: <strong className="text-white">{Math.round(activeClip.durationSec)}s</strong>
+                          Length: <strong className="text-[var(--cf-text)]">{Math.round(activeClip.durationSec)}s</strong>
                           {activeSource?.durationSec ? ` of ${formatDuration(activeSource.durationSec)}` : ''}
                         </span>
                       </div>
 
-                      <div className="relative h-2.5 rounded-full bg-[var(--cf-surface-2)] border border-[var(--cf-border)] overflow-hidden">
+                      <div className="relative h-2.5 rounded-full bg-[var(--cf-surface)] border border-[var(--cf-border)] overflow-hidden">
                         <div
                           className="absolute top-0 bottom-0 bg-[#1d4ed8] rounded-full transition-all duration-150"
                           style={{ left: `${timelineRange.leftPct}%`, width: `${timelineRange.widthPct}%` }}
@@ -1125,7 +1526,9 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                           <div className="flex items-center gap-1.5">
                             <button
                               type="button"
-                              onClick={() => commitTrim(startDraft, String(Math.max(Number(startDraft) + 2, Number(endDraft) - 1)))}
+                              onClick={() =>
+                                commitTrim(startDraft, String(Math.max(Number(startDraft) + 2, Number(endDraft) - 1)))
+                              }
                               className="cf-bubble h-9 w-9 p-0 shrink-0"
                             >
                               <Minus className="w-3.5 h-3.5" />
@@ -1153,7 +1556,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                 </div>
               </div>
 
-              {/* PANEL 2: Framing & Caption Style with Bubble Presets */}
+              {/* PANEL 2: Framing & Caption Style */}
               <div className="cf-card rounded-2xl overflow-hidden">
                 <PanelHeader
                   icon={Sliders}
@@ -1173,7 +1576,9 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                             type="button"
                             onClick={() => void onUpdateClip(activeClip.id, { framingMode: f.mode })}
                             className={`p-3.5 rounded-xl border text-left cursor-pointer transition-colors ${
-                              active ? 'bg-[#172554] border-[#1d4ed8] text-white' : 'bg-black border-[var(--cf-border)] hover:border-[var(--cf-border-strong)]'
+                              active
+                                ? 'bg-[#172554] border-[#1d4ed8] text-white'
+                                : 'bg-[var(--cf-surface-2)] border-[var(--cf-border)] text-[var(--cf-text)] hover:border-[var(--cf-border-strong)]'
                             }`}
                           >
                             <div className="text-xs font-bold">{f.label}</div>
@@ -1187,13 +1592,13 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                   </div>
 
                   {(activeClip.framingMode === 'smart_vertical' || activeClip.framingMode === 'split_gaming') && (
-                    <div className="rounded-xl bg-black border border-[var(--cf-border)] p-4 space-y-2">
+                    <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-4 space-y-2">
                       <div className="flex justify-between text-xs">
-                        <span className="font-bold text-white">Horizontal Crop Pan</span>
-                        <span className="font-mono-code font-bold text-[#3b82f6]">
-                          {activeClip.cropOffsetX === 0
+                        <span className="font-bold text-[var(--cf-text)]">Horizontal Crop Pan</span>
+                        <span className="font-mono-code font-bold text-[#2563eb]">
+                          {cropDraft === 0
                             ? 'Center (0%)'
-                            : `${activeClip.cropOffsetX > 0 ? '+' : ''}${Math.round(activeClip.cropOffsetX * 100)}%`}
+                            : `${cropDraft > 0 ? '+' : ''}${Math.round(cropDraft * 100)}%`}
                         </span>
                       </div>
                       <input
@@ -1201,8 +1606,14 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                         min={-1}
                         max={1}
                         step={0.05}
-                        value={activeClip.cropOffsetX}
-                        onChange={(e) => void onUpdateClip(activeClip.id, { cropOffsetX: Number(e.target.value) })}
+                        value={cropDraft}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          setCropDraft(v);
+                          scheduleDraftSave(activeClip.id, { cropOffsetX: v });
+                        }}
+                        onMouseUp={() => flushPendingDrafts()}
+                        onTouchEnd={() => flushPendingDrafts()}
                         className="w-full accent-[#1d4ed8]"
                       />
                       <div className="flex justify-between text-[10px] font-mono-code text-[var(--cf-text-muted)]">
@@ -1244,21 +1655,26 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                 />
 
                 <div className="p-6 space-y-5">
-                  {/* Clip Title */}
+                  {/* Clip Title (Debounced local state — zero caret jump!) */}
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
                       <label className="text-xs font-bold text-[var(--cf-text)]">Clip Title</label>
                       <span
                         className={`text-[11px] font-mono-code ${
-                          activeClip.title.length > 95 ? 'text-[#f59e0b]' : 'text-[var(--cf-text-muted)]'
+                          titleDraft.length > 95 ? 'text-[#f59e0b]' : 'text-[var(--cf-text-muted)]'
                         }`}
                       >
-                        {activeClip.title.length} / 100
+                        {titleDraft.length} / 100
                       </span>
                     </div>
                     <input
-                      value={activeClip.title}
-                      onChange={(e) => void onUpdateClip(activeClip.id, { title: e.target.value })}
+                      value={titleDraft}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setTitleDraft(v);
+                        scheduleDraftSave(activeClip.id, { title: v });
+                      }}
+                      onBlur={() => flushPendingDrafts()}
                       className="cf-input w-full h-10 px-3.5 rounded-xl text-xs"
                     />
                   </div>
@@ -1269,7 +1685,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                       <label className="text-xs font-bold text-[var(--cf-text)]">Post Description / Caption</label>
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="text-[10px] font-mono-code text-[var(--cf-text-muted)] flex items-center gap-1">
-                          <Wand2 className="w-3 h-3 text-[#3b82f6]" />
+                          <Wand2 className="w-3 h-3 text-[#2563eb]" />
                           Quick Style:
                         </span>
                         {(
@@ -1282,11 +1698,11 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                           <button
                             key={preset}
                             type="button"
-                            onClick={() =>
-                              void onUpdateClip(activeClip.id, {
-                                captionText: buildDescriptionPreset(preset, activeClip),
-                              })
-                            }
+                            onClick={() => {
+                              const nextDesc = buildDescriptionPreset(preset, { ...activeClip, title: titleDraft });
+                              setCaptionDraft(nextDesc);
+                              void onUpdateClip(activeClip.id, { captionText: nextDesc });
+                            }}
                             className="cf-bubble h-7 px-2.5 text-[10px]"
                           >
                             {label}
@@ -1296,8 +1712,13 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                     </div>
                     <textarea
                       rows={4}
-                      value={activeClip.captionText}
-                      onChange={(e) => void onUpdateClip(activeClip.id, { captionText: e.target.value })}
+                      value={captionDraft}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setCaptionDraft(v);
+                        scheduleDraftSave(activeClip.id, { captionText: v });
+                      }}
+                      onBlur={() => flushPendingDrafts()}
                       className="cf-input w-full px-3.5 py-2.5 rounded-xl text-xs leading-relaxed"
                     />
                   </div>
@@ -1306,28 +1727,40 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                   <div className="pt-2 border-t border-[var(--cf-border)]">
                     <HashtagEditor
                       value={activeClip.hashtags}
-                      clipTitle={activeClip.title}
+                      clipTitle={titleDraft}
                       sourceTitle={activeClip.sourceTitle}
                       onChange={(next) => void onUpdateClip(activeClip.id, { hashtags: next })}
                     />
                   </div>
 
                   {/* Transcript / Detection Note */}
-                  <div className="rounded-xl bg-black border border-[var(--cf-border)] p-3.5 text-xs text-[var(--cf-text-muted)] max-h-24 overflow-y-auto leading-relaxed">
+                  <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-3.5 text-xs text-[var(--cf-text-muted)] max-h-24 overflow-y-auto leading-relaxed">
                     <strong className="text-[var(--cf-text-2)]">Transcript / Detection Note: </strong>
                     {activeClip.transcriptExcerpt}
                   </div>
 
-                  {/* Render & Publish Action Strip */}
+                  {/* Render, Duplicate & Publish Action Strip */}
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[var(--cf-border)]">
-                    <button
-                      type="button"
-                      onClick={() => setDeleteTarget({ mode: 'single', clip: activeClip })}
-                      className="cf-bubble-danger h-10 px-4 text-xs"
-                    >
-                      <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                      <span>Delete Clip</span>
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget({ mode: 'single', clip: activeClip })}
+                        className="cf-bubble-danger h-10 px-4 text-xs"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>Delete</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={duplicating}
+                        onClick={() => void handleDuplicateActive()}
+                        className="cf-bubble h-10 px-3.5 text-xs"
+                        title="Create an A/B variant copy to test a different hook, framing, or caption style"
+                      >
+                        {duplicating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CopyPlus className="w-3.5 h-3.5 shrink-0" />}
+                        <span>Duplicate</span>
+                      </button>
+                    </div>
 
                     <div className="flex flex-wrap items-center gap-2.5">
                       <button
@@ -1335,6 +1768,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                         onClick={() => void handleRender(activeClip.id)}
                         disabled={renderingId === activeClip.id || activeClip.status === 'rendering'}
                         className="cf-bubble-contrast h-10 px-5 text-xs"
+                        title="Render 9:16 MP4 (Ctrl+Enter)"
                       >
                         {renderingId === activeClip.id || activeClip.status === 'rendering' ? (
                           <>
@@ -1377,7 +1811,185 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
         </div>
       )}
 
-      {/* REDESIGNED PURE-BLACK PUBLISH NOW & WHERE TO SCHEDULE POP-UP */}
+      {/* MANUAL CUT CREATOR MODAL (+ New Cut) */}
+      {showManualModal && (
+        <div
+          className="fixed inset-0 z-50 cf-modal-backdrop flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowManualModal(false);
+          }}
+        >
+          <form
+            onSubmit={handleCreateManualSubmit}
+            className="animate-cf-modal cf-card rounded-2xl w-full max-w-2xl max-h-[92vh] flex flex-col border border-[var(--cf-border-strong)] overflow-hidden"
+          >
+            <div className="px-6 py-4 border-b border-[var(--cf-border)] bg-black flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="w-10 h-10 rounded-xl bg-[#172554] border border-[#1d4ed8] text-white flex items-center justify-center shrink-0">
+                  <Scissors className="w-5 h-5" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-[10px] font-mono-code font-bold uppercase tracking-wider text-[#3b82f6]">
+                    Manual Clip Slicer
+                  </div>
+                  <h2 className="font-display text-base font-bold text-white truncate">
+                    Create Custom Manual Cut
+                  </h2>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowManualModal(false)}
+                className="h-8 w-8 rounded-full bg-[#121622] border border-[#232b40] flex items-center justify-center text-[#9ca3af] hover:text-white cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-5 overflow-y-auto">
+              <SelectDropdown
+                label="Source Video"
+                value={manualSourceId}
+                options={manualSourceOptions}
+                onChange={(nextId) => {
+                  setManualSourceId(nextId);
+                  const found = readySources.find((s) => s.id === nextId);
+                  setManualStart(0);
+                  setManualEnd(Math.min(30, Math.max(5, Math.round(found?.durationSec || 30))));
+                }}
+              />
+
+              {manualSourceObj?.localVideoPath && (
+                <div className="space-y-3">
+                  <div className="rounded-xl overflow-hidden bg-black border border-[var(--cf-border-strong)] aspect-video">
+                    <video
+                      ref={manualVideoRef}
+                      key={manualSourceObj.localVideoPath}
+                      src={`cliforge-media://local?path=${encodeURIComponent(manualSourceObj.localVideoPath)}`}
+                      controls
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const cur = Number((manualVideoRef.current?.currentTime ?? 0).toFixed(1));
+                          setManualStart(cur);
+                          if (manualEnd <= cur + 2) {
+                            const maxD = manualSourceObj.durationSec || cur + 30;
+                            setManualEnd(Number(Math.min(maxD, cur + 30).toFixed(1)));
+                          }
+                        }}
+                        className="cf-bubble-active h-8 px-3 text-xs"
+                      >
+                        Mark IN at Playhead
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const cur = Number((manualVideoRef.current?.currentTime ?? 30).toFixed(1));
+                          setManualEnd(Math.max(manualStart + 2, cur));
+                        }}
+                        className="cf-bubble h-8 px-3 text-xs"
+                      >
+                        Mark OUT at Playhead
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      {[15, 30, 45, 60].map((len) => (
+                        <button
+                          key={len}
+                          type="button"
+                          onClick={() => {
+                            const maxD = manualSourceObj.durationSec || manualStart + len;
+                            setManualEnd(Number(Math.min(maxD, manualStart + len).toFixed(1)));
+                          }}
+                          className="cf-bubble h-7 px-2.5 text-[11px] font-mono-code"
+                        >
+                          +{len}s
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="text-[11px] font-semibold text-[var(--cf-text-muted)] block mb-1">
+                    Start (sec)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={0}
+                    value={manualStart}
+                    onChange={(e) => setManualStart(Math.max(0, Number(e.target.value) || 0))}
+                    className="cf-input w-full h-10 px-3 rounded-xl text-xs font-mono-code"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-semibold text-[var(--cf-text-muted)] block mb-1">
+                    End (sec)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={manualStart + 2}
+                    value={manualEnd}
+                    onChange={(e) => setManualEnd(Math.max(manualStart + 2, Number(e.target.value) || manualStart + 10))}
+                    className="cf-input w-full h-10 px-3 rounded-xl text-xs font-mono-code"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-semibold text-[var(--cf-text-muted)] block mb-1">
+                    Clip Length
+                  </label>
+                  <div className="h-10 px-3 rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] flex items-center justify-center font-mono-code text-xs font-bold text-[var(--cf-text)]">
+                    {Math.max(2, Math.round(manualEnd - manualStart))}s
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-semibold text-[var(--cf-text-muted)] block mb-1">
+                  Clip Title (Optional)
+                </label>
+                <input
+                  value={manualTitle}
+                  onChange={(e) => setManualTitle(e.target.value)}
+                  placeholder="Leave blank to auto-name from source title & timecode"
+                  className="cf-input w-full h-10 px-3.5 rounded-xl text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="px-6 py-4 border-t border-[var(--cf-border)] bg-black flex justify-end gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowManualModal(false)}
+                className="cf-bubble h-10 px-4 text-xs"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={creatingManual || !manualSourceId}
+                className="cf-bubble-active h-10 px-5 text-xs"
+              >
+                {creatingManual ? <Loader2 className="w-4 h-4 animate-spin" /> : <Scissors className="w-3.5 h-3.5" />}
+                <span>{creatingManual ? 'Slicing Clip...' : 'Create Manual Cut'}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* PUBLISH NOW & WHERE TO SCHEDULE POP-UP */}
       {showPublishModal && activeClip && (
         <div
           className="fixed inset-0 z-50 cf-modal-backdrop flex items-center justify-center p-4"
@@ -1399,14 +2011,14 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                     Distribution & Publishing
                   </div>
                   <h2 className="font-display text-base font-bold text-white truncate">
-                    {activeClip.title}
+                    {titleDraft || activeClip.title}
                   </h2>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShowPublishModal(false)}
-                className="h-8 w-8 rounded-full bg-[var(--cf-surface-2)] border border-[var(--cf-border)] flex items-center justify-center text-[var(--cf-text-muted)] hover:text-white cursor-pointer shrink-0"
+                className="h-8 w-8 rounded-full bg-[#121622] border border-[#232b40] flex items-center justify-center text-[#9ca3af] hover:text-white cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1428,7 +2040,9 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                     className="cf-bubble-active h-8 px-3.5 text-xs shrink-0"
                   >
                     {renderingId === activeClip.id && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                    <span>{renderingId === activeClip.id ? `Rendering ${activeClip.renderProgress}%` : 'Render 9:16 MP4 Now'}</span>
+                    <span>
+                      {renderingId === activeClip.id ? `Rendering ${activeClip.renderProgress}%` : 'Render 9:16 MP4 Now'}
+                    </span>
                   </button>
                 </div>
               )}
@@ -1443,7 +2057,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                       setShowPublishModal(false);
                       onGoToAccounts();
                     }}
-                    className="text-[11px] font-semibold text-[#3b82f6] hover:underline flex items-center gap-1 cursor-pointer"
+                    className="text-[11px] font-semibold text-[#2563eb] hover:underline flex items-center gap-1 cursor-pointer"
                   >
                     <Link2 className="w-3 h-3" />
                     <span>Manage Accounts</span>
@@ -1451,7 +2065,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                 </div>
 
                 {accounts.length === 0 ? (
-                  <div className="rounded-xl bg-black border border-[var(--cf-border)] p-4 text-xs text-[var(--cf-text-muted)] flex items-center justify-between gap-3">
+                  <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-4 text-xs text-[var(--cf-text-muted)] flex items-center justify-between gap-3">
                     <span>Connect YouTube, TikTok, or X in Social Accounts first.</span>
                     <button
                       type="button"
@@ -1475,7 +2089,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                           className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border cursor-pointer transition-colors ${
                             checked
                               ? 'bg-[#172554] border-[#1d4ed8] text-white'
-                              : 'bg-black border-[var(--cf-border)] text-[var(--cf-text)] hover:border-[var(--cf-border-strong)]'
+                              : 'bg-[var(--cf-surface-2)] border-[var(--cf-border)] text-[var(--cf-text)] hover:border-[var(--cf-border-strong)]'
                           }`}
                         >
                           <span className="flex items-center gap-3 text-xs font-semibold min-w-0">
@@ -1506,8 +2120,8 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                 )}
 
                 {hasSelectedStudioAccount && (
-                  <p className="text-[11px] text-[var(--cf-text-muted)] leading-relaxed bg-black border border-[var(--cf-border)] rounded-xl px-3.5 py-2.5">
-                    <strong className="text-white">Studio Upload Mode:</strong> Opens your signed-in Studio upload screen with the MP4 highlighted and caption copied. Connect <strong className="text-white">Free YouTube OAuth</strong> in Social Accounts for hands-free background uploads.
+                  <p className="text-[11px] text-[var(--cf-text-muted)] leading-relaxed bg-[var(--cf-surface-2)] border border-[var(--cf-border)] rounded-xl px-3.5 py-2.5">
+                    <strong className="text-[var(--cf-text)]">Studio Upload Mode:</strong> Opens your signed-in Studio upload screen with the MP4 highlighted and caption copied. Connect <strong className="text-[var(--cf-text)]">Free YouTube OAuth</strong> in Social Accounts for hands-free background uploads.
                   </p>
                 )}
               </div>
@@ -1522,7 +2136,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                     className={`p-3.5 rounded-xl border text-left cursor-pointer transition-colors ${
                       publishMode === 'publish_now'
                         ? 'bg-[#172554] border-[#1d4ed8] text-white'
-                        : 'bg-black border-[var(--cf-border)] hover:border-[var(--cf-border-strong)]'
+                        : 'bg-[var(--cf-surface-2)] border-[var(--cf-border)] text-[var(--cf-text)] hover:border-[var(--cf-border-strong)]'
                     }`}
                   >
                     <div className="flex items-center gap-2 text-xs font-bold">
@@ -1540,7 +2154,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                     className={`p-3.5 rounded-xl border text-left cursor-pointer transition-colors ${
                       publishMode === 'schedule_later'
                         ? 'bg-[#172554] border-[#1d4ed8] text-white'
-                        : 'bg-black border-[var(--cf-border)] hover:border-[var(--cf-border-strong)]'
+                        : 'bg-[var(--cf-surface-2)] border-[var(--cf-border)] text-[var(--cf-text)] hover:border-[var(--cf-border-strong)]'
                     }`}
                   >
                     <div className="flex items-center gap-2 text-xs font-bold">
@@ -1556,17 +2170,17 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
 
               {/* WHERE & WHEN TO SCHEDULE */}
               {publishMode === 'schedule_later' && (
-                <div className="animate-cf-dropdown rounded-xl bg-black border border-[var(--cf-border)] p-4 space-y-3.5">
+                <div className="animate-cf-dropdown rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-4 space-y-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                      <Clock className="w-3.5 h-3.5 text-[#3b82f6]" />
+                    <span className="text-xs font-bold text-[var(--cf-text)] flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-[#2563eb]" />
                       <span>Where & When to Schedule</span>
                     </span>
                     <div className="flex items-center gap-1.5">
                       {autoSlots.map((slot) => (
                         <span
                           key={slot}
-                          className="font-mono-code text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--cf-surface-2)] border border-[var(--cf-border)] text-[var(--cf-text-2)]"
+                          className="font-mono-code text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--cf-surface)] border border-[var(--cf-border)] text-[var(--cf-text-2)]"
                         >
                           {slot}
                         </span>
@@ -1599,10 +2213,16 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                       <input
                         type="datetime-local"
                         value={customDateTime}
-                        onChange={(e) => setCustomDateTime(e.target.value)}
+                        onChange={(e) => {
+                          setPublishDateError(null);
+                          setCustomDateTime(e.target.value);
+                        }}
                         className="cf-input w-full h-10 px-3.5 rounded-xl text-xs"
                         required
                       />
+                      {publishDateError && (
+                        <p className="text-[11px] text-[#dc2626] mt-1">{publishDateError}</p>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1667,7 +2287,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
         </div>
       )}
 
-      {/* CLEAN PURE-BLACK CONFIRM DELETE CLIP(S) POP-UP */}
+      {/* CLEAN CONFIRM DELETE CLIP(S) POP-UP */}
       {deleteTarget && (
         <div
           className="fixed inset-0 z-50 cf-modal-backdrop flex items-center justify-center p-4"
@@ -1686,7 +2306,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
                     ? 'Delete This Clip?'
                     : `Delete ${deleteTarget.ids.length} Selected Clips?`}
                 </h3>
-                <p className="text-[11px] text-[var(--cf-text-muted)] truncate">
+                <p className="text-[11px] text-[#9ca3af] truncate">
                   {deleteTarget.mode === 'single'
                     ? deleteTarget.clip.title
                     : 'Removes selected clips from Clip Library and any queued slots'}
@@ -1697,7 +2317,7 @@ export const ClipStudio: React.FC<ClipStudioProps> = ({
             <div className="p-5 space-y-4">
               <p className="text-xs text-[var(--cf-text-2)] leading-relaxed">
                 {deleteTarget.mode === 'single'
-                  ? 'This clip will be removed from your Clip Studio library. Your original source video remains untouched so you can re-detect anytime.'
+                  ? 'This clip will be removed from your Clip Studio library. Your original source video remains untouched so you can re-detect or cut anytime.'
                   : `${deleteTarget.ids.length} clip(s) will be removed from Clip Studio. Your original source videos remain safe in Ingest & Watchlist.`}
               </p>
 

@@ -165,6 +165,8 @@ export interface PostPerformance {
   title: string;
   thumbnailUrl?: string;
   postUrl?: string;
+  contentType?: 'short' | 'video' | 'post';
+  durationSec?: number;
   publishedAt: string;
   views: number;
   likes: number;
@@ -184,6 +186,11 @@ export interface AnalyticsOverview {
   avgEngagementRate: number;
   viewsDeltaPct: number;
   followersDeltaPct: number;
+  avgViewsPerVideo: number;
+  medianViewsPerVideo: number;
+  totalVideosTracked: number;
+  snapshotDaysCount: number;
+  hasExactTimestamps: boolean;
   byPlatform: Array<{
     platform: SocialPlatform;
     accounts: number;
@@ -200,12 +207,35 @@ export interface AnalyticsOverview {
     totalViews: number;
     followers: number;
   }>;
+  recentPostSeries: Array<{
+    label: string;
+    fullTitle: string;
+    views: number;
+    likes: number;
+    platform: SocialPlatform;
+    publishedAt: string;
+  }>;
   topPosts: PostPerformance[];
   hourlyPerformance: Array<{
     hour: string;
     avgViews: number;
     posts: number;
   }>;
+  dayOfWeekPerformance: Array<{
+    day: string;
+    avgViews: number;
+    posts: number;
+  }>;
+  timeBlockPerformance: Array<{
+    block: string;
+    range: string;
+    avgViews: number;
+    posts: number;
+  }>;
+  formatSplit: {
+    shorts: { count: number; views: number; avgViews: number; avgEngagement: number };
+    videos: { count: number; views: number; avgViews: number; avgEngagement: number };
+  };
 }
 
 export interface AppSettings {

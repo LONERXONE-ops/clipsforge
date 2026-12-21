@@ -19,9 +19,9 @@ const SIZE_MAP = {
  * corner platform badge, falling back cleanly to the solid platform icon when no PFP exists.
  */
 export const AccountAvatar: React.FC<AccountAvatarProps> = ({ account, size = 'md' }) => {
-  const [imgFailed, setImgFailed] = useState(false);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const cfg = SIZE_MAP[size];
-  const hasAvatar = Boolean(account.avatarUrl && !imgFailed);
+  const hasAvatar = Boolean(account.avatarUrl && failedUrl !== account.avatarUrl);
 
   if (!hasAvatar) {
     return (
@@ -40,7 +40,7 @@ export const AccountAvatar: React.FC<AccountAvatarProps> = ({ account, size = 'm
         src={account.avatarUrl}
         alt={account.displayName}
         referrerPolicy="no-referrer"
-        onError={() => setImgFailed(true)}
+        onError={() => setFailedUrl(account.avatarUrl)}
         className={`${cfg.box} object-cover border border-[var(--cf-border-strong)] bg-black`}
       />
       <span

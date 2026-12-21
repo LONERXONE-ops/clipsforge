@@ -82,10 +82,10 @@ jobs:
             - **`Cliforge-Portable-*.exe`** — Single-file portable app you can run or share immediately without installing.
 
             ### Highlights
-            - **Exact Collapsible Setup Walkthroughs for YouTube, TikTok, X & Postiz:** Step-by-step expandable dropdown guides matching Google Auth Platform (including Test Users), TikTok Developer Portal (HTTPS relay), and X Developer Portal (OAuth 2.0 PKCE).
-            - **Accurate Live Analytics & Real Uploaded Video Thumbnails:** Automatic Studio→OAuth account deduplication (zero double-counting), exact subscriber/follower & live video view syncing, per-account cards, and real video thumbnails across Analytics, Clip Studio, and Scheduler.
-            - **True Pure-Black UI, Tactile Bubble Buttons & Polished Pop-Ups:** Deep `#000000` pure-black canvas, crisp rounded-full bubble controls, smooth spring pop-up modals, and redesigned Connected Accounts roster & placeholders.
-            - **Overhauled Clip Studio Review, Hashtag Bubbles & Bulk Delete:** Flat SVG Viral Score Ring Gauge, 1-click Description Style presets, interactive Hashtag Bubble Editor with quick-add topic tags, and single + multi-select bulk clip deletion.
+            - **Redesigned Analytics Monitor & Outlier Explorer:** Smart Day-1 **By Upload** chart + multi-day Views & Followers trends, tabbed **Best Days / 24h Time Blocks / Shorts vs Long-Form** card, **Outlier (`× avg`) badges**, sortable/searchable video explorer with inline velocity expansion, **1-click Clip** on YouTube videos, and **Export CSV**.
+            - **Fluid Collapsible Side Dock (`Ctrl+B`):** Zero-jump fixed icon-axis spring animation (`68px` rail ↔ `236px` expanded), anchored edge seam toggle chevron, non-clipping rail tooltips with shortcut keycaps, and compact live engine indicator.
+            - **Pro Creator Workflow:** **`+ New Cut`** manual clip slicer with playhead `Mark IN (I)` / `Mark OUT (O)`, **Duplicate A/B Variants**, **Cover Frame Capture**, **Save MP4 Copy**, **`Render Selected (N)`**, global **Command Palette (`Ctrl+K`)**, and Studio keyboard shortcuts.
+            - **30+ Deep Stability & Bug Fixes:** Fixed multi-account analytics rollups, portrait FFmpeg 9:16 crop crashes, `yt-dlp` progress process storms, TikTok >10 MB chunk uploads, TikTok-only OAuth relay scoping, single-instance locking, SQLite crash recovery, debounced editor typing, and Crisp White light-mode contrast.
           files: |
             release/Cliforge-Setup-*.exe
             release/Cliforge-Portable-*.exe

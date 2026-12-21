@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
   Line,
   LineChart,
   ResponsiveContainer,
@@ -11,16 +12,27 @@ import {
   YAxis,
 } from 'recharts';
 import {
+  ArrowDown,
+  ArrowUp,
   BarChart3,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Download,
   ExternalLink,
   Eye,
+  Film,
+  Flame,
   Heart,
+  Layers,
   Play,
   RefreshCw,
+  Scissors,
+  Search,
   TrendingUp,
   Users,
 } from 'lucide-react';
-import type { AnalyticsOverview, SocialAccount } from '../types/cliforge';
+import type { AnalyticsOverview, PostPerformance, SocialAccount } from '../types/cliforge';
 import { formatCompact, PlatformIcon, platformBadgeClass } from '../components/PlatformIcon';
 import { AccountAvatar, formatRelativeSyncTime, getAccountConnectionSummary } from '../components/AccountAvatar';
 import { EmptyPlaceholder } from '../components/FeedbackUI';
@@ -31,58 +43,263 @@ interface AnalyticsMonitorProps {
   accounts: SocialAccount[];
   isLight: boolean;
   onSyncAll: () => Promise<void>;
+  onRefreshAccount: (id: string) => Promise<void>;
+  onIngestVideo: (url: string) => Promise<void>;
   onGoToAccounts: () => void;
+  onNotify: (title: string, detail?: string, tone?: 'info' | 'success' | 'error') => void;
   syncing: boolean;
   refreshToken: number;
+}
+
+type HeroChartMode = 'uploads' | 'views' | 'followers';
+type TimingTabMode = 'days' | 'hours' | 'format';
+type SortKey = 'views' | 'likes' | 'comments' | 'engagementRate' | 'publishedAt';
+type FormatFilter = 'all' | 'short' | 'video';
+
+function formatDurationShort(sec?: number): string {
+  if (!sec || sec <= 0) return '';
+  const s = Math.round(sec);
+  const mins = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${mins}:${String(rem).padStart(2, '0')}`;
+}
+
+function escapeCsvCell(val: string | number): string {
+  const s = String(val ?? '');
+  if (/[",\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  return s;
 }
 
 export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
   accounts,
   isLight,
   onSyncAll,
+  onRefreshAccount,
+  onIngestVideo,
   onGoToAccounts,
+  onNotify,
   syncing,
   refreshToken,
 }) => {
   const [selectedAccountId, setSelectedAccountId] = useState<string>('all');
   const [days, setDays] = useState<number>(14);
   const [overview, setOverview] = useState<AnalyticsOverview | null>(null);
+  const [refreshingAccId, setRefreshingAccId] = useState<string | null>(null);
+  const [exportingCsv, setExportingCsv] = useState(false);
 
+  // Interactive chart modes
+  const [heroMode, setHeroMode] = useState<HeroChartMode>('uploads');
+  const [heroUserPicked, setHeroUserPicked] = useState(false);
+  const [timingTab, setTimingTab] = useState<TimingTabMode>('days');
+  const [timingUserPicked, setTimingUserPicked] = useState(false);
+
+  // Interactive Video Explorer state
+  const [searchQuery, setSearchQuery] = useState('');
+  const [formatFilter, setFormatFilter] = useState<FormatFilter>('all');
+  const [sortKey, setSortKey] = useState<SortKey>('views');
+  const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
+  const [expandedPostId, setExpandedPostId] = useState<string | null>(null);
+
+  // Reset selectedAccountId if the selected account was disconnected
   useEffect(() => {
+    if (selectedAccountId !== 'all' && !accounts.some((a) => a.id === selectedAccountId)) {
+      setSelectedAccountId('all');
+    }
+  }, [accounts, selectedAccountId]);
+
+  // Cancellation-safe overview fetch
+  useEffect(() => {
+    let cancelled = false;
     const accFilter = selectedAccountId === 'all' ? undefined : selectedAccountId;
-    void window.cliforge.analytics.overview(accFilter, days).then(setOverview);
+    void window.cliforge.analytics.overview(accFilter, days).then((data) => {
+      if (!cancelled) setOverview(data);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [selectedAccountId, days, accounts, refreshToken]);
+
+  // Smart Day-1 chart defaults so brand-new accounts always see meaningful data immediately
+  useEffect(() => {
+    if (!overview) return;
+    if (!heroUserPicked) {
+      if (overview.snapshotDaysCount >= 2) setHeroMode('views');
+      else if (overview.recentPostSeries.length > 0) setHeroMode('uploads');
+      else setHeroMode('views');
+    }
+    if (!timingUserPicked) {
+      setTimingTab(overview.hasExactTimestamps ? 'hours' : 'days');
+    }
+  }, [overview, heroUserPicked, timingUserPicked]);
 
   const gridStroke = isLight ? '#e2e8f0' : '#1a2030';
   const axisStroke = isLight ? '#64748b' : '#7f8aa3';
-  const tooltipBg = isLight ? '#ffffff' : '#000000';
-  const tooltipBorder = isLight ? '#cbd5e1' : '#2b354d';
+  const mutedBarFill = isLight ? '#94a3b8' : '#1e3a8a';
+  const peakBarFill = '#1d4ed8';
+  const tooltipStyle = {
+    backgroundColor: isLight ? '#ffffff' : '#08090d',
+    border: `1px solid ${isLight ? '#cbd5e1' : '#2b354d'}`,
+    borderRadius: '12px',
+    fontSize: '12px',
+    color: isLight ? '#000000' : '#ffffff',
+  };
 
   const visibleAccounts =
     selectedAccountId === 'all' ? accounts : accounts.filter((a) => a.id === selectedAccountId);
+
+  const accountById = useMemo(() => {
+    const m = new Map<string, SocialAccount>();
+    for (const a of accounts) m.set(a.id, a);
+    return m;
+  }, [accounts]);
+
+  const filteredPosts = useMemo(() => {
+    const base = overview?.topPosts ?? [];
+    const q = searchQuery.trim().toLowerCase();
+    const list = base.filter((p) => {
+      if (q && !p.title.toLowerCase().includes(q) && !p.platform.toLowerCase().includes(q)) return false;
+      const isShort = p.contentType === 'short' || (p.durationSec && p.durationSec > 0 && p.durationSec <= 65);
+      if (formatFilter === 'short' && !isShort) return false;
+      if (formatFilter === 'video' && isShort) return false;
+      return true;
+    });
+
+    const mult = sortDir === 'desc' ? -1 : 1;
+    return [...list].sort((a, b) => {
+      if (sortKey === 'publishedAt') {
+        return (new Date(a.publishedAt).getTime() - new Date(b.publishedAt).getTime()) * mult;
+      }
+      return ((a[sortKey] ?? 0) - (b[sortKey] ?? 0)) * mult;
+    });
+  }, [overview, searchQuery, formatFilter, sortKey, sortDir]);
+
+  const maxPostViews = useMemo(() => {
+    return Math.max(1, ...(overview?.topPosts ?? []).map((p) => p.views));
+  }, [overview]);
+
+  const bestDayEntry = useMemo(() => {
+    const list = overview?.dayOfWeekPerformance ?? [];
+    return list.reduce((best, cur) => (cur.avgViews > best.avgViews ? cur : best), { day: '', avgViews: 0, posts: 0 });
+  }, [overview]);
+
+  const bestBlockEntry = useMemo(() => {
+    const list = overview?.timeBlockPerformance ?? [];
+    return list.reduce((best, cur) => (cur.avgViews > best.avgViews ? cur : best), {
+      block: '',
+      range: '',
+      avgViews: 0,
+      posts: 0,
+    });
+  }, [overview]);
+
+  const toggleSort = (key: SortKey) => {
+    if (sortKey === key) setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
+    else {
+      setSortKey(key);
+      setSortDir('desc');
+    }
+  };
+
+  const handleExportCsv = async () => {
+    if (!overview || filteredPosts.length === 0) {
+      onNotify('Nothing to export yet', 'Sync at least one account with uploaded videos first.', 'info');
+      return;
+    }
+    setExportingCsv(true);
+    try {
+      const headers = ['Title', 'Account', 'Platform', 'Format', 'Duration (s)', 'Views', 'Likes', 'Comments', 'Shares', 'Engagement (%)', 'Published', 'URL'];
+      const rows = filteredPosts.map((p) => {
+        const acc = accountById.get(p.accountId);
+        const liveUrl =
+          p.postUrl ||
+          (p.platform === 'youtube' && p.externalPostId ? `https://www.youtube.com/watch?v=${p.externalPostId}` : '');
+        return [
+          p.title,
+          acc ? `${acc.displayName} (${acc.handle})` : p.accountId,
+          p.platform,
+          p.contentType || 'short',
+          p.durationSec ?? 0,
+          p.views,
+          p.likes,
+          p.comments,
+          p.shares,
+          p.engagementRate,
+          p.publishedAt,
+          liveUrl,
+        ]
+          .map(escapeCsvCell)
+          .join(',');
+      });
+      const csv = [headers.join(','), ...rows].join('\r\n');
+      const stamp = new Date().toISOString().slice(0, 10);
+      const saved = await window.cliforge.dialog.saveCsv(`cliforge-analytics-${stamp}.csv`, csv);
+      if (saved) {
+        onNotify('Analytics exported to CSV', saved, 'success');
+      }
+    } catch (err: any) {
+      onNotify('CSV export failed', err?.message || 'Unable to write CSV file.', 'error');
+    } finally {
+      setExportingCsv(false);
+    }
+  };
+
+  const renderDeltaBadge = (deltaPct: number, hasHistory: boolean) => {
+    if (!hasHistory) {
+      return <StatusBadge label="Day 1" tone="neutral" />;
+    }
+    if (deltaPct > 0) return <StatusBadge label={`+${deltaPct}%`} tone="success" />;
+    if (deltaPct < 0) return <StatusBadge label={`${deltaPct}%`} tone="danger" />;
+    return <StatusBadge label="0.0%" tone="neutral" />;
+  };
+
+  const hasMultiDayHistory = (overview?.snapshotDaysCount ?? 0) >= 2;
+  const medianBaseline = overview?.medianViewsPerVideo ?? 0;
+  const canShowOutliers = medianBaseline > 0 && (overview?.totalVideosTracked ?? 0) >= 3;
+
+  const shortsStats = overview?.formatSplit.shorts ?? { count: 0, views: 0, avgViews: 0, avgEngagement: 0 };
+  const videosStats = overview?.formatSplit.videos ?? { count: 0, views: 0, avgViews: 0, avgEngagement: 0 };
+  const totalFormatViews = Math.max(1, shortsStats.views + videosStats.views);
+  const shortsSharePct = Math.round((shortsStats.views / totalFormatViews) * 100);
 
   return (
     <div className="animate-cf-page cf-page-wrap flex flex-col cf-section-gap">
       {/* Page Header */}
       <PageHeader
-        eyebrow="Performance Insights"
+        eyebrow="Performance Intelligence"
         icon={BarChart3}
         title="Analytics Monitor"
-        subtitle="Real-time subscribers, views, uploaded video thumbnails, engagement rate, and peak hours per connected account."
+        subtitle="Multi-account views, subscribers, outlier detection, Shorts vs Long-Form benchmarks, and upload explorer."
         actions={
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-1.5">
               {[7, 14, 30].map((d) => (
                 <button
                   key={d}
                   type="button"
                   onClick={() => setDays(d)}
-                  className={days === d ? 'cf-bubble-active h-9 px-3.5 text-xs font-mono-code' : 'cf-bubble h-9 px-3.5 text-xs font-mono-code'}
+                  className={
+                    days === d
+                      ? 'cf-bubble-active h-9 px-3.5 text-xs font-mono-code'
+                      : 'cf-bubble h-9 px-3.5 text-xs font-mono-code'
+                  }
                 >
                   {d}D
                 </button>
               ))}
             </div>
+
+            {accounts.length > 0 && (
+              <button
+                type="button"
+                onClick={() => void handleExportCsv()}
+                disabled={exportingCsv || filteredPosts.length === 0}
+                className="cf-bubble h-9 px-3.5 text-xs"
+                title="Export visible video metrics as CSV"
+              >
+                <Download className="w-3.5 h-3.5 shrink-0" />
+                <span>Export CSV</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -97,7 +314,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
         }
       />
 
-      {/* Account Selector Bubble Strip */}
+      {/* Account Filter Bubble Strip */}
       {accounts.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -126,75 +343,112 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
         <EmptyPlaceholder
           icon={BarChart3}
           title="No accounts being monitored yet"
-          description="Connect any YouTube, TikTok, or X account in Social Accounts to start tracking real subscribers, views, and uploaded video performance."
+          description="Connect any YouTube, TikTok, or X account in Social Accounts to start tracking real subscribers, views, Shorts vs Video splits, and viral outliers."
           steps={[
             { title: 'Link Account', detail: 'Connect YouTube via Free Direct OAuth or paste your handle.' },
-            { title: 'Auto-Sync', detail: 'Cliforge pulls accurate subscribers, views, and video thumbnails.' },
-            { title: 'Track Winners', detail: 'See which clips and posting slots drive the highest views.' },
+            { title: 'Auto-Sync', detail: 'Cliforge pulls accurate subscribers, views, and uploaded video thumbnails.' },
+            { title: 'Spot Outliers', detail: 'Identify which clips outperform your median and clip winners in 1 click.' },
           ]}
           primaryLabel="Connect Social Account"
           onPrimary={onGoToAccounts}
         />
       ) : (
         <>
-          {/* KPI Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 cf-grid-gap">
-            {[
-              {
-                label: 'Total Views',
-                val: formatCompact(overview?.totalViews ?? 0),
-                delta: `${overview && overview.viewsDeltaPct >= 0 ? '+' : ''}${overview?.viewsDeltaPct ?? 0}%`,
-                sub: `Over last ${days} days`,
-                icon: Eye,
-              },
-              {
-                label: 'Subscribers & Followers',
-                val: formatCompact(overview?.totalFollowers ?? 0),
-                delta: `${overview && overview.followersDeltaPct >= 0 ? '+' : ''}${overview?.followersDeltaPct ?? 0}%`,
-                sub: `Exact count across ${visibleAccounts.length} account(s)`,
-                icon: Users,
-              },
-              {
-                label: 'Engagement Rate',
-                val: `${overview?.avgEngagementRate ?? 0}%`,
-                delta: null,
-                sub: 'Likes & comments divided by views',
-                icon: TrendingUp,
-              },
-              {
-                label: 'Total Interactions',
-                val: formatCompact((overview?.totalLikes ?? 0) + (overview?.totalComments ?? 0) + (overview?.totalShares ?? 0)),
-                delta: null,
-                sub: `${formatCompact(overview?.totalLikes ?? 0)} likes • ${formatCompact(overview?.totalComments ?? 0)} comments`,
-                icon: Heart,
-              },
-            ].map((k, i) => {
-              const Icon = k.icon;
-              return (
-                <div key={k.label} className={`cf-card cf-stagger-${i + 1} rounded-2xl p-6`}>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-[var(--cf-text-muted)]">{k.label}</span>
-                    <span className="w-8 h-8 rounded-xl bg-black border border-[var(--cf-border)] flex items-center justify-center shrink-0">
-                      <Icon className="w-4 h-4 text-[#2563eb]" />
-                    </span>
-                  </div>
-                  <div className="mt-3 flex items-baseline gap-2.5">
-                    <span className="font-display text-3xl font-bold text-[var(--cf-text)] tabular-nums">
-                      {k.val}
-                    </span>
-                    {k.delta && <StatusBadge label={k.delta} tone="success" />}
-                  </div>
-                  <p className="text-[11px] text-[var(--cf-text-muted)] mt-2">{k.sub}</p>
-                </div>
-              );
-            })}
+          {/* 5-Card Executive KPI Strip (100% light & dark safe semantic tokens) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 cf-grid-gap">
+            <div className="cf-card cf-stagger-1 rounded-2xl p-5 flex flex-col justify-between">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[var(--cf-text-muted)]">Total Views</span>
+                <span className="w-8 h-8 rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] flex items-center justify-center shrink-0">
+                  <Eye className="w-4 h-4 text-[#2563eb]" />
+                </span>
+              </div>
+              <div className="mt-3 flex items-baseline gap-2 flex-wrap">
+                <span className="font-display text-2xl font-bold text-[var(--cf-text)] tabular-nums">
+                  {formatCompact(overview?.totalViews ?? 0)}
+                </span>
+                {renderDeltaBadge(overview?.viewsDeltaPct ?? 0, hasMultiDayHistory)}
+              </div>
+              <p className="text-[11px] text-[var(--cf-text-muted)] mt-2">
+                {hasMultiDayHistory ? `Change across ${days}D window` : 'Baseline captured today'}
+              </p>
+            </div>
+
+            <div className="cf-card cf-stagger-2 rounded-2xl p-5 flex flex-col justify-between">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[var(--cf-text-muted)]">Subscribers & Fols</span>
+                <span className="w-8 h-8 rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] flex items-center justify-center shrink-0">
+                  <Users className="w-4 h-4 text-[#2563eb]" />
+                </span>
+              </div>
+              <div className="mt-3 flex items-baseline gap-2 flex-wrap">
+                <span className="font-display text-2xl font-bold text-[var(--cf-text)] tabular-nums">
+                  {formatCompact(overview?.totalFollowers ?? 0)}
+                </span>
+                {renderDeltaBadge(overview?.followersDeltaPct ?? 0, hasMultiDayHistory)}
+              </div>
+              <p className="text-[11px] text-[var(--cf-text-muted)] mt-2">
+                Across {visibleAccounts.length} connected {visibleAccounts.length === 1 ? 'account' : 'accounts'}
+              </p>
+            </div>
+
+            <div className="cf-card cf-stagger-3 rounded-2xl p-5 flex flex-col justify-between">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[var(--cf-text-muted)]">Avg Views / Video</span>
+                <span className="w-8 h-8 rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] flex items-center justify-center shrink-0">
+                  <Film className="w-4 h-4 text-[#2563eb]" />
+                </span>
+              </div>
+              <div className="mt-3 flex items-baseline gap-2 flex-wrap">
+                <span className="font-display text-2xl font-bold text-[var(--cf-text)] tabular-nums">
+                  {formatCompact(overview?.avgViewsPerVideo ?? 0)}
+                </span>
+                <StatusBadge label={`${overview?.totalVideosTracked ?? 0} tracked`} tone="royal" />
+              </div>
+              <p className="text-[11px] text-[var(--cf-text-muted)] mt-2">
+                Median baseline: <strong className="text-[var(--cf-text-2)]">{formatCompact(medianBaseline)}</strong>
+              </p>
+            </div>
+
+            <div className="cf-card cf-stagger-4 rounded-2xl p-5 flex flex-col justify-between">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[var(--cf-text-muted)]">Engagement Rate</span>
+                <span className="w-8 h-8 rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] flex items-center justify-center shrink-0">
+                  <TrendingUp className="w-4 h-4 text-[#2563eb]" />
+                </span>
+              </div>
+              <div className="mt-3 flex items-baseline gap-2">
+                <span className="font-display text-2xl font-bold text-[var(--cf-text)] tabular-nums">
+                  {overview?.avgEngagementRate ?? 0}%
+                </span>
+              </div>
+              <p className="text-[11px] text-[var(--cf-text-muted)] mt-2">Views-weighted across uploads</p>
+            </div>
+
+            <div className="cf-card cf-stagger-4 rounded-2xl p-5 flex flex-col justify-between">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[var(--cf-text-muted)]">Interactions</span>
+                <span className="w-8 h-8 rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] flex items-center justify-center shrink-0">
+                  <Heart className="w-4 h-4 text-[#2563eb]" />
+                </span>
+              </div>
+              <div className="mt-3 flex items-baseline gap-2">
+                <span className="font-display text-2xl font-bold text-[var(--cf-text)] tabular-nums">
+                  {formatCompact((overview?.totalLikes ?? 0) + (overview?.totalComments ?? 0) + (overview?.totalShares ?? 0))}
+                </span>
+              </div>
+              <p className="text-[11px] text-[var(--cf-text-muted)] mt-2">
+                {formatCompact(overview?.totalLikes ?? 0)} likes • {formatCompact(overview?.totalComments ?? 0)} comments
+              </p>
+            </div>
           </div>
 
-          {/* Per-Account Accurate Breakdown Strip */}
+          {/* Per-Account Breakdown Strip (Compact, Light/Dark Safe, Per-Account Refresh) */}
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 cf-grid-gap">
             {visibleAccounts.map((acc) => {
               const summary = getAccountConnectionSummary(acc);
               const videoCount = Number(acc.metadata?.videoCount ?? 0);
+              const isRefreshing = refreshingAccId === acc.id;
               return (
                 <div key={acc.id} className="cf-card rounded-2xl p-5 flex flex-col gap-4">
                   <div className="flex items-center justify-between gap-3">
@@ -207,26 +461,52 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
                         </div>
                       </div>
                     </div>
-                    <StatusBadge label={summary.badgeLabel} tone={summary.tone} />
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <StatusBadge label={summary.badgeLabel} tone={summary.tone} />
+                      <button
+                        type="button"
+                        disabled={isRefreshing || syncing}
+                        onClick={async () => {
+                          setRefreshingAccId(acc.id);
+                          try {
+                            await onRefreshAccount(acc.id);
+                          } finally {
+                            setRefreshingAccId(null);
+                          }
+                        }}
+                        title="Refresh this account now"
+                        className="cf-bubble w-7 h-7 p-0"
+                      >
+                        <RefreshCw className={`w-3 h-3 ${isRefreshing ? 'animate-spin text-[#2563eb]' : ''}`} />
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="grid grid-cols-4 gap-2 rounded-xl bg-black border border-[var(--cf-border)] p-3 text-center">
+                  <div className="grid grid-cols-4 gap-2 rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-3 text-center">
                     <div>
-                      <div className="font-mono-code text-xs font-bold text-white tabular-nums">{formatCompact(acc.followers)}</div>
+                      <div className="font-mono-code text-xs font-bold text-[var(--cf-text)] tabular-nums">
+                        {formatCompact(acc.followers)}
+                      </div>
                       <div className="text-[9px] uppercase text-[var(--cf-text-muted)] mt-0.5">
                         {acc.platform === 'youtube' ? 'Subs' : 'Fols'}
                       </div>
                     </div>
                     <div>
-                      <div className="font-mono-code text-xs font-bold text-white tabular-nums">{formatCompact(acc.totalViews)}</div>
+                      <div className="font-mono-code text-xs font-bold text-[var(--cf-text)] tabular-nums">
+                        {formatCompact(acc.totalViews)}
+                      </div>
                       <div className="text-[9px] uppercase text-[var(--cf-text-muted)] mt-0.5">Views</div>
                     </div>
                     <div>
-                      <div className="font-mono-code text-xs font-bold text-white tabular-nums">{formatCompact(videoCount)}</div>
+                      <div className="font-mono-code text-xs font-bold text-[var(--cf-text)] tabular-nums">
+                        {formatCompact(videoCount)}
+                      </div>
                       <div className="text-[9px] uppercase text-[var(--cf-text-muted)] mt-0.5">Videos</div>
                     </div>
                     <div>
-                      <div className="font-mono-code text-xs font-bold text-[#16a34a] tabular-nums">{acc.engagementRate}%</div>
+                      <div className="font-mono-code text-xs font-bold text-[var(--cf-success)] tabular-nums">
+                        {acc.engagementRate}%
+                      </div>
                       <div className="text-[9px] uppercase text-[var(--cf-text-muted)] mt-0.5">Eng</div>
                     </div>
                   </div>
@@ -235,104 +515,422 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
             })}
           </div>
 
-          {/* Charts */}
+          {/* Primary Analytics Visual Row (8-col Hero + 4-col Intelligence Card) */}
           <div className="grid grid-cols-1 xl:grid-cols-12 cf-grid-gap">
-            <div className="xl:col-span-8 cf-card rounded-2xl overflow-hidden">
+            {/* Hero Performance Chart */}
+            <div className="xl:col-span-8 cf-card rounded-2xl overflow-hidden flex flex-col">
               <PanelHeader
                 icon={TrendingUp}
-                title="Cross-Platform Views Trajectory"
-                subtitle="Cumulative views tracked over time"
+                title={
+                  heroMode === 'uploads'
+                    ? 'Recent Uploads Performance'
+                    : heroMode === 'followers'
+                      ? 'Subscriber & Follower Trajectory'
+                      : 'Cross-Platform Views Trajectory'
+                }
+                subtitle={
+                  heroMode === 'uploads'
+                    ? 'Views per recent upload in chronological order — instant Day-1 visibility'
+                    : heroMode === 'followers'
+                      ? 'Total audience growth tracked across synced days'
+                      : 'Daily cumulative views summed cleanly per platform'
+                }
                 actions={
-                  <div className="flex items-center gap-3 text-[11px] font-semibold">
-                    <span className="flex items-center gap-1.5 text-[var(--cf-text-2)]">
-                      <span className="w-2.5 h-2.5 rounded-full bg-[#dc2626]" /> YouTube
-                    </span>
-                    <span className="flex items-center gap-1.5 text-[var(--cf-text-2)]">
-                      <span className="w-2.5 h-2.5 rounded-full bg-[#1d4ed8]" /> TikTok
-                    </span>
-                    <span className="flex items-center gap-1.5 text-[var(--cf-text-2)]">
-                      <span className="w-2.5 h-2.5 rounded-full bg-[#64748b]" /> X
-                    </span>
+                  <div className="flex items-center gap-1.5">
+                    {(
+                      [
+                        { id: 'uploads', label: 'By Upload' },
+                        { id: 'views', label: 'Views Trend' },
+                        { id: 'followers', label: 'Followers' },
+                      ] as const
+                    ).map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => {
+                          setHeroUserPicked(true);
+                          setHeroMode(m.id);
+                        }}
+                        className={heroMode === m.id ? 'cf-bubble-active h-7 px-3 text-[11px]' : 'cf-bubble h-7 px-3 text-[11px]'}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
                   </div>
                 }
               />
 
-              <div className="p-6 h-72 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={overview?.timeSeries ?? []} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
-                    <CartesianGrid stroke={gridStroke} vertical={false} />
-                    <XAxis dataKey="date" stroke={axisStroke} fontSize={11} tickLine={false} axisLine={false} />
-                    <YAxis
-                      stroke={axisStroke}
-                      fontSize={11}
-                      tickLine={false}
-                      axisLine={false}
-                      tickFormatter={(v) => formatCompact(Number(v))}
-                    />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: tooltipBg,
-                        border: `1px solid ${tooltipBorder}`,
-                        borderRadius: '12px',
-                        fontSize: '12px',
-                      }}
-                    />
-                    <Line type="monotone" dataKey="tiktok" name="TikTok" stroke="#1d4ed8" strokeWidth={2.5} dot={{ r: 3 }} />
-                    <Line type="monotone" dataKey="youtube" name="YouTube" stroke="#dc2626" strokeWidth={2.5} dot={{ r: 3 }} />
-                    <Line type="monotone" dataKey="x" name="X" stroke="#64748b" strokeWidth={2} dot={{ r: 3 }} />
-                  </LineChart>
-                </ResponsiveContainer>
+              <div className="p-6 flex-1 flex flex-col justify-center min-h-[290px]">
+                {heroMode === 'uploads' ? (
+                  (overview?.recentPostSeries.length ?? 0) === 0 ? (
+                    <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] py-12 px-6 text-center space-y-2">
+                      <p className="text-xs font-semibold text-[var(--cf-text)]">No uploaded videos synced yet</p>
+                      <p className="text-[11px] text-[var(--cf-text-muted)]">
+                        Publish a clip or click <strong>Sync Live Stats</strong> to chart each upload side-by-side.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="h-64 w-full">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart
+                          data={overview?.recentPostSeries ?? []}
+                          margin={{ top: 10, right: 12, left: 0, bottom: 0 }}
+                        >
+                          <CartesianGrid stroke={gridStroke} vertical={false} />
+                          <XAxis
+                            dataKey="label"
+                            stroke={axisStroke}
+                            fontSize={10}
+                            tickLine={false}
+                            axisLine={false}
+                            interval={0}
+                          />
+                          <YAxis
+                            stroke={axisStroke}
+                            fontSize={11}
+                            tickLine={false}
+                            axisLine={false}
+                            tickFormatter={(v) => formatCompact(Number(v))}
+                          />
+                          <Tooltip
+                            contentStyle={tooltipStyle}
+                            cursor={{ fill: isLight ? 'rgba(29,78,216,0.08)' : 'rgba(29,78,216,0.14)' }}
+                            formatter={(val: any, name: any) => [
+                              Number(val).toLocaleString(),
+                              name === 'views' ? 'Views' : 'Likes',
+                            ]}
+                            labelFormatter={(_label, payload) => payload?.[0]?.payload?.fullTitle || ''}
+                          />
+                          <Bar dataKey="views" name="views" radius={[6, 6, 0, 0]} maxBarSize={42}>
+                            {(overview?.recentPostSeries ?? []).map((entry, idx) => {
+                              const isOutlier = canShowOutliers && entry.views >= medianBaseline * 1.5;
+                              return (
+                                <Cell
+                                  key={`upload-${idx}`}
+                                  fill={isOutlier ? peakBarFill : isLight ? '#334155' : '#2563eb'}
+                                />
+                              );
+                            })}
+                          </Bar>
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  )
+                ) : !hasMultiDayHistory ? (
+                  <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] py-10 px-6 text-center space-y-3">
+                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--cf-surface)] border border-[var(--cf-border)] text-[11px] font-mono-code text-[var(--cf-text-2)]">
+                      Day 1 Baseline Recorded
+                    </div>
+                    <div className="font-display text-3xl font-bold text-[var(--cf-text)] tabular-nums">
+                      {heroMode === 'followers'
+                        ? `${formatCompact(overview?.totalFollowers ?? 0)} followers`
+                        : `${formatCompact(overview?.totalViews ?? 0)} total views`}
+                    </div>
+                    <p className="text-[11px] text-[var(--cf-text-muted)] max-w-md mx-auto">
+                      Cliforge saves daily snapshots automatically. After syncing on 2 or more days, your multi-day growth curve appears here. Switch to <strong>By Upload</strong> to compare individual videos right now.
+                    </p>
+                    {(overview?.recentPostSeries.length ?? 0) > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHeroUserPicked(true);
+                          setHeroMode('uploads');
+                        }}
+                        className="cf-bubble-active h-8 px-4 text-xs"
+                      >
+                        View By Upload Chart
+                      </button>
+                    )}
+                  </div>
+                ) : heroMode === 'followers' ? (
+                  <div className="h-64 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart data={overview?.timeSeries ?? []} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
+                        <CartesianGrid stroke={gridStroke} vertical={false} />
+                        <XAxis dataKey="date" stroke={axisStroke} fontSize={11} tickLine={false} axisLine={false} />
+                        <YAxis
+                          stroke={axisStroke}
+                          fontSize={11}
+                          tickLine={false}
+                          axisLine={false}
+                          tickFormatter={(v) => formatCompact(Number(v))}
+                        />
+                        <Tooltip contentStyle={tooltipStyle} />
+                        <Line
+                          type="monotone"
+                          dataKey="followers"
+                          name="Followers / Subs"
+                          stroke="#1d4ed8"
+                          strokeWidth={2.5}
+                          dot={{ r: 3.5, fill: '#1d4ed8' }}
+                        />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-end gap-4 text-[11px] font-semibold">
+                      <span className="flex items-center gap-1.5 text-[var(--cf-text-2)]">
+                        <span className="w-2.5 h-2.5 rounded-full bg-[#dc2626]" /> YouTube
+                      </span>
+                      <span className="flex items-center gap-1.5 text-[var(--cf-text-2)]">
+                        <span className="w-2.5 h-2.5 rounded-full bg-[#1d4ed8]" /> TikTok
+                      </span>
+                      <span className="flex items-center gap-1.5 text-[var(--cf-text-2)]">
+                        <span className="w-2.5 h-2.5 rounded-full bg-[#64748b]" /> X
+                      </span>
+                    </div>
+                    <div className="h-60 w-full">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <LineChart data={overview?.timeSeries ?? []} margin={{ top: 6, right: 12, left: 0, bottom: 0 }}>
+                          <CartesianGrid stroke={gridStroke} vertical={false} />
+                          <XAxis dataKey="date" stroke={axisStroke} fontSize={11} tickLine={false} axisLine={false} />
+                          <YAxis
+                            stroke={axisStroke}
+                            fontSize={11}
+                            tickLine={false}
+                            axisLine={false}
+                            tickFormatter={(v) => formatCompact(Number(v))}
+                          />
+                          <Tooltip contentStyle={tooltipStyle} />
+                          <Line type="monotone" dataKey="youtube" name="YouTube" stroke="#dc2626" strokeWidth={2.5} dot={{ r: 3 }} />
+                          <Line type="monotone" dataKey="tiktok" name="TikTok" stroke="#1d4ed8" strokeWidth={2.5} dot={{ r: 3 }} />
+                          <Line type="monotone" dataKey="x" name="X" stroke="#64748b" strokeWidth={2} dot={{ r: 3 }} />
+                        </LineChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 
+            {/* Right 4-Col Timing & Format Intelligence Card */}
             <div className="xl:col-span-4 cf-card rounded-2xl overflow-hidden flex flex-col">
               <PanelHeader
-                icon={BarChart3}
-                title="Best Posting Hours"
-                subtitle="Average views per publish time slot"
+                icon={timingTab === 'format' ? Layers : Clock}
+                title={
+                  timingTab === 'days'
+                    ? 'Best Posting Days'
+                    : timingTab === 'hours'
+                      ? '24h Time Blocks'
+                      : 'Shorts vs Long-Form'
+                }
+                subtitle={
+                  timingTab === 'days'
+                    ? bestDayEntry.avgViews > 0
+                      ? `Peak day: ${bestDayEntry.day} (${formatCompact(bestDayEntry.avgViews)} avg)`
+                      : 'Avg views by publish weekday'
+                    : timingTab === 'hours'
+                      ? bestBlockEntry.avgViews > 0
+                        ? `Peak slot: ${bestBlockEntry.range}`
+                        : 'All 24 hours in 4-hour blocks'
+                      : 'Performance split by video length'
+                }
               />
-              <div className="p-6 h-72 w-full flex-1">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={overview?.hourlyPerformance ?? []}>
-                    <CartesianGrid stroke={gridStroke} vertical={false} />
-                    <XAxis dataKey="hour" stroke={axisStroke} fontSize={11} tickLine={false} axisLine={false} />
-                    <YAxis
-                      stroke={axisStroke}
-                      fontSize={11}
-                      tickLine={false}
-                      axisLine={false}
-                      tickFormatter={(v) => formatCompact(Number(v))}
-                    />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: tooltipBg,
-                        border: `1px solid ${tooltipBorder}`,
-                        borderRadius: '12px',
-                        fontSize: '12px',
-                      }}
-                    />
-                    <Bar dataKey="avgViews" name="Avg Views" fill="#1d4ed8" radius={[6, 6, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
+
+              {/* Compact Tab Pills */}
+              <div className="px-5 pt-4 flex items-center gap-1.5">
+                {(
+                  [
+                    { id: 'days', label: 'Best Days' },
+                    { id: 'hours', label: 'Best Hours' },
+                    { id: 'format', label: 'Shorts vs Video' },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setTimingUserPicked(true);
+                      setTimingTab(tab.id);
+                    }}
+                    className={timingTab === tab.id ? 'cf-bubble-active h-7 px-2.5 text-[11px]' : 'cf-bubble h-7 px-2.5 text-[11px]'}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="p-5 flex-1 flex flex-col justify-center min-h-[240px]">
+                {timingTab === 'days' && (
+                  <div className="h-56 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={overview?.dayOfWeekPerformance ?? []} margin={{ top: 8, right: 6, left: -10, bottom: 0 }}>
+                        <CartesianGrid stroke={gridStroke} vertical={false} />
+                        <XAxis dataKey="day" stroke={axisStroke} fontSize={11} tickLine={false} axisLine={false} />
+                        <YAxis
+                          stroke={axisStroke}
+                          fontSize={10}
+                          tickLine={false}
+                          axisLine={false}
+                          tickFormatter={(v) => formatCompact(Number(v))}
+                        />
+                        <Tooltip
+                          contentStyle={tooltipStyle}
+                          formatter={(val: any, _n: any, item: any) => [
+                            `${Number(val).toLocaleString()} avg views (${item?.payload?.posts ?? 0} uploads)`,
+                            'Performance',
+                          ]}
+                        />
+                        <Bar dataKey="avgViews" radius={[6, 6, 0, 0]} maxBarSize={28}>
+                          {(overview?.dayOfWeekPerformance ?? []).map((entry) => (
+                            <Cell
+                              key={entry.day}
+                              fill={
+                                bestDayEntry.avgViews > 0 && entry.day === bestDayEntry.day
+                                  ? peakBarFill
+                                  : mutedBarFill
+                              }
+                            />
+                          ))}
+                        </Bar>
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+
+                {timingTab === 'hours' && (
+                  <div className="space-y-3">
+                    {!overview?.hasExactTimestamps && (overview?.totalVideosTracked ?? 0) > 0 && (
+                      <div className="rounded-lg bg-[var(--cf-surface-2)] border border-[var(--cf-border)] px-3 py-2 text-[11px] text-[var(--cf-text-muted)]">
+                        Public channel scrapes only include upload dates (not exact hours). Connect via OAuth for exact hour-of-day precision.
+                      </div>
+                    )}
+                    <div className="h-52 w-full">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={overview?.timeBlockPerformance ?? []} margin={{ top: 8, right: 6, left: -10, bottom: 0 }}>
+                          <CartesianGrid stroke={gridStroke} vertical={false} />
+                          <XAxis dataKey="block" stroke={axisStroke} fontSize={10} tickLine={false} axisLine={false} />
+                          <YAxis
+                            stroke={axisStroke}
+                            fontSize={10}
+                            tickLine={false}
+                            axisLine={false}
+                            tickFormatter={(v) => formatCompact(Number(v))}
+                          />
+                          <Tooltip
+                            contentStyle={tooltipStyle}
+                            labelFormatter={(_l, payload) => payload?.[0]?.payload?.range || ''}
+                            formatter={(val: any, _n: any, item: any) => [
+                              `${Number(val).toLocaleString()} avg views (${item?.payload?.posts ?? 0} uploads)`,
+                              'Time Window',
+                            ]}
+                          />
+                          <Bar dataKey="avgViews" radius={[6, 6, 0, 0]} maxBarSize={30}>
+                            {(overview?.timeBlockPerformance ?? []).map((entry) => (
+                              <Cell
+                                key={entry.block}
+                                fill={
+                                  bestBlockEntry.avgViews > 0 && entry.block === bestBlockEntry.block
+                                    ? peakBarFill
+                                    : mutedBarFill
+                                }
+                              />
+                            ))}
+                          </Bar>
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
+                )}
+
+                {timingTab === 'format' && (
+                  <div className="space-y-4">
+                    {/* Flat proportional views split bar */}
+                    <div>
+                      <div className="flex items-center justify-between text-[11px] font-mono-code mb-1.5">
+                        <span className="font-bold text-[#2563eb]">Shorts {shortsSharePct}%</span>
+                        <span className="text-[var(--cf-text-muted)]">Long-Form {100 - shortsSharePct}%</span>
+                      </div>
+                      <div className="h-2.5 rounded-full bg-[var(--cf-surface-2)] border border-[var(--cf-border)] overflow-hidden flex">
+                        <div className="h-full bg-[#1d4ed8]" style={{ width: `${shortsSharePct}%` }} />
+                        <div className="h-full bg-[#475569]" style={{ width: `${100 - shortsSharePct}%` }} />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-3.5 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-[var(--cf-text)]">Shorts</span>
+                          <StatusBadge label={`${shortsStats.count}`} tone="royal" />
+                        </div>
+                        <div className="font-mono-code text-lg font-bold text-[var(--cf-text)] tabular-nums">
+                          {formatCompact(shortsStats.avgViews)}
+                        </div>
+                        <div className="text-[10px] text-[var(--cf-text-muted)]">
+                          avg views • {shortsStats.avgEngagement}% eng
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-3.5 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-[var(--cf-text)]">Long-Form</span>
+                          <StatusBadge label={`${videosStats.count}`} tone="neutral" />
+                        </div>
+                        <div className="font-mono-code text-lg font-bold text-[var(--cf-text)] tabular-nums">
+                          {formatCompact(videosStats.avgViews)}
+                        </div>
+                        <div className="text-[10px] text-[var(--cf-text-muted)]">
+                          avg views • {videosStats.avgEngagement}% eng
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </div>
 
-          {/* Uploaded Videos & Top Performing Clips Table WITH REAL THUMBNAILS */}
+          {/* Interactive Video Performance Explorer */}
           <div className="cf-card rounded-2xl overflow-hidden">
             <PanelHeader
               icon={Play}
-              title="Uploaded Videos & Top Performing Clips"
-              subtitle="Synced videos and published shorts with live thumbnails, views, and engagement"
-              badge={<StatusBadge label={`${overview?.topPosts.length ?? 0} videos`} tone="royal" />}
+              title="Uploaded Videos & Outlier Explorer"
+              subtitle="Click any row for exact numbers & daily velocity, or click Clip to pull a YouTube video into Cliforge"
+              badge={<StatusBadge label={`${filteredPosts.length} of ${overview?.totalVideosTracked ?? 0}`} tone="royal" />}
+              actions={
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-[var(--cf-text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Filter videos..."
+                      className="cf-input h-8 w-44 pl-8 pr-3 rounded-full text-xs"
+                    />
+                  </div>
+                  {(
+                    [
+                      { id: 'all', label: 'All' },
+                      { id: 'short', label: 'Shorts' },
+                      { id: 'video', label: 'Long-form' },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setFormatFilter(f.id)}
+                      className={formatFilter === f.id ? 'cf-bubble-active h-8 px-3 text-[11px]' : 'cf-bubble h-8 px-3 text-[11px]'}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              }
             />
+
             <div className="p-6">
               {!overview || overview.topPosts.length === 0 ? (
-                <div className="rounded-xl bg-black border border-[var(--cf-border)] py-10 px-6 text-center space-y-2">
+                <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] py-10 px-6 text-center space-y-2">
                   <p className="text-xs font-semibold text-[var(--cf-text)]">No synced videos found yet</p>
                   <p className="text-[11px] text-[var(--cf-text-muted)]">
                     Click <strong>Sync Live Stats</strong> above after uploading your first video or Short to pull its thumbnail, views, and likes here.
                   </p>
+                </div>
+              ) : filteredPosts.length === 0 ? (
+                <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] py-8 px-6 text-center text-xs text-[var(--cf-text-muted)]">
+                  No videos match "{searchQuery}" under the selected format filter.
                 </div>
               ) : (
                 <div className="overflow-x-auto">
@@ -341,77 +939,213 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
                       <tr className="border-b border-[var(--cf-border)] text-[var(--cf-text-muted)] uppercase text-[10px] tracking-wider">
                         <th className="py-3 pr-4">Video</th>
                         <th className="py-3 px-3">Platform</th>
-                        <th className="py-3 px-4 text-right">Views</th>
-                        <th className="py-3 px-4 text-right">Likes</th>
-                        <th className="py-3 px-4 text-right">Comments</th>
-                        <th className="py-3 px-4 text-right">Eng Rate</th>
-                        <th className="py-3 pl-3 text-right">Open</th>
+                        {(
+                          [
+                            { key: 'views', label: 'Views' },
+                            { key: 'likes', label: 'Likes' },
+                            { key: 'comments', label: 'Comments' },
+                            { key: 'engagementRate', label: 'Eng %' },
+                            { key: 'publishedAt', label: 'Date' },
+                          ] as Array<{ key: SortKey; label: string }>
+                        ).map((col) => (
+                          <th key={col.key} className="py-3 px-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() => toggleSort(col.key)}
+                              className="inline-flex items-center gap-1 uppercase font-semibold hover:text-[var(--cf-text)] transition-colors cursor-pointer"
+                            >
+                              <span>{col.label}</span>
+                              {sortKey === col.key &&
+                                (sortDir === 'desc' ? (
+                                  <ArrowDown className="w-3 h-3 text-[#2563eb]" />
+                                ) : (
+                                  <ArrowUp className="w-3 h-3 text-[#2563eb]" />
+                                ))}
+                            </button>
+                          </th>
+                        ))}
+                        <th className="py-3 pl-3 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--cf-border)]">
-                      {overview.topPosts.map((post) => {
+                      {filteredPosts.map((post: PostPerformance) => {
                         const liveUrl =
                           post.postUrl ||
                           (post.platform === 'youtube' && post.externalPostId
                             ? `https://www.youtube.com/watch?v=${post.externalPostId}`
                             : '');
+                        const isShort =
+                          post.contentType === 'short' ||
+                          (post.durationSec && post.durationSec > 0 && post.durationSec <= 65);
+                        const outlierMult = canShowOutliers ? post.views / medianBaseline : 0;
+                        const isOutlier = outlierMult >= 1.5;
+                        const barWidthPct = Math.max(3, Math.round((post.views / maxPostViews) * 100));
+                        const isExpanded = expandedPostId === post.id;
+                        const ageDays = Math.max(
+                          1,
+                          Math.round((Date.now() - new Date(post.publishedAt).getTime()) / 86_400_000),
+                        );
+                        const viewsPerDay = Math.round(post.views / ageDays);
+                        const durLabel = formatDurationShort(post.durationSec);
+
                         return (
-                          <tr key={post.id} className="hover:bg-[var(--cf-surface-2)] transition-colors">
-                            <td className="py-3.5 pr-4">
-                              <div className="flex items-center gap-3 min-w-[220px] max-w-md">
-                                {post.thumbnailUrl ? (
-                                  <img
-                                    src={post.thumbnailUrl}
-                                    alt={post.title}
-                                    referrerPolicy="no-referrer"
-                                    className="w-16 h-10 rounded-lg object-cover bg-black border border-[var(--cf-border-strong)] shrink-0"
-                                  />
-                                ) : (
-                                  <div className="w-16 h-10 rounded-lg bg-black border border-[var(--cf-border)] flex items-center justify-center shrink-0">
-                                    <Play className="w-3.5 h-3.5 text-[var(--cf-text-muted)]" />
+                          <React.Fragment key={post.id}>
+                            <tr
+                              onClick={() => setExpandedPostId(isExpanded ? null : post.id)}
+                              className="hover:bg-[var(--cf-surface-2)] transition-colors cursor-pointer"
+                            >
+                              <td className="py-3.5 pr-4">
+                                <div className="flex items-center gap-3 min-w-[240px] max-w-md">
+                                  <div className="relative shrink-0">
+                                    {post.thumbnailUrl ? (
+                                      <img
+                                        src={post.thumbnailUrl}
+                                        alt={post.title}
+                                        referrerPolicy="no-referrer"
+                                        className="w-16 h-10 rounded-lg object-cover bg-black border border-[var(--cf-border-strong)]"
+                                      />
+                                    ) : (
+                                      <div className="w-16 h-10 rounded-lg bg-[var(--cf-surface-2)] border border-[var(--cf-border)] flex items-center justify-center">
+                                        <Play className="w-3.5 h-3.5 text-[var(--cf-text-muted)]" />
+                                      </div>
+                                    )}
+                                    {durLabel && (
+                                      <span className="absolute bottom-1 right-1 px-1 py-px rounded bg-black text-white font-mono-code text-[9px] font-bold">
+                                        {durLabel}
+                                      </span>
+                                    )}
                                   </div>
-                                )}
-                                <div className="min-w-0">
-                                  <div className="font-semibold text-[var(--cf-text)] truncate">{post.title}</div>
-                                  <div className="text-[10px] font-mono-code text-[var(--cf-text-muted)] mt-0.5">
-                                    {new Date(post.publishedAt).toLocaleDateString()}
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="font-semibold text-[var(--cf-text)] truncate">{post.title}</span>
+                                    </div>
+                                    <div className="flex items-center gap-1.5 mt-1">
+                                      <span className="px-1.5 py-px rounded bg-[var(--cf-surface-2)] border border-[var(--cf-border)] text-[9px] font-mono-code uppercase text-[var(--cf-text-muted)]">
+                                        {post.platform === 'x' ? 'Post' : isShort ? 'Short' : 'Video'}
+                                      </span>
+                                      {isOutlier && (
+                                        <span className="inline-flex items-center gap-0.5 px-1.5 py-px rounded-full bg-[#1d4ed8] text-white text-[9px] font-mono-code font-bold">
+                                          <Flame className="w-2.5 h-2.5" />
+                                          {outlierMult.toFixed(1)}× avg
+                                        </span>
+                                      )}
+                                      {isExpanded ? (
+                                        <ChevronUp className="w-3 h-3 text-[var(--cf-text-muted)]" />
+                                      ) : (
+                                        <ChevronDown className="w-3 h-3 text-[var(--cf-text-muted)]" />
+                                      )}
+                                    </div>
                                   </div>
                                 </div>
-                              </div>
-                            </td>
-                            <td className="py-3.5 px-3">
-                              <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] uppercase font-mono-code font-bold ${platformBadgeClass(post.platform)}`}>
-                                <PlatformIcon platform={post.platform} className="w-3 h-3" />
-                                {post.platform}
-                              </span>
-                            </td>
-                            <td className="py-3.5 px-4 text-right font-mono-code font-bold text-[var(--cf-text)] tabular-nums">
-                              {formatCompact(post.views)}
-                            </td>
-                            <td className="py-3.5 px-4 text-right font-mono-code text-[var(--cf-text-2)] tabular-nums">
-                              {formatCompact(post.likes)}
-                            </td>
-                            <td className="py-3.5 px-4 text-right font-mono-code text-[var(--cf-text-muted)] tabular-nums">
-                              {formatCompact(post.comments)}
-                            </td>
-                            <td className="py-3.5 px-4 text-right font-mono-code font-bold text-[#16a34a] tabular-nums">
-                              {post.engagementRate}%
-                            </td>
-                            <td className="py-3.5 pl-3 text-right">
-                              {liveUrl ? (
-                                <button
-                                  type="button"
-                                  onClick={() => void window.cliforge.shell.openExternal(liveUrl)}
-                                  className="cf-bubble h-7 w-7 p-0"
-                                  title="Watch uploaded video"
+                              </td>
+
+                              <td className="py-3.5 px-3">
+                                <span
+                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] uppercase font-mono-code font-bold ${platformBadgeClass(
+                                    post.platform,
+                                  )}`}
                                 >
-                                  <ExternalLink className="w-3.5 h-3.5" />
-                                </button>
-                              ) : (
-                                <span className="text-[var(--cf-text-muted)]">—</span>
-                              )}
-                            </td>
-                          </tr>
+                                  <PlatformIcon platform={post.platform} className="w-3 h-3" />
+                                  {post.platform}
+                                </span>
+                              </td>
+
+                              <td className="py-3.5 px-3 text-right">
+                                <div className="font-mono-code font-bold text-[var(--cf-text)] tabular-nums">
+                                  {formatCompact(post.views)}
+                                </div>
+                                <div className="h-[2px] w-16 ml-auto mt-1 rounded-full bg-[var(--cf-surface-2)] overflow-hidden">
+                                  <div
+                                    className="h-full bg-[#1d4ed8]"
+                                    style={{ width: `${barWidthPct}%` }}
+                                  />
+                                </div>
+                              </td>
+
+                              <td className="py-3.5 px-3 text-right font-mono-code text-[var(--cf-text-2)] tabular-nums">
+                                {formatCompact(post.likes)}
+                              </td>
+
+                              <td className="py-3.5 px-3 text-right font-mono-code text-[var(--cf-text-muted)] tabular-nums">
+                                {formatCompact(post.comments)}
+                              </td>
+
+                              <td className="py-3.5 px-3 text-right font-mono-code font-bold text-[var(--cf-success)] tabular-nums">
+                                {post.engagementRate}%
+                              </td>
+
+                              <td className="py-3.5 px-3 text-right font-mono-code text-[11px] text-[var(--cf-text-muted)] tabular-nums whitespace-nowrap">
+                                {new Date(post.publishedAt).toLocaleDateString()}
+                              </td>
+
+                              <td className="py-3.5 pl-3 text-right" onClick={(e) => e.stopPropagation()}>
+                                <div className="inline-flex items-center gap-1.5">
+                                  {post.platform === 'youtube' && liveUrl && (
+                                    <button
+                                      type="button"
+                                      onClick={() => void onIngestVideo(liveUrl)}
+                                      className="cf-bubble h-7 px-2.5 text-[11px]"
+                                      title="Import this video into Cliforge to forge new clips"
+                                    >
+                                      <Scissors className="w-3 h-3" />
+                                      <span>Clip</span>
+                                    </button>
+                                  )}
+                                  {liveUrl ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => void window.cliforge.shell.openExternal(liveUrl)}
+                                      className="cf-bubble h-7 w-7 p-0"
+                                      title="Open live video in browser"
+                                    >
+                                      <ExternalLink className="w-3.5 h-3.5" />
+                                    </button>
+                                  ) : (
+                                    <span className="text-[var(--cf-text-muted)]">—</span>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+
+                            {isExpanded && (
+                              <tr className="bg-[var(--cf-surface-2)]">
+                                <td colSpan={8} className="px-5 py-4">
+                                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-[11px]">
+                                    <div className="rounded-xl bg-[var(--cf-surface)] border border-[var(--cf-border)] p-3">
+                                      <div className="text-[10px] uppercase text-[var(--cf-text-muted)]">Exact Views</div>
+                                      <div className="font-mono-code font-bold text-sm text-[var(--cf-text)] mt-0.5">
+                                        {post.views.toLocaleString()}
+                                      </div>
+                                    </div>
+                                    <div className="rounded-xl bg-[var(--cf-surface)] border border-[var(--cf-border)] p-3">
+                                      <div className="text-[10px] uppercase text-[var(--cf-text-muted)]">Exact Likes</div>
+                                      <div className="font-mono-code font-bold text-sm text-[var(--cf-text)] mt-0.5">
+                                        {post.likes.toLocaleString()}
+                                      </div>
+                                    </div>
+                                    <div className="rounded-xl bg-[var(--cf-surface)] border border-[var(--cf-border)] p-3">
+                                      <div className="text-[10px] uppercase text-[var(--cf-text-muted)]">Comments / Shares</div>
+                                      <div className="font-mono-code font-bold text-sm text-[var(--cf-text)] mt-0.5">
+                                        {post.comments.toLocaleString()} / {post.shares.toLocaleString()}
+                                      </div>
+                                    </div>
+                                    <div className="rounded-xl bg-[var(--cf-surface)] border border-[var(--cf-border)] p-3">
+                                      <div className="text-[10px] uppercase text-[var(--cf-text-muted)]">Daily Velocity</div>
+                                      <div className="font-mono-code font-bold text-sm text-[#2563eb] mt-0.5">
+                                        {formatCompact(viewsPerDay)}/day
+                                      </div>
+                                    </div>
+                                    <div className="rounded-xl bg-[var(--cf-surface)] border border-[var(--cf-border)] p-3">
+                                      <div className="text-[10px] uppercase text-[var(--cf-text-muted)]">Like-to-View</div>
+                                      <div className="font-mono-code font-bold text-sm text-[var(--cf-success)] mt-0.5">
+                                        {post.views > 0 ? `${((post.likes / post.views) * 100).toFixed(2)}%` : '0%'}
+                                      </div>
+                                    </div>
+                                  </div>
+                                </td>
+                              </tr>
+                            )}
+                          </React.Fragment>
                         );
                       })}
                     </tbody>

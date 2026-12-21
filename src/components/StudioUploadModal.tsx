@@ -71,7 +71,7 @@ export const StudioUploadModal: React.FC<StudioUploadModalProps> = ({
               <div className="text-[10px] font-mono-code font-bold uppercase tracking-wider text-[#3b82f6]">
                 Guided Studio Upload • Ready to Drop
               </div>
-              <h2 className="font-display text-base font-bold text-[var(--cf-text)] truncate">
+              <h2 className="font-display text-base font-bold text-white truncate">
                 Finish Uploading to {outcome.accountDisplayName} ({outcome.accountHandle})
               </h2>
             </div>
@@ -80,7 +80,7 @@ export const StudioUploadModal: React.FC<StudioUploadModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="h-8 w-8 rounded-lg flex items-center justify-center text-[var(--cf-text-muted)] hover:text-[var(--cf-text)] hover:bg-[var(--cf-surface-hover)] cursor-pointer shrink-0"
+            className="h-8 w-8 rounded-lg flex items-center justify-center text-[#9ca3af] hover:text-white hover:bg-[#1a2030] cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -167,12 +167,12 @@ export const StudioUploadModal: React.FC<StudioUploadModalProps> = ({
 
           {/* Upgrade Tip for 100% Free Automatic Uploads */}
           {outcome.platform === 'youtube' && (
-            <div className="rounded-xl border border-[#1d4ed8]/60 bg-[#172554]/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="rounded-xl border border-[#1d4ed8] bg-[#172554] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-white">
               <div className="flex items-center gap-2.5 min-w-0">
-                <KeyRound className="w-4 h-4 text-[#60a5fa] shrink-0" />
-                <span className="text-xs text-[var(--cf-text-2)]">
-                  Want <strong className="text-[var(--cf-text)]">1-click automatic background uploads</strong> to YouTube? Direct YouTube OAuth is{' '}
-                  <strong className="text-[var(--cf-text)]">100% free</strong> (no Postiz subscription needed).
+                <KeyRound className="w-4 h-4 text-[#93c5fd] shrink-0" />
+                <span className="text-xs text-[#dbeafe]">
+                  Want <strong className="text-white">1-click automatic background uploads</strong> to YouTube? Direct YouTube OAuth is{' '}
+                  <strong className="text-white">100% free</strong> (no Postiz subscription needed).
                 </span>
               </div>
               <button
@@ -181,7 +181,7 @@ export const StudioUploadModal: React.FC<StudioUploadModalProps> = ({
                   onClose();
                   onGoToAccounts();
                 }}
-                className="text-xs font-bold text-[#60a5fa] hover:underline shrink-0 cursor-pointer"
+                className="text-xs font-bold text-white hover:underline shrink-0 cursor-pointer"
               >
                 Set Up Free OAuth →
               </button>

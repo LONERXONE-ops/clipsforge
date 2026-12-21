@@ -21,7 +21,10 @@ function escapeAssText(text: string): string {
 }
 
 function escapeFilterPath(filePath: string): string {
-  return filePath.replace(/\\/g, '/').replace(/:/g, '\\:').replace(/'/g, "\\'");
+  return filePath
+    .replace(/\\/g, '/')
+    .replace(/:/g, '\\:')
+    .replace(/'/g, "'\\''");
 }
 
 export class VideoRendererService {
@@ -178,9 +181,9 @@ export class VideoRendererService {
       ].join(';');
     }
 
-    // Default: smart_vertical (9:16 crisp crop with horizontal offset bias)
+    // Default: smart_vertical (9:16 crisp crop with horizontal offset bias — safe for both landscape & portrait sources)
     const xExpr = `'max(0,min(iw-1080,(iw-1080)/2+((iw-1080)/2)*${bias.toFixed(3)}))'`;
-    return `[0:v]scale=-2:1920:flags=lanczos,crop=w=1080:h=1920:x=${xExpr}:y=0${subSuffix}[vout]`;
+    return `[0:v]scale=1080:1920:force_original_aspect_ratio=increase:flags=lanczos,crop=w=1080:h=1920:x=${xExpr}:y='(ih-1920)/2'${subSuffix}[vout]`;
   }
 
   async renderClip(
@@ -188,7 +191,7 @@ export class VideoRendererService {
     clip: ClipItem,
     outputRootDir: string,
     onProgress?: (pct: number) => void,
-  ): Promise<{ outputPath: string; thumbnailPath: string }> {
+  ): Promise<{ outputPath: string; thumbnailPath: string | null }> {
     const ffmpeg = this.binaries.getFfmpegPath();
     const clipsDir = path.join(outputRootDir, 'clips');
     fs.mkdirSync(clipsDir, { recursive: true });
@@ -248,41 +251,44 @@ export class VideoRendererService {
       outputPath,
     ];
 
-    await new Promise<void>((resolve, reject) => {
-      const child = spawn(ffmpeg, args, { windowsHide: true });
-      let stderr = '';
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const child = spawn(ffmpeg, args, { windowsHide: true });
+        let stderr = '';
 
-      child.stdout.on('data', (buf: Buffer) => {
-        const text = buf.toString('utf8');
-        const match = text.match(/out_time_us=(\d+)/);
-        if (match && onProgress) {
-          const outSec = Number(match[1]) / 1_000_000;
-          const pct = Math.min(99, Math.max(1, Math.round((outSec / durationSec) * 100)));
-          onProgress(pct);
+        child.stdout.on('data', (buf: Buffer) => {
+          const text = buf.toString('utf8');
+          const match = text.match(/out_time_us=(\d+)/);
+          if (match && onProgress) {
+            const outSec = Number(match[1]) / 1_000_000;
+            const pct = Math.min(99, Math.max(1, Math.round((outSec / durationSec) * 100)));
+            onProgress(pct);
+          }
+        });
+
+        child.stderr.on('data', (buf: Buffer) => {
+          stderr += buf.toString('utf8');
+        });
+
+        child.on('error', reject);
+        child.on('close', (code) => {
+          if (code === 0) resolve();
+          else reject(new Error(`FFmpeg render failed (code ${code}): ${stderr.slice(-500)}`));
+        });
+      });
+    } finally {
+      // Always clean up temporary .ass file even if FFmpeg fails
+      if (fs.existsSync(assPath)) {
+        try {
+          fs.unlinkSync(assPath);
+        } catch {
+          /* ignore */
         }
-      });
-
-      child.stderr.on('data', (buf: Buffer) => {
-        stderr += buf.toString('utf8');
-      });
-
-      child.on('error', reject);
-      child.on('close', (code) => {
-        if (code === 0) resolve();
-        else reject(new Error(`FFmpeg render failed (code ${code}): ${stderr.slice(-500)}`));
-      });
-    });
-
-    // Clean up temporary .ass file after burning captions
-    if (fs.existsSync(assPath)) {
-      try {
-        fs.unlinkSync(assPath);
-      } catch {
-        /* ignore */
       }
     }
 
     // Extract preview thumbnail from ~35% into the rendered clip
+    let finalThumbPath: string | null = null;
     try {
       const thumbAt = Math.max(0.5, Math.min(durationSec - 0.5, durationSec * 0.35));
       await execFileAsync(
@@ -290,12 +296,15 @@ export class VideoRendererService {
         ['-y', '-ss', thumbAt.toFixed(2), '-i', outputPath, '-frames:v', '1', '-q:v', '3', thumbnailPath],
         { timeout: 15_000, windowsHide: true },
       );
+      if (fs.existsSync(thumbnailPath)) {
+        finalThumbPath = thumbnailPath;
+      }
     } catch {
       /* thumbnail is optional */
     }
 
     if (onProgress) onProgress(100);
-    return { outputPath, thumbnailPath };
+    return { outputPath, thumbnailPath: finalThumbPath };
   }
 
   async extractSourceThumbnail(sourceVideoPath: string, targetPath: string, atSec = 2): Promise<string | null> {

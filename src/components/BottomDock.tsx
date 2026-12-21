@@ -1,6 +1,6 @@
 import React from 'react';
 import { ArrowRight, Film, Loader2, Radio, Wrench } from 'lucide-react';
-import type { BinaryStatus, ClipItem, ScheduledPost, SourceVideo } from '../types/cliforge';
+import type { BinaryStatus, ClipEngineMode, ClipItem, ScheduledPost, SourceVideo } from '../types/cliforge';
 import type { NavTab } from './Sidebar';
 
 interface BottomDockProps {
@@ -8,6 +8,7 @@ interface BottomDockProps {
   clips: ClipItem[];
   posts: ScheduledPost[];
   binaries: BinaryStatus | null;
+  clipEngine: ClipEngineMode;
   autopilotEnabled: boolean;
   onToggleAutopilot: () => Promise<void>;
   onNavigate: (tab: NavTab) => void;
@@ -18,10 +19,19 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   clips,
   posts,
   binaries,
+  clipEngine,
   autopilotEnabled,
   onToggleAutopilot,
   onNavigate,
 }) => {
+  const engineLabel =
+    clipEngine === 'clipsai_python'
+      ? binaries?.clipsAiInstalled
+        ? 'ClipsAI'
+        : 'ClipsAI (Fallback)'
+      : clipEngine === 'hybrid_cloud'
+        ? 'Hybrid AI'
+        : 'Local Fast';
   const activeSource = sources.find((s) => s.status === 'downloading' || s.status === 'analyzing');
   const renderingClip = clips.find((c) => c.status === 'rendering');
   const latestRendered = clips.find((c) => c.status === 'rendered');
@@ -121,7 +131,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
         <span className="w-px h-3 bg-[var(--cf-border-strong)]" />
         <span className="flex items-center gap-1.5">
           <Wrench className="w-3 h-3 text-[var(--cf-text-muted)]" />
-          <span>{binaries?.clipsAiInstalled ? 'ClipsAI' : 'Local Fast'}</span>
+          <span>{engineLabel}</span>
         </span>
       </button>
 

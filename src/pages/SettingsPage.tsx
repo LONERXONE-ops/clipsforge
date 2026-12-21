@@ -76,19 +76,42 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [section, setSection] = useState<SettingsSection>('appearance');
   const [form, setForm] = useState<AppSettings | null>(settings);
   const [slotsText, setSlotsText] = useState('09:00, 14:00, 19:30');
+  const [dirty, setDirty] = useState(false);
   const [cloudKey, setCloudKey] = useState('');
   const [hfToken, setHfToken] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
 
   useEffect(() => {
-    if (settings) {
+    if (!settings) return;
+    if (!form || !dirty) {
       setForm(settings);
       setSlotsText(settings.autoScheduleSlots.join(', '));
+    } else {
+      // Keep live sidebar/theme/autopilot toggles in sync without wiping unsaved form edits
+      setForm((prev) =>
+        prev
+          ? {
+              ...prev,
+              themeMode: settings.themeMode,
+              sidebarMode: settings.sidebarMode,
+              layoutDensity: settings.layoutDensity,
+              showBottomDock: settings.showBottomDock,
+              reducedMotion: settings.reducedMotion,
+              hasCloudApiKey: settings.hasCloudApiKey,
+              hasHuggingFaceToken: settings.hasHuggingFaceToken,
+            }
+          : settings,
+      );
     }
   }, [settings]);
 
   if (!form) return null;
+
+  const patchForm = (patch: Partial<AppSettings>) => {
+    setDirty(true);
+    setForm((prev) => (prev ? { ...prev, ...patch } : prev));
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -100,10 +123,27 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       return;
     }
 
-    const parsedSlots = slotsText
+    const rawSlots = slotsText
       .split(',')
       .map((s) => s.trim())
-      .filter((s) => /^\d{1,2}:\d{2}$/.test(s));
+      .filter(Boolean);
+    const parsedSlots: string[] = [];
+    for (const raw of rawSlots) {
+      const m = raw.match(/^(\d{1,2}):(\d{2})$/);
+      if (!m) {
+        setValidationError(`Invalid time slot "${raw}". Use 24-hour HH:MM format (e.g. 09:00, 14:00, 19:30).`);
+        setSection('automation');
+        return;
+      }
+      const hh = Number(m[1]);
+      const mm = Number(m[2]);
+      if (hh < 0 || hh > 23 || mm < 0 || mm > 59) {
+        setValidationError(`Time slot "${raw}" is out of range (hours 00–23, minutes 00–59).`);
+        setSection('automation');
+        return;
+      }
+      parsedSlots.push(`${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`);
+    }
 
     if (parsedSlots.length === 0) {
       setValidationError('Enter at least one valid 24-hour slot such as 09:00, 14:00, 19:30.');
@@ -112,6 +152,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     }
 
     await onSaveSettings({ ...form, autoScheduleSlots: parsedSlots });
+    setDirty(false);
+    setSlotsText(parsedSlots.join(', '));
 
     const secrets: Record<string, string> = {};
     if (cloudKey.trim()) secrets.cloudApiKey = cloudKey.trim();
@@ -127,7 +169,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   const handlePickOutputFolder = async () => {
     const dir = await window.cliforge.dialog.pickFolder();
-    if (dir) setForm({ ...form, outputDirectory: dir });
+    if (dir) patchForm({ outputDirectory: dir });
   };
 
   const sectionTabs: Array<{ id: SettingsSection; label: string; icon: React.FC<{ className?: string }> }> = [
@@ -331,7 +373,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 <button
                   type="button"
                   key={id}
-                  onClick={() => setForm({ ...form, clipEngine: id })}
+                  onClick={() => patchForm({ clipEngine: id })}
                   className={`p-4 rounded-xl border text-left cursor-pointer transition-colors ${
                     form.clipEngine === id
                       ? 'bg-[#172554] border-[#1d4ed8] text-white'
@@ -352,13 +394,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               label="Optional Cloud AI Booster"
               value={form.cloudAiProvider}
               options={CLOUD_PROVIDER_OPTIONS}
-              onChange={(val) => setForm({ ...form, cloudAiProvider: val })}
+              onChange={(val) => patchForm({ cloudAiProvider: val })}
             />
             <div>
               <div className="text-xs font-medium text-[var(--cf-text-muted)] mb-1.5">Model Name</div>
               <input
                 value={form.cloudAiModel}
-                onChange={(e) => setForm({ ...form, cloudAiModel: e.target.value })}
+                onChange={(e) => patchForm({ cloudAiModel: e.target.value })}
                 className="cf-input w-full h-10 px-3.5 rounded-xl text-xs font-mono-code"
               />
             </div>
@@ -396,7 +438,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 <input
                   type="number"
                   value={form.minClipSec}
-                  onChange={(e) => setForm({ ...form, minClipSec: Number(e.target.value) })}
+                  onChange={(e) => patchForm({ minClipSec: Number(e.target.value) })}
                   className="cf-input w-full h-10 px-3 rounded-xl text-xs font-mono-code"
                 />
               </div>
@@ -405,7 +447,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 <input
                   type="number"
                   value={form.maxClipSec}
-                  onChange={(e) => setForm({ ...form, maxClipSec: Number(e.target.value) })}
+                  onChange={(e) => patchForm({ maxClipSec: Number(e.target.value) })}
                   className="cf-input w-full h-10 px-3 rounded-xl text-xs font-mono-code"
                 />
               </div>
@@ -414,7 +456,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 <input
                   type="number"
                   value={form.maxClipsPerVideo}
-                  onChange={(e) => setForm({ ...form, maxClipsPerVideo: Number(e.target.value) })}
+                  onChange={(e) => patchForm({ maxClipsPerVideo: Number(e.target.value) })}
                   className="cf-input w-full h-10 px-3 rounded-xl text-xs font-mono-code"
                 />
               </div>
@@ -509,7 +551,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               </div>
               <input
                 value={slotsText}
-                onChange={(e) => setSlotsText(e.target.value)}
+                onChange={(e) => {
+                  setDirty(true);
+                  setSlotsText(e.target.value);
+                }}
                 placeholder="09:00, 14:00, 19:30"
                 className="cf-input w-full h-10 px-3.5 rounded-xl text-xs font-mono-code"
               />
@@ -523,7 +568,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 min={5}
                 max={720}
                 value={form.analyticsPollIntervalMin}
-                onChange={(e) => setForm({ ...form, analyticsPollIntervalMin: Number(e.target.value) })}
+                onChange={(e) => patchForm({ analyticsPollIntervalMin: Number(e.target.value) })}
                 className="cf-input w-full h-10 px-3.5 rounded-xl text-xs font-mono-code"
               />
             </div>
@@ -536,7 +581,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               </div>
               <input
                 value={form.outputDirectory}
-                onChange={(e) => setForm({ ...form, outputDirectory: e.target.value })}
+                onChange={(e) => patchForm({ outputDirectory: e.target.value })}
                 className="cf-input w-full h-10 px-3.5 rounded-xl text-xs font-mono-code"
               />
             </div>
@@ -553,13 +598,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <div className="space-y-4 pt-5 border-t border-[var(--cf-border)]">
             <ToggleSwitch
               checked={form.autopilotEnabled}
-              onChange={(val) => setForm({ ...form, autopilotEnabled: val })}
+              onChange={(val) => patchForm({ autopilotEnabled: val })}
               label="Watchlist Autopilot Background Poller"
               description="Automatically checks watchlist channels for new videos and triggers clipping."
             />
             <ToggleSwitch
               checked={form.minimizeToTray}
-              onChange={(val) => setForm({ ...form, minimizeToTray: val })}
+              onChange={(val) => patchForm({ minimizeToTray: val })}
               label="Keep Running in Windows System Tray"
               description="Allows scheduled posts and analytics polling to run quietly when the window is closed."
             />

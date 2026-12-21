@@ -16,7 +16,19 @@ export interface PublishResult {
   message: string;
 }
 
+async function readJsonSafe(res: Response): Promise<any> {
+  const text = await res.text();
+  if (!text) return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { raw: text.slice(0, 400) };
+  }
+}
+
 export class SocialPublisherService {
+  private studioWindows = new Map<string, BrowserWindow>();
+
   constructor(
     private db: CliforgeDatabase,
     private vault: SecretVault,
@@ -35,13 +47,18 @@ export class SocialPublisherService {
     if (access && !expiresSoon) return access;
     if (!refresh) {
       if (access) return access;
-      throw new Error(`Account ${raw.handle} needs to be reconnected.`);
+      this.db.updateAccountProfile(accountId, { status: 'expired' });
+      throw new Error(`Account ${raw.handle} session expired — reconnect in Accounts.`);
     }
 
     // Refresh expired token
     if (raw.platform === 'youtube') {
-      const clientId = this.vault.decrypt(this.db.getKv('secret_youtube_client_id'))!;
-      const clientSecret = this.vault.decrypt(this.db.getKv('secret_youtube_client_secret'))!;
+      const clientId = this.vault.decrypt(this.db.getKv('secret_youtube_client_id'));
+      const clientSecret = this.vault.decrypt(this.db.getKv('secret_youtube_client_secret'));
+      if (!clientId || !clientSecret) {
+        this.db.updateAccountProfile(accountId, { status: 'expired' });
+        throw new Error('YouTube OAuth Client ID/Secret missing in Accounts → OAuth Auto-Post.');
+      }
       const res = await fetch('https://oauth2.googleapis.com/token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -52,8 +69,13 @@ export class SocialPublisherService {
           grant_type: 'refresh_token',
         }),
       });
-      const json: any = await res.json();
-      if (!res.ok || !json.access_token) throw new Error('YouTube token refresh failed');
+      const json = await readJsonSafe(res);
+      if (!res.ok || !json.access_token) {
+        if (res.status === 400 || res.status === 401) {
+          this.db.updateAccountProfile(accountId, { status: 'expired' });
+        }
+        throw new Error(`YouTube token refresh failed (${res.status}): ${json.error_description || json.error || 'Reconnect YouTube in Accounts.'}`);
+      }
       this.db.updateAccountTokens(
         accountId,
         this.vault.encrypt(json.access_token),
@@ -64,8 +86,12 @@ export class SocialPublisherService {
     }
 
     if (raw.platform === 'tiktok') {
-      const clientKey = this.vault.decrypt(this.db.getKv('secret_tiktok_client_key'))!;
-      const clientSecret = this.vault.decrypt(this.db.getKv('secret_tiktok_client_secret'))!;
+      const clientKey = this.vault.decrypt(this.db.getKv('secret_tiktok_client_key'));
+      const clientSecret = this.vault.decrypt(this.db.getKv('secret_tiktok_client_secret'));
+      if (!clientKey || !clientSecret) {
+        this.db.updateAccountProfile(accountId, { status: 'expired' });
+        throw new Error('TikTok Client Key/Secret missing in Accounts → OAuth Auto-Post.');
+      }
       const res = await fetch('https://open.tiktokapis.com/v2/oauth/token/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -76,8 +102,13 @@ export class SocialPublisherService {
           refresh_token: refresh,
         }),
       });
-      const json: any = await res.json();
-      if (!res.ok || !json.access_token) throw new Error('TikTok token refresh failed');
+      const json = await readJsonSafe(res);
+      if (!res.ok || !json.access_token) {
+        if (res.status === 400 || res.status === 401) {
+          this.db.updateAccountProfile(accountId, { status: 'expired' });
+        }
+        throw new Error(`TikTok token refresh failed (${res.status}): ${json.error_description || json.error || 'Reconnect TikTok in Accounts.'}`);
+      }
       this.db.updateAccountTokens(
         accountId,
         this.vault.encrypt(json.access_token),
@@ -88,8 +119,12 @@ export class SocialPublisherService {
     }
 
     if (raw.platform === 'x') {
-      const clientId = this.vault.decrypt(this.db.getKv('secret_x_client_id'))!;
+      const clientId = this.vault.decrypt(this.db.getKv('secret_x_client_id'));
       const clientSecret = this.vault.decrypt(this.db.getKv('secret_x_client_secret'));
+      if (!clientId) {
+        this.db.updateAccountProfile(accountId, { status: 'expired' });
+        throw new Error('X Client ID missing in Accounts → OAuth Auto-Post.');
+      }
       const headers: Record<string, string> = { 'Content-Type': 'application/x-www-form-urlencoded' };
       if (clientSecret) {
         headers.Authorization = `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}`;
@@ -103,8 +138,13 @@ export class SocialPublisherService {
           client_id: clientId,
         }),
       });
-      const json: any = await res.json();
-      if (!res.ok || !json.access_token) throw new Error('X token refresh failed');
+      const json = await readJsonSafe(res);
+      if (!res.ok || !json.access_token) {
+        if (res.status === 400 || res.status === 401) {
+          this.db.updateAccountProfile(accountId, { status: 'expired' });
+        }
+        throw new Error(`X token refresh failed (${res.status}): ${json.error_description || json.error || 'Reconnect X in Accounts.'}`);
+      }
       this.db.updateAccountTokens(
         accountId,
         this.vault.encrypt(json.access_token),
@@ -153,13 +193,12 @@ export class SocialPublisherService {
       // Highlight the rendered MP4 in Windows Explorer so user can drag-and-drop immediately
       shell.showItemInFolder(clip.outputPath);
 
-      // Open inside the persistent signed-in Cliforge Studio window (where the user is already logged in!)
+      // Open inside the persistent signed-in Cliforge Studio window (tracked cleanly in a Map)
       try {
         const partition = `persist:cliforge-studio-${account.platform}`;
-        const existingWin = BrowserWindow.getAllWindows().find(
-          (w) => !w.isDestroyed() && w.getTitle().includes(`Cliforge Studio`) && w.getTitle().includes(account.platform.toUpperCase()),
-        );
-        if (existingWin) {
+        const existingWin = this.studioWindows.get(account.platform);
+        if (existingWin && !existingWin.isDestroyed()) {
+          if (existingWin.isMinimized()) existingWin.restore();
           existingWin.show();
           existingWin.focus();
           void existingWin.loadURL(targetUrl);
@@ -175,6 +214,12 @@ export class SocialPublisherService {
               contextIsolation: true,
               nodeIntegration: false,
             },
+          });
+          this.studioWindows.set(account.platform, uploadWin);
+          uploadWin.on('closed', () => {
+            if (this.studioWindows.get(account.platform) === uploadWin) {
+              this.studioWindows.delete(account.platform);
+            }
           });
           void uploadWin.loadURL(targetUrl);
         }
@@ -312,7 +357,7 @@ export class SocialPublisherService {
       },
       body: fileBuf,
     });
-    const uploaded: any = await uploadRes.json();
+    const uploaded = await readJsonSafe(uploadRes);
     if (!uploadRes.ok || !uploaded.id) {
       throw new Error(`YouTube video upload failed (${uploadRes.status}): ${JSON.stringify(uploaded)}`);
     }
@@ -331,8 +376,18 @@ export class SocialPublisherService {
   ): Promise<Pick<PublishResult, 'externalPostId' | 'externalPostUrl' | 'status'>> {
     const stat = fs.statSync(videoPath);
     const totalSize = stat.size;
-    const chunkSize = Math.min(totalSize, 10 * 1024 * 1024); // 10 MB chunks
-    const totalChunks = Math.ceil(totalSize / chunkSize);
+    if (totalSize <= 0) {
+      throw new Error('Rendered MP4 file is empty (0 bytes). Re-render the clip before publishing.');
+    }
+
+    // TikTok Content Posting API v2 chunking rules:
+    // - Files <= 64 MB can be uploaded in a single chunk (chunk_size = totalSize, total_chunk_count = 1).
+    // - Larger files use 10 MB chunks with Math.floor(totalSize / chunkSize), merging any trailing remainder (<10 MB)
+    //   into the final chunk so the final chunk stays strictly between 5 MB and 64 MB.
+    const MAX_SINGLE_CHUNK = 64 * 1024 * 1024;
+    const MULTI_CHUNK_SIZE = 10 * 1024 * 1024;
+    const chunkSize = totalSize <= MAX_SINGLE_CHUNK ? totalSize : MULTI_CHUNK_SIZE;
+    const totalChunks = totalSize <= MAX_SINGLE_CHUNK ? 1 : Math.floor(totalSize / MULTI_CHUNK_SIZE);
 
     // 1. Mandatory Creator Info Check per TikTok Content Posting API guidelines
     const creatorRes = await fetch('https://open.tiktokapis.com/v2/post/publish/creator_info/query/', {
@@ -343,7 +398,7 @@ export class SocialPublisherService {
       },
       body: JSON.stringify({}),
     });
-    const creatorJson: any = await creatorRes.json();
+    const creatorJson = await readJsonSafe(creatorRes);
     const allowedPrivacy: string[] = creatorJson?.data?.privacy_level_options ?? ['SELF_ONLY'];
     const requestedPrivacy =
       post.privacyLevel === 'PUBLIC'
@@ -376,7 +431,7 @@ export class SocialPublisherService {
         },
       }),
     });
-    const initJson: any = await initRes.json();
+    const initJson = await readJsonSafe(initRes);
     if (!initRes.ok || !initJson?.data?.upload_url) {
       throw new Error(`TikTok init failed: ${initJson?.error?.message || JSON.stringify(initJson)}`);
     }
@@ -385,10 +440,10 @@ export class SocialPublisherService {
     const publishId: string = initJson.data.publish_id;
     const fileBuf = fs.readFileSync(videoPath);
 
-    // 3. Upload binary chunks
+    // 3. Upload binary chunks (final chunk extends to totalSize to absorb remainder)
     for (let i = 0; i < totalChunks; i++) {
       const start = i * chunkSize;
-      const end = Math.min(totalSize, start + chunkSize);
+      const end = i === totalChunks - 1 ? totalSize : Math.min(totalSize, start + chunkSize);
       const chunk = fileBuf.subarray(start, end);
       const putRes = await fetch(uploadUrl, {
         method: 'PUT',
@@ -432,7 +487,7 @@ export class SocialPublisherService {
         media_category: 'tweet_video',
       }),
     });
-    const initJson: any = await initRes.json();
+    const initJson = await readJsonSafe(initRes);
     const mediaId: string | undefined = initJson?.data?.id || initJson?.media_id_string;
     if (!initRes.ok || !mediaId) {
       throw new Error(`X media INIT failed (${initRes.status}): ${JSON.stringify(initJson)}`);
@@ -463,28 +518,39 @@ export class SocialPublisherService {
       method: 'POST',
       headers: { Authorization: `Bearer ${accessToken}` },
     });
-    const finJson: any = await finRes.json();
+    const finJson = await readJsonSafe(finRes);
     if (!finRes.ok) {
       throw new Error(`X media FINALIZE failed (${finRes.status}): ${JSON.stringify(finJson)}`);
     }
 
     // 4. Poll async processing status
-    let state = finJson?.data?.processing_info?.state;
-    let waitSec = finJson?.data?.processing_info?.check_after_secs ?? 2;
+    let lastProcInfo: any = finJson?.data?.processing_info ?? finJson?.processing_info;
+    let state: string | undefined = lastProcInfo?.state;
+    let waitSec: number = lastProcInfo?.check_after_secs ?? 2;
     let polls = 0;
     while (state && state !== 'succeeded' && polls < 25) {
       if (state === 'failed') {
-        throw new Error(`X video processing failed: ${JSON.stringify(finJson?.data?.processing_info)}`);
+        throw new Error(`X video processing failed: ${JSON.stringify(lastProcInfo)}`);
       }
-      await new Promise((r) => setTimeout(r, Math.min(10, waitSec) * 1000));
+      await new Promise((r) => setTimeout(r, Math.min(10, Math.max(1, waitSec)) * 1000));
       const stRes = await fetch(
         `https://api.x.com/2/media/upload?command=STATUS&media_id=${encodeURIComponent(mediaId)}`,
         { headers: { Authorization: `Bearer ${accessToken}` } },
       );
-      const stJson: any = await stRes.json();
-      state = stJson?.data?.processing_info?.state;
-      waitSec = stJson?.data?.processing_info?.check_after_secs ?? 3;
+      const stJson = await readJsonSafe(stRes);
+      if (!stRes.ok) {
+        throw new Error(`X video status check failed (${stRes.status}): ${JSON.stringify(stJson)}`);
+      }
+      lastProcInfo = stJson?.data?.processing_info ?? stJson?.processing_info;
+      state = lastProcInfo?.state;
+      waitSec = lastProcInfo?.check_after_secs ?? 3;
       polls++;
+    }
+    if (state === 'failed') {
+      throw new Error(`X video processing failed: ${JSON.stringify(lastProcInfo)}`);
+    }
+    if (state && state !== 'succeeded') {
+      throw new Error('X video processing timed out before finishing. Please retry publishing.');
     }
 
     // 5. Create Tweet
@@ -500,7 +566,7 @@ export class SocialPublisherService {
         media: { media_ids: [mediaId] },
       }),
     });
-    const tweetJson: any = await tweetRes.json();
+    const tweetJson = await readJsonSafe(tweetRes);
     if (!tweetRes.ok || !tweetJson?.data?.id) {
       throw new Error(`X post creation failed (${tweetRes.status}): ${JSON.stringify(tweetJson)}`);
     }
@@ -532,7 +598,7 @@ export class SocialPublisherService {
       headers: { Authorization: apiKey },
       body: form,
     });
-    const upJson: any = await upRes.json();
+    const upJson = await readJsonSafe(upRes);
     if (!upRes.ok || !upJson?.path) {
       throw new Error(`Postiz media upload failed (${upRes.status}): ${JSON.stringify(upJson)}`);
     }
@@ -566,7 +632,7 @@ export class SocialPublisherService {
         ],
       }),
     });
-    const postJson: any = await postRes.json();
+    const postJson = await readJsonSafe(postRes);
     if (!postRes.ok) {
       throw new Error(`Postiz publish failed (${postRes.status}): ${JSON.stringify(postJson)}`);
     }

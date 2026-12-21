@@ -33,6 +33,7 @@ export interface PublicChannelStatsResult {
   channelUrl: string;
   channelId: string | null;
   verified: boolean;
+  profileStatsVerified: boolean;
   followers: number;
   totalViews: number;
   videoCount: number;
@@ -41,6 +42,8 @@ export interface PublicChannelStatsResult {
     title: string;
     thumbnailUrl: string;
     postUrl: string;
+    contentType: 'short' | 'video' | 'post';
+    durationSec: number;
     views: number;
     likes: number;
     publishedAt: string;
@@ -159,6 +162,17 @@ export class YtDlpService {
     const targetDir = path.join(workspaceDir, 'sources', sourceId);
     fs.mkdirSync(targetDir, { recursive: true });
 
+    // Clean any stale partial/unmerged source fragments from an interrupted previous attempt
+    try {
+      for (const f of fs.readdirSync(targetDir)) {
+        if (/^source\./i.test(f)) {
+          fs.unlinkSync(path.join(targetDir, f));
+        }
+      }
+    } catch {
+      /* ignore cleanup errors */
+    }
+
     const outTemplate = path.join(targetDir, 'source.%(ext)s');
     const videoArgs = [
       ...baseArgs,
@@ -214,7 +228,10 @@ export class YtDlpService {
     });
 
     const filesAfterVideo = fs.readdirSync(targetDir);
-    const videoFile = filesAfterVideo.find((f) => /\.(mp4|mkv|webm|mov)$/i.test(f));
+    const videoFile =
+      filesAfterVideo.find((f) => /^source\.(mp4|mkv|webm|mov)$/i.test(f)) ??
+      filesAfterVideo.find((f) => /\.(mp4|mkv|webm|mov)$/i.test(f) && !/\.f\d+\./i.test(f)) ??
+      filesAfterVideo.find((f) => /\.(mp4|mkv|webm|mov)$/i.test(f));
     if (!videoFile) {
       throw new Error('yt-dlp finished downloading, but no video file was saved to the workspace folder.');
     }
@@ -283,10 +300,21 @@ export class YtDlpService {
   async fetchChannelLatestVideos(channelUrl: string, limit = 3): Promise<ChannelFeedItem[]> {
     const bin = await this.ensureBinary();
     const baseArgs = await this.getBaseArgs();
-    const normalizedUrl =
-      channelUrl.includes('youtube.com') && !channelUrl.endsWith('/videos') && !channelUrl.includes('/watch')
-        ? `${channelUrl.replace(/\/$/, '')}/videos`
-        : channelUrl;
+    let normalizedUrl = channelUrl.trim();
+    try {
+      const parsedUrl = new URL(/^https?:\/\//i.test(normalizedUrl) ? normalizedUrl : `https://${normalizedUrl}`);
+      const host = parsedUrl.hostname.toLowerCase();
+      if ((host.includes('youtube.com') || host.includes('youtu.be')) && !parsedUrl.pathname.includes('/watch')) {
+        const cleanPath = parsedUrl.pathname.replace(/\/+$/, '');
+        if (!/\/(videos|shorts|streams|playlists)$/i.test(cleanPath)) {
+          parsedUrl.pathname = `${cleanPath}/videos`;
+        }
+        parsedUrl.search = '';
+        normalizedUrl = parsedUrl.toString();
+      }
+    } catch {
+      /* keep original string if URL parsing fails */
+    }
 
     const { stdout } = await execFileAsync(
       bin,
@@ -356,11 +384,23 @@ export class YtDlpService {
                 String(e.webpage_url || e.url || '') ||
                 (platform === 'youtube' ? `https://www.youtube.com/watch?v=${vidId}` : profile.channelUrl);
 
+              const durationSec = Number(e.duration ?? 0);
+              const isShortTab = listUrl.endsWith('/shorts');
+              const isShortUrl = /\/shorts\//i.test(postUrl);
+              const contentType: 'short' | 'video' | 'post' =
+                platform === 'tiktok'
+                  ? 'short'
+                  : isShortTab || isShortUrl || (durationSec > 0 && durationSec <= 65)
+                    ? 'short'
+                    : 'video';
+
               recentVideos.push({
                 id: vidId,
                 title: String(e.title || 'Clip'),
                 thumbnailUrl: thumbUrl,
                 postUrl,
+                contentType,
+                durationSec,
                 views: Number(e.view_count ?? 0),
                 likes: Number(e.like_count ?? 0),
                 publishedAt: e.upload_date
@@ -385,6 +425,7 @@ export class YtDlpService {
       channelUrl: profile.channelUrl,
       channelId: profile.channelId,
       verified: profile.verified || recentVideos.length > 0,
+      profileStatsVerified: profile.verified,
       followers: Math.max(profile.followers, ytDlpFollowers),
       totalViews: Math.max(profile.totalViews, recentViewsSum),
       videoCount: Math.max(profile.videoCount, recentVideos.length),
