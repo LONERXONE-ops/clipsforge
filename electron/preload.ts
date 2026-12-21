@@ -37,6 +37,8 @@ const cliforgeApi = {
     status: (): Promise<BinaryStatus> => ipcRenderer.invoke('binaries:status'),
     installYtDlp: (): Promise<BinaryStatus> => ipcRenderer.invoke('binaries:installYtDlp'),
     installDeno: (): Promise<BinaryStatus> => ipcRenderer.invoke('binaries:installDeno'),
+    locateYtDlp: (): Promise<BinaryStatus | null> => ipcRenderer.invoke('binaries:locateYtDlp'),
+    openBinFolder: (): Promise<void> => ipcRenderer.invoke('binaries:openBinFolder'),
   },
   settings: {
     get: (): Promise<AppSettings> => ipcRenderer.invoke('settings:get'),

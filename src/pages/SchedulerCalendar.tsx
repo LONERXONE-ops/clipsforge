@@ -63,7 +63,7 @@ export const SchedulerCalendar: React.FC<SchedulerCalendarProps> = ({
         subtitle="Manage scheduled upload slots, trigger instant publishing, and track Studio upload handoffs across YouTube Shorts, TikTok, and X."
         badge={<StatusBadge label={`${posts.length} Total`} tone={posts.length > 0 ? 'royal' : 'neutral'} />}
         actions={
-          <div className="flex items-center gap-1.5">
+          <div className="cf-seg-track">
             {(['all', 'youtube', 'tiktok', 'x'] as const).map((pf) => (
               <button
                 key={pf}
@@ -71,8 +71,8 @@ export const SchedulerCalendar: React.FC<SchedulerCalendarProps> = ({
                 onClick={() => setPlatformFilter(pf)}
                 className={
                   platformFilter === pf
-                    ? 'cf-bubble-active h-9 px-4 text-xs capitalize'
-                    : 'cf-bubble h-9 px-4 text-xs capitalize'
+                    ? 'cf-seg-item-active h-7 px-3.5 text-xs capitalize'
+                    : 'cf-seg-item h-7 px-3.5 text-xs capitalize'
                 }
               >
                 {pf === 'all' ? 'All' : pf}

@@ -266,41 +266,67 @@ function registerIpcHandlers(): void {
 
   // Binaries & System
   ipcMain.handle('binaries:status', () => binaries.getStatus());
-  ipcMain.handle('binaries:installYtDlp', async () => {
-    const p = await binaries.installOrUpdateYtDlp((pct) => {
-      emitToRenderer({
-        type: 'log',
-        level: 'info',
-        message: `Downloading official yt-dlp binary... ${pct}%`,
-        progress: pct,
-        timestamp: new Date().toISOString(),
-      });
+  ipcMain.handle('binaries:openBinFolder', async () => {
+    shell.openPath(binaries.getBinDir());
+  });
+  ipcMain.handle('binaries:locateYtDlp', async () => {
+    const res = await dialog.showOpenDialog({
+      title: 'Locate yt-dlp Executable',
+      properties: ['openFile'],
+      filters: [{ name: 'yt-dlp Executable', extensions: ['exe'] }],
     });
+    if (res.canceled || !res.filePaths[0]) return null;
+    await binaries.importLocalYtDlp(res.filePaths[0]);
+    const st = await binaries.getStatus();
     emitToRenderer({
       type: 'log',
       level: 'success',
-      message: `yt-dlp installed and ready at ${p}`,
+      message: `Imported yt-dlp ${st.ytDlpVersion || ''} into Cliforge bin folder.`,
       timestamp: new Date().toISOString(),
     });
-    return binaries.getStatus();
+    return st;
   });
-  ipcMain.handle('binaries:installDeno', async () => {
-    const p = await binaries.installDenoRuntime((pct) => {
+  ipcMain.handle('binaries:installYtDlp', async () => {
+    const p = await binaries.installOrUpdateYtDlp((info) => {
+      const mbDone = (info.receivedBytes / (1024 * 1024)).toFixed(1);
+      const mbTotal = info.totalBytes > 0 ? ` / ${(info.totalBytes / (1024 * 1024)).toFixed(1)} MB` : '';
       emitToRenderer({
-        type: 'log',
-        level: 'info',
-        message: `Downloading Deno JS runtime for YouTube extraction... ${pct}%`,
-        progress: pct,
+        type: 'binary_download',
+        id: 'ytdlp',
+        progress: info.pct,
+        message: `Downloading yt-dlp... ${info.pct}% (${mbDone}${mbTotal})`,
         timestamp: new Date().toISOString(),
       });
     });
+    const status = await binaries.getStatus();
+    emitToRenderer({
+      type: 'log',
+      level: 'success',
+      message: `yt-dlp ${status.ytDlpVersion || ''} installed and verified at ${p}`,
+      timestamp: new Date().toISOString(),
+    });
+    return status;
+  });
+  ipcMain.handle('binaries:installDeno', async () => {
+    const p = await binaries.installDenoRuntime((info) => {
+      const mbDone = (info.receivedBytes / (1024 * 1024)).toFixed(1);
+      const mbTotal = info.totalBytes > 0 ? ` / ${(info.totalBytes / (1024 * 1024)).toFixed(1)} MB` : '';
+      emitToRenderer({
+        type: 'binary_download',
+        id: 'deno',
+        progress: info.pct,
+        message: `Downloading Deno runtime... ${info.pct}% (${mbDone}${mbTotal})`,
+        timestamp: new Date().toISOString(),
+      });
+    });
+    const status = await binaries.getStatus();
     emitToRenderer({
       type: 'log',
       level: 'success',
       message: `Deno JS runtime installed and ready at ${p}`,
       timestamp: new Date().toISOString(),
     });
-    return binaries.getStatus();
+    return status;
   });
 
   // Settings & Secrets

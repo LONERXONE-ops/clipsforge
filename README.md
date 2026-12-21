@@ -13,7 +13,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/LONERXONE-ops/clipsforge/ci.yml?branch=main&style=for-the-badge&label=CI%20Build)](https://github.com/LONERXONE-ops/clipsforge/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-172554?style=for-the-badge)](LICENSE)
 
-[**Download Latest Windows App (v2.6.0)**](https://github.com/LONERXONE-ops/clipsforge/releases/latest) · [**Changelog**](CHANGELOG.md) · [**OAuth Sharing Relay**](relay/README.md) · [**Contributing**](CONTRIBUTING.md)
+[**Download Latest Windows App (v2.7.0)**](https://github.com/LONERXONE-ops/clipsforge/releases/latest) · [**Changelog**](CHANGELOG.md) · [**OAuth Sharing Relay**](relay/README.md) · [**Contributing**](CONTRIBUTING.md)
 
 </div>
 
@@ -35,15 +35,16 @@ flowchart LR
 
 ---
 
-## Key Features (`v2.6.0`)
+## Key Features (`v2.7.0`)
 
 | Module | What It Does |
 | :--- | :--- |
-| **True Pure-Black Solid Design & Fluid Collapsible Side Dock** | Deep pure-black workspace (`#000000` canvas, `#08090D` surfaces) paired with **Royal Dark Blue (`#172554` / `#1D4ED8`)** and **Crisp White (`#FFFFFF`)** — plus full **Crisp White** light-mode contrast. The side dock uses a fixed `44px` icon axis (`68px` rail ↔ `236px` expanded) with smooth cubic-bezier spring width/label animations, an anchored right-edge seam chevron handle (`Ctrl+B`), non-clipping rail tooltips with shortcut keycaps, and a live engine status pill. |
+| **True Pure-Black Solid Design & Crisp Desktop Geometry** | Deep pure-black workspace (`#000000` canvas, `#08090D` surfaces) paired with **Royal Dark Blue (`#172554` / `#1D4ED8`)** and **Crisp White (`#FFFFFF`)** — plus full **Crisp White** light-mode contrast. Unified desktop segmented controls (`.cf-seg-track`), rectangular `rounded-lg` buttons, portal-rendered non-clipping dropdowns (`createPortal`), and a smooth fixed-axis collapsible side dock (`Ctrl+B`). |
+| **Reliable `yt-dlp` Engine, Instant Cached Probing & Diagnostics** | Solves Windows cold-start timeouts (`30s` probe + metadata caching in `yt-dlp.meta.json`), forces IPv4-preferred resilient downloads with retry + live `%`/MB progress, auto-cleans stale `.download` files, detects WinGet/Scoop/Chocolatey installs, supports manual **`Locate yt-dlp.exe`** import, and surfaces actionable per-tool diagnostics & 1-click fixes in **Settings → System & Binaries**. |
+| **Categorized Settings Workspace** | Clean horizontal underline tabs (**Appearance**, **Clipping & AI**, **Automation & Storage**, **System & Binaries**) with context-aware header controls — `Save Changes` only appears on form-based customization tabs, Appearance applies live, and System & Binaries groups **Core Pipeline Tools (Required)** separately from **Optional AI & GPU Acceleration**. |
 | **Redesigned Analytics Monitor & Outlier Explorer** | Smart Day-1 **`By Upload`** hero bar chart alongside multi-day **`Views Trend`** and **`Followers`** trajectories, tabbed **`Best Days` / `24h Time Blocks` / `Shorts vs Long-Form`** intelligence card, accurate multi-account summing & views-weighted engagement rate, **Outlier detection (`× avg`)**, clickable row expansion with daily velocity, **1-click `Clip`** on YouTube videos, and **Export CSV**. |
 | **Pro Clip Studio: Manual Cuts, Playhead Markers & A/B Variants** | Create custom clips manually (**`+ New Cut`** with live video scrubber, `Mark IN (I)` / `Mark OUT (O)`, and `+15s/+30s/+45s/+60s` presets), capture any frame as cover thumbnail, **Duplicate** A/B variants, **Save MP4 Copy**, **Render Selected (N)** in batch, and edit faster with Studio hotkeys (`Space`, `←/→`, `↑/↓`, `I/O`, `Ctrl+Enter`) and debounced zero-jitter inputs. |
 | **Global Command Palette (`Ctrl+K`) & Creator Shortcuts** | Instant pure-black fuzzy-search palette jumping straight to any clip, page, source, account, or quick action (`Ctrl+K`, `Ctrl+B`, `Ctrl+L`, `Ctrl+1..8`), plus direct clip deep-linking from Dashboard. |
-| **Resilient Ingest & Autopilot Watchlist** | 1-click `yt-dlp` & Deno JS runtime installers + automatic JS runtime detection (`--js-runtimes`) + bundled `FFmpeg`/`FFprobe`. Two-phase downloading isolates captions (`en-orig,en`) from video downloads, with startup crash recovery, throttled progress updates, plain-English error diagnostics, and 1-click Retry. |
 | **Hardened Social Connectors & Publishing** | Collapsible step-by-step setup guides for **YouTube (Google Auth Platform)**, **TikTok (HTTPS Relay + compliant API v2 chunking)**, **X (OAuth 2.0 PKCE + safe video polling)**, and **Postiz**. Scopes HTTPS relay strictly to TikTok, preserves OAuth metadata, enforces single-instance lock, and separates TikTok Drafts Inbox from Studio upload handoffs. |
 | **Built-In Updates Section** | Checks `LONERXONE-ops/clipsforge` GitHub Releases automatically, preserves download progress across tab switches, verifies full download integrity, and installs updated Windows `.exe` builds in 1 click. |
 
@@ -63,8 +64,8 @@ flowchart LR
 
 Download directly from the [**Latest GitHub Release**](https://github.com/LONERXONE-ops/clipsforge/releases/latest):
 
-1. **`Cliforge-Setup-2.6.0.exe`** — Standard Windows Installer (recommended for daily use; creates Desktop & Start Menu shortcuts and upgrades cleanly).
-2. **`Cliforge-Portable-2.6.0.exe`** — Zero-install Portable App (double-click to run immediately or share easily without installing).
+1. **`Cliforge-Setup-2.7.0.exe`** — Standard Windows Installer (recommended for daily use; creates Desktop & Start Menu shortcuts and upgrades cleanly).
+2. **`Cliforge-Portable-2.7.0.exe`** — Zero-install Portable App (double-click to run immediately or share easily without installing).
 
 ---
 

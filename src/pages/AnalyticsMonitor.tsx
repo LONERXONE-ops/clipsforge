@@ -271,7 +271,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
         subtitle="Multi-account views, subscribers, outlier detection, Shorts vs Long-Form benchmarks, and upload explorer."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5">
+            <div className="cf-seg-track">
               {[7, 14, 30].map((d) => (
                 <button
                   key={d}
@@ -279,8 +279,8 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
                   onClick={() => setDays(d)}
                   className={
                     days === d
-                      ? 'cf-bubble-active h-9 px-3.5 text-xs font-mono-code'
-                      : 'cf-bubble h-9 px-3.5 text-xs font-mono-code'
+                      ? 'cf-seg-item-active h-7 px-3 text-xs font-mono-code'
+                      : 'cf-seg-item h-7 px-3 text-xs font-mono-code'
                   }
                 >
                   {d}D
@@ -293,7 +293,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
                 type="button"
                 onClick={() => void handleExportCsv()}
                 disabled={exportingCsv || filteredPosts.length === 0}
-                className="cf-bubble h-9 px-3.5 text-xs"
+                className="cf-btn-secondary h-9 px-3.5 rounded-lg text-xs flex items-center gap-2 cursor-pointer"
                 title="Export visible video metrics as CSV"
               >
                 <Download className="w-3.5 h-3.5 shrink-0" />
@@ -305,7 +305,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
               type="button"
               onClick={() => void onSyncAll()}
               disabled={syncing}
-              className="cf-bubble-contrast h-9 px-4 text-xs"
+              className="cf-btn-contrast h-9 px-4 rounded-lg text-xs flex items-center gap-2 cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${syncing ? 'animate-spin' : ''}`} />
               <span>{syncing ? 'Syncing...' : 'Sync Live Stats'}</span>
@@ -314,13 +314,17 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
         }
       />
 
-      {/* Account Filter Bubble Strip */}
+      {/* Account Scope Filter Strip */}
       {accounts.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 border-b border-[var(--cf-border)] pb-3">
           <button
             type="button"
             onClick={() => setSelectedAccountId('all')}
-            className={selectedAccountId === 'all' ? 'cf-bubble-active h-9 px-4 text-xs' : 'cf-bubble h-9 px-4 text-xs'}
+            className={`h-8 px-3.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+              selectedAccountId === 'all'
+                ? 'bg-[#172554] border-[#1d4ed8] text-white'
+                : 'cf-btn-secondary'
+            }`}
           >
             All Accounts ({accounts.length})
           </button>
@@ -329,11 +333,15 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
               key={acc.id}
               type="button"
               onClick={() => setSelectedAccountId(acc.id)}
-              className={selectedAccountId === acc.id ? 'cf-bubble-active h-9 px-3.5 text-xs' : 'cf-bubble h-9 px-3.5 text-xs'}
+              className={`h-8 px-3 rounded-lg text-xs font-semibold border flex items-center gap-2 transition-colors cursor-pointer ${
+                selectedAccountId === acc.id
+                  ? 'bg-[#172554] border-[#1d4ed8] text-white'
+                  : 'cf-btn-secondary'
+              }`}
             >
               <AccountAvatar account={acc} size="xs" />
               <span className="truncate max-w-[140px]">{acc.displayName}</span>
-              <span className="opacity-75 font-mono-code text-[10px]">{acc.handle}</span>
+              <span className="opacity-70 font-mono-code text-[10px]">{acc.handle}</span>
             </button>
           ))}
         </div>
@@ -475,7 +483,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
                           }
                         }}
                         title="Refresh this account now"
-                        className="cf-bubble w-7 h-7 p-0"
+                        className="cf-btn-secondary w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer"
                       >
                         <RefreshCw className={`w-3 h-3 ${isRefreshing ? 'animate-spin text-[#2563eb]' : ''}`} />
                       </button>
@@ -536,7 +544,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
                       : 'Daily cumulative views summed cleanly per platform'
                 }
                 actions={
-                  <div className="flex items-center gap-1.5">
+                  <div className="cf-seg-track">
                     {(
                       [
                         { id: 'uploads', label: 'By Upload' },
@@ -551,7 +559,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
                           setHeroUserPicked(true);
                           setHeroMode(m.id);
                         }}
-                        className={heroMode === m.id ? 'cf-bubble-active h-7 px-3 text-[11px]' : 'cf-bubble h-7 px-3 text-[11px]'}
+                        className={heroMode === m.id ? 'cf-seg-item-active h-7 px-2.5 text-[11px]' : 'cf-seg-item h-7 px-2.5 text-[11px]'}
                       >
                         {m.label}
                       </button>
@@ -636,7 +644,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
                           setHeroUserPicked(true);
                           setHeroMode('uploads');
                         }}
-                        className="cf-bubble-active h-8 px-4 text-xs"
+                        className="cf-btn-primary h-8 px-4 rounded-lg text-xs cursor-pointer"
                       >
                         View By Upload Chart
                       </button>
@@ -728,27 +736,31 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
                 }
               />
 
-              {/* Compact Tab Pills */}
-              <div className="px-5 pt-4 flex items-center gap-1.5">
-                {(
-                  [
-                    { id: 'days', label: 'Best Days' },
-                    { id: 'hours', label: 'Best Hours' },
-                    { id: 'format', label: 'Shorts vs Video' },
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => {
-                      setTimingUserPicked(true);
-                      setTimingTab(tab.id);
-                    }}
-                    className={timingTab === tab.id ? 'cf-bubble-active h-7 px-2.5 text-[11px]' : 'cf-bubble h-7 px-2.5 text-[11px]'}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
+              {/* Compact Segmented Tab Track */}
+              <div className="px-5 pt-4">
+                <div className="cf-seg-track w-full">
+                  {(
+                    [
+                      { id: 'days', label: 'Best Days' },
+                      { id: 'hours', label: 'Best Hours' },
+                      { id: 'format', label: 'Shorts vs Video' },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => {
+                        setTimingUserPicked(true);
+                        setTimingTab(tab.id);
+                      }}
+                      className={`flex-1 ${
+                        timingTab === tab.id ? 'cf-seg-item-active h-7 px-2 text-[11px]' : 'cf-seg-item h-7 px-2 text-[11px]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div className="p-5 flex-1 flex flex-col justify-center min-h-[240px]">
@@ -897,25 +909,27 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="Filter videos..."
-                      className="cf-input h-8 w-44 pl-8 pr-3 rounded-full text-xs"
+                      className="cf-input h-8 w-44 pl-8 pr-3 rounded-lg text-xs"
                     />
                   </div>
-                  {(
-                    [
-                      { id: 'all', label: 'All' },
-                      { id: 'short', label: 'Shorts' },
-                      { id: 'video', label: 'Long-form' },
-                    ] as const
-                  ).map((f) => (
-                    <button
-                      key={f.id}
-                      type="button"
-                      onClick={() => setFormatFilter(f.id)}
-                      className={formatFilter === f.id ? 'cf-bubble-active h-8 px-3 text-[11px]' : 'cf-bubble h-8 px-3 text-[11px]'}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
+                  <div className="cf-seg-track">
+                    {(
+                      [
+                        { id: 'all', label: 'All' },
+                        { id: 'short', label: 'Shorts' },
+                        { id: 'video', label: 'Long-form' },
+                      ] as const
+                    ).map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setFormatFilter(f.id)}
+                        className={formatFilter === f.id ? 'cf-seg-item-active h-6 px-2.5 text-[11px]' : 'cf-seg-item h-6 px-2.5 text-[11px]'}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               }
             />
@@ -1084,7 +1098,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
                                     <button
                                       type="button"
                                       onClick={() => void onIngestVideo(liveUrl)}
-                                      className="cf-bubble h-7 px-2.5 text-[11px]"
+                                      className="cf-btn-secondary h-7 px-2.5 rounded-lg text-[11px] flex items-center gap-1 cursor-pointer"
                                       title="Import this video into Cliforge to forge new clips"
                                     >
                                       <Scissors className="w-3 h-3" />
@@ -1095,7 +1109,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
                                     <button
                                       type="button"
                                       onClick={() => void window.cliforge.shell.openExternal(liveUrl)}
-                                      className="cf-bubble h-7 w-7 p-0"
+                                      className="cf-btn-secondary h-7 w-7 rounded-lg flex items-center justify-center cursor-pointer"
                                       title="Open live video in browser"
                                     >
                                       <ExternalLink className="w-3.5 h-3.5" />

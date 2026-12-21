@@ -82,10 +82,10 @@ jobs:
             - **`Cliforge-Portable-*.exe`** — Single-file portable app you can run or share immediately without installing.
 
             ### Highlights
-            - **Redesigned Analytics Monitor & Outlier Explorer:** Smart Day-1 **By Upload** chart + multi-day Views & Followers trends, tabbed **Best Days / 24h Time Blocks / Shorts vs Long-Form** card, **Outlier (`× avg`) badges**, sortable/searchable video explorer with inline velocity expansion, **1-click Clip** on YouTube videos, and **Export CSV**.
-            - **Fluid Collapsible Side Dock (`Ctrl+B`):** Zero-jump fixed icon-axis spring animation (`68px` rail ↔ `236px` expanded), anchored edge seam toggle chevron, non-clipping rail tooltips with shortcut keycaps, and compact live engine indicator.
-            - **Pro Creator Workflow:** **`+ New Cut`** manual clip slicer with playhead `Mark IN (I)` / `Mark OUT (O)`, **Duplicate A/B Variants**, **Cover Frame Capture**, **Save MP4 Copy**, **`Render Selected (N)`**, global **Command Palette (`Ctrl+K`)**, and Studio keyboard shortcuts.
-            - **30+ Deep Stability & Bug Fixes:** Fixed multi-account analytics rollups, portrait FFmpeg 9:16 crop crashes, `yt-dlp` progress process storms, TikTok >10 MB chunk uploads, TikTok-only OAuth relay scoping, single-instance locking, SQLite crash recovery, debounced editor typing, and Crisp White light-mode contrast.
+            - **Fixed Clipped Dropdowns Globally (`SelectDropdown` Portal):** All dropdowns now render via `createPortal` into `document.body` with `position: fixed`, viewport clamping, and automatic upward flip so menus never get buried behind cards or modals.
+            - **Root-Cause `yt-dlp` Detection & Installer Fix:** Solved Windows cold-start `yt-dlp --version` timeouts with `yt-dlp.meta.json` caching + `30s` probe timeout, switched downloads to IPv4-preferred retry streaming (`family: 4`) with live `%`/MB progress, auto-cleaned stale 0-byte `.download` files, and added **`Locate yt-dlp.exe`** offline import + structured diagnostics.
+            - **Categorized Settings Workspace:** Crisp underline category tabs (**Appearance**, **Clipping & AI**, **Automation & Storage**, **System & Binaries**), context-aware header controls (no misplaced `Save Changes` on System & Binaries), and structured **Required** vs **Optional** tool lists with 1-click fixes.
+            - **Crisp Desktop Geometry:** Replaced pervasive pill/bubble buttons across Analytics, Clip Studio, Accounts, Scheduler, Ingest, and Updates with unified `.cf-seg-track` segmented controls and `rounded-lg` buttons, reserving pill chips strictly for hashtags and micro-badges.
           files: |
             release/Cliforge-Setup-*.exe
             release/Cliforge-Portable-*.exe

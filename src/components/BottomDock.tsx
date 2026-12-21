@@ -8,10 +8,12 @@ interface BottomDockProps {
   clips: ClipItem[];
   posts: ScheduledPost[];
   binaries: BinaryStatus | null;
+  binaryDownloadProgress: { id: string; pct: number; message: string } | null;
   clipEngine: ClipEngineMode;
   autopilotEnabled: boolean;
   onToggleAutopilot: () => Promise<void>;
   onNavigate: (tab: NavTab) => void;
+  onOpenBinaries: () => void;
 }
 
 export const BottomDock: React.FC<BottomDockProps> = ({
@@ -19,10 +21,12 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   clips,
   posts,
   binaries,
+  binaryDownloadProgress,
   clipEngine,
   autopilotEnabled,
   onToggleAutopilot,
   onNavigate,
+  onOpenBinaries,
 }) => {
   const engineLabel =
     clipEngine === 'clipsai_python'
@@ -41,7 +45,28 @@ export const BottomDock: React.FC<BottomDockProps> = ({
     <footer className="h-12 shrink-0 border-t border-[var(--cf-border)] bg-[var(--cf-surface)] px-6 flex items-center justify-between gap-6 text-xs select-none">
       {/* Left: Live Engine / Active Job Status */}
       <div className="flex items-center gap-3 min-w-0 flex-1">
-        {activeSource ? (
+        {binaryDownloadProgress ? (
+          <button
+            onClick={onOpenBinaries}
+            className="flex items-center gap-3 min-w-0 flex-1 max-w-md text-left cursor-pointer"
+          >
+            <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2563eb] shrink-0" />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="font-semibold text-[var(--cf-text)] truncate">{binaryDownloadProgress.message}</span>
+                <span className="font-mono-code text-[var(--cf-text-2)] font-semibold shrink-0">
+                  {binaryDownloadProgress.pct}%
+                </span>
+              </div>
+              <div className="h-1 rounded-full bg-[var(--cf-surface-2)] mt-1 overflow-hidden">
+                <div
+                  className="h-full cf-progress-active transition-all duration-150"
+                  style={{ width: `${Math.max(6, binaryDownloadProgress.pct)}%` }}
+                />
+              </div>
+            </div>
+          </button>
+        ) : activeSource ? (
           <button
             onClick={() => onNavigate('ingest')}
             className="flex items-center gap-3 min-w-0 flex-1 max-w-md text-left cursor-pointer group"
@@ -113,15 +138,23 @@ export const BottomDock: React.FC<BottomDockProps> = ({
         )}
       </div>
 
-      {/* Center: Calm Monochrome Engine Diagnostics (No Loud Pill Soup) */}
+      {/* Center: Calm Monochrome Engine Diagnostics — clicks straight into System & Binaries */}
       <button
-        onClick={() => onNavigate('settings')}
-        title="Manage media binaries & engine settings"
+        onClick={onOpenBinaries}
+        title={
+          binaries?.issues?.length
+            ? `${binaries.issues[0].title} — click to open System & Binaries`
+            : 'Manage media binaries & engine diagnostics'
+        }
         className="hidden md:flex items-center gap-4 px-3.5 py-1.5 rounded-lg hover:bg-[var(--cf-surface-2)] text-[11px] font-mono-code text-[var(--cf-text-muted)] hover:text-[var(--cf-text)] transition-colors cursor-pointer shrink-0"
       >
         <span className="flex items-center gap-1.5">
-          <span className={`w-1.5 h-1.5 rounded-full ${binaries?.ytDlpInstalled ? 'bg-[#16a34a]' : 'bg-[#d97706]'}`} />
-          <span>yt-dlp</span>
+          <span
+            className={`w-1.5 h-1.5 rounded-full ${
+              !binaries ? 'bg-[#64748b]' : binaries.ytDlpInstalled ? 'bg-[#16a34a]' : 'bg-[#d97706]'
+            }`}
+          />
+          <span>{binaries?.ytDlpInstalled ? 'yt-dlp' : 'yt-dlp needed'}</span>
         </span>
         <span className="w-px h-3 bg-[var(--cf-border-strong)]" />
         <span className="flex items-center gap-1.5">

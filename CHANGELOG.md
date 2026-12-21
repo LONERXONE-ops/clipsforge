@@ -2,6 +2,27 @@
 
 All notable changes to **Cliforge** are documented here. Every tagged release automatically builds and publishes Windows installers to [GitHub Releases](https://github.com/LONERXONE-ops/clipsforge/releases).
 
+## [v2.7.0] - 2026-12-21
+
+### Critical Fixes
+- **Portal-Rendered `<SelectDropdown />` — Zero Clipping Behind Cards (`SelectDropdown.tsx`):** Rebuilt `<SelectDropdown>` to render its menu via `ReactDOM.createPortal(..., document.body)` with `position: fixed`, `zIndex: 9999`, automatic upward flipping near viewport edges, viewport-width clamping, and live scroll/resize repositioning so no parent `overflow-hidden` card or modal can ever clip or bury a dropdown again.
+- **Root-Cause Fix for `yt-dlp` Stuck on "Action Needed" / "Setup needed" (`binaries.ts`, `main.ts`, `preload.ts`, `updater.ts`):**
+  - Fixed Windows PyInstaller cold-start probe timeouts (where `yt-dlp.exe --version` took ~20s on first run and got killed by the old 5s timeout): raised probe timeout to `30s` with `windowsHide: true` and added persistent version caching (`yt-dlp.meta.json`, keyed by path + file size + `mtimeMs`) so subsequent checks resolve in `< 2ms`.
+  - Fixed 0-byte stalled GitHub CDN downloads over broken IPv6 routes by upgrading the binary downloader (`downloadFileWithRetry`) and app updater (`streamDownload`) to prefer IPv4 (`family: 4`) with 3 retry attempts, a 30s rolling inactivity timeout, automatic cleanup of stale 0-byte `.download`/`.part` files, and live `binary_download` `%`/MB progress events.
+  - Added automatic WinGet, Scoop, and Chocolatey install detection, structured `BinaryDiagnostic[]` problem reporting, plus **`Locate yt-dlp.exe`** manual import (`binaries:locateYtDlp`) and **`Open Bin Folder`** (`binaries:openBinFolder`).
+
+### Settings Categorization & Clearer Engine Indicators
+- **Categorized Settings Panel (`SettingsPage.tsx`):**
+  - Replaced floating pill tabs with crisp horizontal underline tabs: **Appearance**, **Clipping & AI**, **Automation & Storage**, and **System & Binaries** (with live issue-count badge).
+  - Made header controls context-aware: removed the misleading **`Save Changes`** button from **System & Binaries** (now shows **`Re-Scan`** and **`Install / Update yt-dlp`**) and **Appearance** (applies live with `"Changes apply immediately"`), keeping **`Save Changes`** strictly on form-based customization tabs (**Clipping & AI** and **Automation & Storage**).
+  - Replaced the unbalanced 7-card binary grid with structured divided rows split cleanly into **Core Pipeline Tools (Required)** and **Optional AI & GPU Acceleration**, paired with an actionable **Issues Detected** diagnostic card, live download progress bar, inline error recovery banner, and per-row **`Locate .exe`** / **`Install`** / **`Update`** buttons.
+- **Actionable Engine Status (`Sidebar.tsx`, `BottomDock.tsx`, `App.tsx`):** Sidebar and Bottom Dock now display exact engine status (`yt-dlp missing`, `JS runtime needed`, `Installing 48%`, or `Engine ready`) and click straight into **Settings → System & Binaries**.
+
+### Desktop UI Geometry Refinement (Reduced Pill / Bubble Overuse)
+- **Unified Segmented Controls & Rectangular Buttons (`index.css`, `AnalyticsMonitor.tsx`, `ClipStudio.tsx`, `AccountsHub.tsx`, `SchedulerCalendar.tsx`, `IngestWatchlist.tsx`, `UpdatesPage.tsx`):**
+  - Replaced pervasive pill-shaped `.cf-bubble` action buttons, trim steppers, modal buttons, and rounded-full search fields with crisp desktop `rounded-lg` buttons (`.cf-btn-*`, `.cf-btn-danger`) and unified `.cf-seg-track` segmented tracks across Analytics, Clip Studio, Social Accounts, Scheduler, Ingest, and Updates.
+  - Reserved pill chips strictly for interactive hashtags (`HashtagEditor`) and compact inline status/outlier badges.
+
 ## [v2.6.0] - 2026-12-21
 
 ### Analytics Monitor Overhaul

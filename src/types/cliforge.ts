@@ -267,10 +267,21 @@ export interface AppSettings {
   outputDirectory: string;
 }
 
+export interface BinaryDiagnostic {
+  id: 'ytdlp' | 'jsruntime' | 'ffmpeg' | 'ffprobe';
+  severity: 'error' | 'warn';
+  title: string;
+  detail: string;
+  fixAction: 'install_ytdlp' | 'install_deno' | 'rescan';
+  fixLabel: string;
+}
+
 export interface BinaryStatus {
   ytDlpInstalled: boolean;
   ytDlpVersion: string | null;
   ytDlpPath: string;
+  ytDlpSource: 'managed' | 'system' | 'missing';
+  ytDlpNote: string | null;
   jsRuntimeInstalled: boolean;
   jsRuntimeName: 'deno' | 'node' | 'bun' | null;
   jsRuntimeVersion: string | null;
@@ -283,6 +294,7 @@ export interface BinaryStatus {
   pythonVersion: string | null;
   clipsAiInstalled: boolean;
   hasNvidiaGpu: boolean;
+  issues: BinaryDiagnostic[];
 }
 
 export interface ReleaseAsset {
@@ -314,7 +326,7 @@ export interface UpdateCheckResult {
 }
 
 export interface PipelineEvent {
-  type: 'source_update' | 'clip_update' | 'post_update' | 'analytics_update' | 'update_download' | 'log';
+  type: 'source_update' | 'clip_update' | 'post_update' | 'analytics_update' | 'update_download' | 'binary_download' | 'log';
   id?: string;
   message?: string;
   level?: 'info' | 'success' | 'warn' | 'error';

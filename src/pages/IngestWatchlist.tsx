@@ -503,7 +503,7 @@ export const IngestWatchlist: React.FC<IngestWatchlistProps> = ({
                           <button
                             type="button"
                             onClick={() => onCreateManualCutForSource(src.id)}
-                            className="cf-bubble h-8 px-3 text-xs"
+                            className="cf-btn-secondary h-8 px-3 rounded-lg text-xs flex items-center gap-1.5 cursor-pointer"
                             title="Create a custom manual clip from this video"
                           >
                             <Scissors className="w-3.5 h-3.5" />

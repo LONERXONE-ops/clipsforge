@@ -464,7 +464,7 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                   key={pf}
                   type="button"
                   onClick={() => openConnector(pf)}
-                  className="cf-bubble h-8 px-3 text-[11px]"
+                  className="cf-btn-secondary h-8 px-3 rounded-lg text-[11px] flex items-center gap-1.5 cursor-pointer"
                 >
                   <PlatformIcon platform={pf} className="w-3.5 h-3.5" />
                   <span className="capitalize">+ {pf === 'x' ? 'X' : pf}</span>
@@ -496,7 +496,7 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                 <button
                   type="button"
                   onClick={() => openConnector('youtube', 'direct_oauth')}
-                  className="cf-bubble-active h-10 px-5 text-xs"
+                  className="cf-btn-primary h-10 px-5 rounded-lg text-xs flex items-center gap-2 cursor-pointer"
                 >
                   <PlatformIcon platform="youtube" className="w-4 h-4" />
                   <span>Connect YouTube (Free Auto-Upload)</span>
@@ -504,7 +504,7 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                 <button
                   type="button"
                   onClick={() => openConnector('tiktok', 'quick_studio')}
-                  className="cf-bubble h-10 px-4 text-xs"
+                  className="cf-btn-secondary h-10 px-4 rounded-lg text-xs flex items-center gap-2 cursor-pointer"
                 >
                   <PlatformIcon platform="tiktok" className="w-4 h-4" />
                   <span>Connect TikTok</span>
@@ -512,7 +512,7 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                 <button
                   type="button"
                   onClick={() => openConnector('x', 'quick_studio')}
-                  className="cf-bubble h-10 px-4 text-xs"
+                  className="cf-btn-secondary h-10 px-4 rounded-lg text-xs flex items-center gap-2 cursor-pointer"
                 >
                   <PlatformIcon platform="x" className="w-3.5 h-3.5" />
                   <span>Connect X</span>
@@ -567,7 +567,7 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                                 setRefreshingId(null);
                               }
                             }}
-                            className="h-8 w-8 rounded-full bg-[var(--cf-surface-2)] border border-[var(--cf-border)] flex items-center justify-center text-[var(--cf-text-muted)] hover:text-white hover:border-[var(--cf-border-strong)] cursor-pointer transition-colors"
+                            className="h-8 w-8 rounded-lg bg-[var(--cf-surface)] border border-[var(--cf-border)] flex items-center justify-center text-[var(--cf-text-muted)] hover:text-[var(--cf-text)] hover:border-[var(--cf-border-strong)] cursor-pointer transition-colors"
                             title="Refresh channel PFP, subscribers, views & uploaded videos"
                           >
                             <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-[#2563eb]' : ''}`} />
@@ -575,7 +575,7 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                           <button
                             type="button"
                             onClick={() => setConfirmDisconnect(acc)}
-                            className="h-8 w-8 rounded-full bg-[var(--cf-surface-2)] border border-[var(--cf-border)] flex items-center justify-center text-[var(--cf-text-muted)] hover:bg-[#dc2626] hover:border-[#dc2626] hover:text-white cursor-pointer transition-colors"
+                            className="h-8 w-8 rounded-lg bg-[var(--cf-surface)] border border-[var(--cf-border)] flex items-center justify-center text-[var(--cf-text-muted)] hover:bg-[#dc2626] hover:border-[#dc2626] hover:text-white cursor-pointer transition-colors"
                             title="Disconnect account"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -637,7 +637,7 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                         <button
                           type="button"
                           onClick={() => void window.cliforge.shell.openExternal(channelUrl)}
-                          className="cf-bubble h-7 px-2.5 text-[11px]"
+                          className="cf-btn-secondary h-8 px-2.5 rounded-lg text-[11px] flex items-center gap-1.5 cursor-pointer"
                         >
                           <Globe className="w-3 h-3" />
                           <span>Channel</span>
@@ -650,7 +650,7 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                         <button
                           type="button"
                           onClick={() => openConnector(acc.platform as ConnectPlatform, 'direct_oauth')}
-                          className="cf-bubble-active h-7 px-3 text-[11px]"
+                          className="cf-btn-primary h-8 px-3 rounded-lg text-[11px] flex items-center gap-1.5 cursor-pointer"
                         >
                           <KeyRound className="w-3 h-3" />
                           <span>Enable Auto-Upload</span>
@@ -665,7 +665,7 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                               setPostizError(cleanErrorMessage(err));
                             }
                           }}
-                          className="cf-bubble h-7 px-2.5 text-[11px]"
+                          className="cf-btn-secondary h-8 px-2.5 rounded-lg text-[11px] flex items-center gap-1.5 cursor-pointer"
                         >
                           <span>Studio</span>
                           <ExternalLink className="w-3 h-3" />
@@ -678,7 +678,7 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
 
               {/* Add Another Account Semantic Placeholder Card */}
               <div className="rounded-2xl bg-[var(--cf-surface-2)] border border-dashed border-[var(--cf-border-strong)] p-5 flex flex-col items-center justify-center text-center gap-4 min-h-[240px]">
-                <span className="w-11 h-11 rounded-2xl bg-[#172554] border border-[#1d4ed8] text-white flex items-center justify-center">
+                <span className="w-11 h-11 rounded-xl bg-[#172554] border border-[#1d4ed8] text-white flex items-center justify-center">
                   <Plus className="w-5 h-5" />
                 </span>
                 <div>
@@ -693,7 +693,7 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                       key={pf}
                       type="button"
                       onClick={() => openConnector(pf)}
-                      className="cf-bubble h-8 px-3 text-[11px]"
+                      className="cf-btn-secondary h-8 px-3 rounded-lg text-[11px] flex items-center gap-1.5 cursor-pointer"
                     >
                       <PlatformIcon platform={pf} className="w-3.5 h-3.5" />
                       <span className="capitalize">{pf === 'x' ? 'X' : pf}</span>
@@ -884,35 +884,39 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
               <button
                 type="button"
                 onClick={() => setModalPlatform(null)}
-                className="h-8 w-8 rounded-full bg-[var(--cf-surface-2)] border border-[var(--cf-border)] flex items-center justify-center text-[var(--cf-text-muted)] hover:text-white cursor-pointer"
+                className="h-8 w-8 rounded-lg bg-[#121622] border border-[#232b40] flex items-center justify-center text-[#9ca3af] hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Bubble Method Switcher */}
-            <div className="px-6 pt-4 pb-3 border-b border-[var(--cf-border)] bg-[var(--cf-surface)] flex flex-wrap items-center gap-2 shrink-0">
-              {(
-                [
-                  ['direct_oauth', 'OAuth Auto-Post', ShieldCheck],
-                  ['quick_studio', 'Instant (No Keys)', Globe],
-                  ['postiz', 'Postiz Bridge', PlugZap],
-                ] as Array<[ModalTab, string, React.FC<{ className?: string }>]>
-              ).map(([tabId, label, Icon]) => (
-                <button
-                  key={tabId}
-                  type="button"
-                  onClick={() => {
-                    setModalTab(tabId);
-                    setModalError(null);
-                    setOpenStepIdx(0);
-                  }}
-                  className={modalTab === tabId ? 'cf-bubble-active h-9 px-4 text-xs' : 'cf-bubble h-9 px-4 text-xs'}
-                >
-                  <Icon className="w-3.5 h-3.5 shrink-0" />
-                  <span>{label}</span>
-                </button>
-              ))}
+            {/* Segmented Method Switcher */}
+            <div className="px-6 py-3 border-b border-[var(--cf-border)] bg-[var(--cf-surface)] shrink-0">
+              <div className="cf-seg-track w-full">
+                {(
+                  [
+                    ['direct_oauth', 'OAuth Auto-Post', ShieldCheck],
+                    ['quick_studio', 'Instant (No Keys)', Globe],
+                    ['postiz', 'Postiz Bridge', PlugZap],
+                  ] as Array<[ModalTab, string, React.FC<{ className?: string }>]>
+                ).map(([tabId, label, Icon]) => (
+                  <button
+                    key={tabId}
+                    type="button"
+                    onClick={() => {
+                      setModalTab(tabId);
+                      setModalError(null);
+                      setOpenStepIdx(0);
+                    }}
+                    className={`flex-1 ${
+                      modalTab === tabId ? 'cf-seg-item-active h-8 px-3 text-xs' : 'cf-seg-item h-8 px-3 text-xs'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="p-6 space-y-5 overflow-y-auto">
@@ -992,7 +996,7 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                             setCopied(true);
                             setTimeout(() => setCopied(false), 1600);
                           }}
-                          className="cf-bubble-active h-7 px-3 text-[11px] shrink-0"
+                          className="cf-btn-primary h-7 px-3 rounded-lg text-[11px] flex items-center gap-1.5 shrink-0 cursor-pointer"
                         >
                           {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                           <span>{copied ? 'Copied' : 'Copy URI'}</span>
@@ -1180,7 +1184,7 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                 <button
                   type="button"
                   onClick={() => setConfirmDisconnect(null)}
-                  className="cf-bubble h-9 px-4 text-xs"
+                  className="cf-btn-secondary h-9 px-4 rounded-lg text-xs cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -1191,7 +1195,7 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                     setConfirmDisconnect(null);
                     await onDeleteAccount(id);
                   }}
-                  className="cf-bubble-danger h-9 px-4 text-xs"
+                  className="cf-btn-danger h-9 px-4 rounded-lg text-xs flex items-center gap-1.5 cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>Disconnect</span>

@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from 'lucide-react';
 
 export interface DropdownOption<T extends string = string> {
@@ -17,6 +18,14 @@ interface SelectDropdownProps<T extends string = string> {
   disabled?: boolean;
 }
 
+interface MenuPos {
+  top?: number;
+  bottom?: number;
+  left: number;
+  width: number;
+  maxHeight: number;
+}
+
 export function SelectDropdown<T extends string = string>({
   value,
   options,
@@ -27,34 +36,81 @@ export function SelectDropdown<T extends string = string>({
   disabled = false,
 }: SelectDropdownProps<T>) {
   const [open, setOpen] = useState(false);
-  const [openUp, setOpenUp] = useState(false);
+  const [pos, setPos] = useState<MenuPos | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   const selected = options.find((o) => o.value === value);
 
+  const computePosition = useCallback(() => {
+    if (!triggerRef.current) return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    const minWidth = Math.max(rect.width, 210);
+    const width = Math.min(minWidth, window.innerWidth - 24);
+    const left = Math.max(12, Math.min(rect.left, window.innerWidth - width - 12));
+
+    const spaceBelow = window.innerHeight - rect.bottom - 12;
+    const spaceAbove = rect.top - 12;
+    const estimatedHeight = Math.min(264, options.length * 52 + 16);
+    const shouldOpenUp = spaceBelow < Math.min(estimatedHeight, 180) && spaceAbove > spaceBelow;
+
+    if (shouldOpenUp) {
+      setPos({
+        bottom: window.innerHeight - rect.top + 6,
+        left,
+        width,
+        maxHeight: Math.max(120, Math.min(264, spaceAbove)),
+      });
+    } else {
+      setPos({
+        top: rect.bottom + 6,
+        left,
+        width,
+        maxHeight: Math.max(120, Math.min(264, spaceBelow)),
+      });
+    }
+  }, [options.length]);
+
+  useLayoutEffect(() => {
+    if (open) computePosition();
+  }, [open, computePosition]);
+
   useEffect(() => {
-    const onDocClick = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
+    if (!open) return;
+
+    const onDocMouseDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (rootRef.current?.contains(target)) return;
+      if (menuRef.current?.contains(target)) return;
+      setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
     };
-    window.addEventListener('mousedown', onDocClick);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('mousedown', onDocClick);
-      window.removeEventListener('keydown', onKey);
+    const onScrollOrResize = (e: Event) => {
+      // Allow scrolling inside the dropdown list itself without closing it
+      if (e.type === 'scroll' && menuRef.current && e.target instanceof Node && menuRef.current.contains(e.target)) {
+        return;
+      }
+      computePosition();
     };
-  }, []);
+
+    window.addEventListener('mousedown', onDocMouseDown);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onScrollOrResize);
+    window.addEventListener('scroll', onScrollOrResize, true);
+    return () => {
+      window.removeEventListener('mousedown', onDocMouseDown);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onScrollOrResize);
+      window.removeEventListener('scroll', onScrollOrResize, true);
+    };
+  }, [open, computePosition]);
 
   const toggleOpen = () => {
     if (disabled) return;
-    if (!open && rootRef.current) {
-      const rect = rootRef.current.getBoundingClientRect();
-      setOpenUp(window.innerHeight - rect.bottom < 240);
-    }
+    if (!open) computePosition();
     setOpen((v) => !v);
   };
 
@@ -64,12 +120,13 @@ export function SelectDropdown<T extends string = string>({
         <div className="text-xs font-medium text-[var(--cf-text-muted)] mb-1.5">{label}</div>
       )}
       <button
+        ref={triggerRef}
         type="button"
         disabled={disabled}
         onClick={toggleOpen}
         aria-haspopup="listbox"
         aria-expanded={open}
-        className={`cf-input w-full h-10 px-3.5 rounded-xl text-xs font-medium flex items-center justify-between gap-2.5 text-left cursor-pointer transition-colors ${
+        className={`cf-input w-full h-10 px-3.5 rounded-lg text-xs font-medium flex items-center justify-between gap-2.5 text-left cursor-pointer transition-colors ${
           open ? 'border-[#1d4ed8]' : 'hover:border-[var(--cf-border-strong)]'
         } ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
       >
@@ -83,49 +140,60 @@ export function SelectDropdown<T extends string = string>({
         />
       </button>
 
-      {open && (
-        <div
-          role="listbox"
-          className={`animate-cf-dropdown absolute left-0 right-0 z-50 min-w-[210px] rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] p-1.5 shadow-2xl max-h-64 overflow-y-auto ${
-            openUp ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
-          }`}
-        >
-          {options.map((opt) => {
-            const isActive = opt.value === value;
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                role="option"
-                aria-selected={isActive}
-                onClick={() => {
-                  onChange(opt.value);
-                  setOpen(false);
-                }}
-                className={`w-full px-3 py-2 rounded-lg text-left flex items-start justify-between gap-3 transition-colors cursor-pointer ${
-                  isActive
-                    ? 'bg-[#172554] text-white'
-                    : 'text-[var(--cf-text)] hover:bg-[var(--cf-surface-hover)]'
-                }`}
-              >
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold leading-snug">{opt.label}</div>
-                  {opt.description && (
-                    <div
-                      className={`text-[11px] mt-0.5 leading-snug ${
-                        isActive ? 'text-[#bfdbfe]' : 'text-[var(--cf-text-muted)]'
-                      }`}
-                    >
-                      {opt.description}
-                    </div>
-                  )}
-                </div>
-                {isActive && <Check className="w-3.5 h-3.5 shrink-0 mt-0.5 text-white" />}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {open &&
+        pos &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="listbox"
+            style={{
+              position: 'fixed',
+              top: pos.top,
+              bottom: pos.bottom,
+              left: pos.left,
+              width: pos.width,
+              maxHeight: pos.maxHeight,
+              zIndex: 9999,
+            }}
+            className="animate-cf-dropdown rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] p-1.5 shadow-2xl overflow-y-auto"
+          >
+            {options.map((opt) => {
+              const isActive = opt.value === value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="option"
+                  aria-selected={isActive}
+                  onClick={() => {
+                    onChange(opt.value);
+                    setOpen(false);
+                  }}
+                  className={`w-full px-3 py-2 rounded-lg text-left flex items-start justify-between gap-3 transition-colors cursor-pointer ${
+                    isActive
+                      ? 'bg-[#172554] text-white'
+                      : 'text-[var(--cf-text)] hover:bg-[var(--cf-surface-hover)]'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold leading-snug">{opt.label}</div>
+                    {opt.description && (
+                      <div
+                        className={`text-[11px] mt-0.5 leading-snug ${
+                          isActive ? 'text-[#bfdbfe]' : 'text-[var(--cf-text-muted)]'
+                        }`}
+                      >
+                        {opt.description}
+                      </div>
+                    )}
+                  </div>
+                  {isActive && <Check className="w-3.5 h-3.5 shrink-0 mt-0.5 text-white" />}
+                </button>
+              );
+            })}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
@@ -203,11 +271,11 @@ export const StatusBadge: React.FC<{
   const s = styles[tone];
   return (
     <span
-      className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-lg border text-[11px] font-semibold leading-none whitespace-nowrap ${s.wrap} ${className}`}
+      className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-md border text-[11px] font-semibold leading-none whitespace-nowrap ${s.wrap} ${className}`}
     >
-      <span className="relative flex h-2 w-2 shrink-0">
+      <span className="relative flex h-1.5 w-1.5 shrink-0">
         {pulse && <span className={`cf-live-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${s.dot}`} />}
-        <span className={`relative inline-flex rounded-full h-2 w-2 ${s.dot}`} />
+        <span className={`relative inline-flex rounded-full h-1.5 w-1.5 ${s.dot}`} />
       </span>
       <span>{label}</span>
     </span>

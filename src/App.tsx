@@ -12,7 +12,7 @@ import { SchedulerCalendar } from './pages/SchedulerCalendar';
 import { AccountsHub } from './pages/AccountsHub';
 import { AnalyticsMonitor } from './pages/AnalyticsMonitor';
 import { UpdatesPage } from './pages/UpdatesPage';
-import { SettingsPage } from './pages/SettingsPage';
+import { SettingsPage, type SettingsSection } from './pages/SettingsPage';
 import { cleanErrorMessage } from './utils/errors';
 import type {
   AnalyticsOverview,
@@ -43,6 +43,9 @@ export default function App() {
   const [syncing, setSyncing] = useState(false);
   const [installingYtDlp, setInstallingYtDlp] = useState(false);
   const [installingDeno, setInstallingDeno] = useState(false);
+  const [binaryDownloadProgress, setBinaryDownloadProgress] = useState<{ id: string; pct: number; message: string } | null>(null);
+  const [binaryError, setBinaryError] = useState<string | null>(null);
+  const [settingsInitialSection, setSettingsInitialSection] = useState<SettingsSection | null>(null);
   const [analyticsTick, setAnalyticsTick] = useState(0);
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
   const [checkingUpdates, setCheckingUpdates] = useState(false);
@@ -148,6 +151,13 @@ export default function App() {
       }
       if (ev.type === 'update_download' && typeof ev.progress === 'number') {
         setUpdateDownloadPct(ev.progress);
+      }
+      if (ev.type === 'binary_download' && typeof ev.progress === 'number') {
+        setBinaryDownloadProgress({
+          id: ev.id || 'ytdlp',
+          pct: ev.progress,
+          message: ev.message || `Downloading... ${ev.progress}%`,
+        });
       }
       if (ev.type === 'source_update') {
         void window.cliforge.sources.list().then(setSources);
@@ -289,21 +299,36 @@ export default function App() {
     }
   };
 
+  const handleOpenBinaries = useCallback(() => {
+    setSettingsInitialSection('binaries');
+    setActiveTab('settings');
+  }, []);
+
   const handleInstallYtDlp = async () => {
     setInstallingYtDlp(true);
+    setBinaryError(null);
+    setBinaryDownloadProgress({ id: 'ytdlp', pct: 0, message: 'Connecting to GitHub Releases for yt-dlp...' });
     try {
       const status = await window.cliforge.binaries.installYtDlp();
       setBinaries(status);
-      pushToast(`yt-dlp ${status.ytDlpVersion || ''} installed`, { tone: 'success' });
+      pushToast(`yt-dlp ${status.ytDlpVersion || ''} ready`, {
+        detail: status.ytDlpPath,
+        tone: 'success',
+      });
     } catch (err) {
-      pushToast('yt-dlp install failed', { detail: cleanErrorMessage(err), tone: 'error' });
+      const msg = cleanErrorMessage(err);
+      setBinaryError(msg);
+      pushToast('yt-dlp install failed', { detail: msg, tone: 'error' });
     } finally {
       setInstallingYtDlp(false);
+      setBinaryDownloadProgress(null);
     }
   };
 
   const handleInstallDeno = async () => {
     setInstallingDeno(true);
+    setBinaryError(null);
+    setBinaryDownloadProgress({ id: 'deno', pct: 0, message: 'Downloading Deno JS runtime...' });
     try {
       const status = await window.cliforge.binaries.installDeno();
       setBinaries(status);
@@ -312,9 +337,27 @@ export default function App() {
         tone: 'success',
       });
     } catch (err) {
-      pushToast('Deno install failed', { detail: cleanErrorMessage(err), tone: 'error' });
+      const msg = cleanErrorMessage(err);
+      setBinaryError(msg);
+      pushToast('Deno install failed', { detail: msg, tone: 'error' });
     } finally {
       setInstallingDeno(false);
+      setBinaryDownloadProgress(null);
+    }
+  };
+
+  const handleLocateYtDlp = async () => {
+    setBinaryError(null);
+    try {
+      const status = await window.cliforge.binaries.locateYtDlp();
+      if (status) {
+        setBinaries(status);
+        pushToast(`Imported yt-dlp ${status.ytDlpVersion || ''}`, { tone: 'success' });
+      }
+    } catch (err) {
+      const msg = cleanErrorMessage(err);
+      setBinaryError(msg);
+      pushToast('Could not import yt-dlp.exe', { detail: msg, tone: 'error' });
     }
   };
 
@@ -342,6 +385,7 @@ export default function App() {
       <Sidebar
         activeTab={activeTab}
         onSelect={setActiveTab}
+        onOpenBinaries={handleOpenBinaries}
         sidebarMode={settings?.sidebarMode ?? 'expanded'}
         onToggleSidebarMode={() =>
           void handleSaveSettings({
@@ -356,8 +400,9 @@ export default function App() {
           accounts: accounts.length,
         }}
         binaries={binaries}
+        binaryDownloadPct={binaryDownloadProgress?.pct ?? null}
         updateAvailable={Boolean(updateInfo?.updateAvailable)}
-        currentVersion={updateInfo?.currentVersion ?? '2.6.0'}
+        currentVersion={updateInfo?.currentVersion ?? '2.7.0'}
       />
 
       {/* Inset Rounded Solid Main Canvas */}
@@ -715,6 +760,8 @@ export default function App() {
               <SettingsPage
                 settings={settings}
                 binaries={binaries}
+                initialSection={settingsInitialSection}
+                onConsumeInitialSection={() => setSettingsInitialSection(null)}
                 onSaveSettings={(patch) => handleSaveSettings(patch, true)}
                 onSaveSecrets={async (payload) => {
                   const st = await window.cliforge.settings.saveSecrets(payload);
@@ -723,12 +770,20 @@ export default function App() {
                 }}
                 onInstallYtDlp={handleInstallYtDlp}
                 onInstallDeno={handleInstallDeno}
+                onLocateYtDlp={handleLocateYtDlp}
                 onRefreshBinaries={async () => {
-                  setBinaries(await window.cliforge.binaries.status());
-                  pushToast('Re-scanned local binaries', { tone: 'info' });
+                  const fresh = await window.cliforge.binaries.status();
+                  setBinaries(fresh);
+                  pushToast(
+                    fresh.issues.length === 0 ? 'All core binaries verified' : `Scan complete (${fresh.issues.length} issue found)`,
+                    { tone: fresh.issues.length === 0 ? 'success' : 'info' },
+                  );
                 }}
                 installingYtDlp={installingYtDlp}
                 installingDeno={installingDeno}
+                binaryDownloadProgress={binaryDownloadProgress}
+                binaryError={binaryError}
+                onDismissBinaryError={() => setBinaryError(null)}
               />
             )}
           </main>
@@ -740,12 +795,14 @@ export default function App() {
               clips={clips}
               posts={posts}
               binaries={binaries}
+              binaryDownloadProgress={binaryDownloadProgress}
               clipEngine={settings?.clipEngine ?? 'local_fast'}
               autopilotEnabled={settings?.autopilotEnabled ?? true}
               onToggleAutopilot={() =>
                 handleSaveSettings({ autopilotEnabled: !(settings?.autopilotEnabled ?? true) }, false)
               }
               onNavigate={setActiveTab}
+              onOpenBinaries={handleOpenBinaries}
             />
           )}
         </div>

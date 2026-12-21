@@ -31,7 +31,7 @@ export class AppUpdaterService {
   }
 
   getCurrentVersion(): string {
-    return app.getVersion() || '2.6.0';
+    return app.getVersion() || '2.7.0';
   }
 
   async checkForUpdates(): Promise<UpdateCheckResult> {
@@ -183,7 +183,10 @@ export class AppUpdaterService {
         }
       };
 
-      const req = https.get(url, { headers: { 'User-Agent': `Cliforge/${this.getCurrentVersion()}` } }, (res) => {
+      const req = https.get(
+        url,
+        { headers: { 'User-Agent': `Cliforge/${this.getCurrentVersion()}` }, family: 4 },
+        (res) => {
         if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
           res.resume();
           const nextUrl = new URL(res.headers.location, url).toString();

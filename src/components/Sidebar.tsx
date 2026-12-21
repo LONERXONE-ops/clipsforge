@@ -28,6 +28,7 @@ export type NavTab =
 interface SidebarProps {
   activeTab: NavTab;
   onSelect: (tab: NavTab) => void;
+  onOpenBinaries: () => void;
   sidebarMode: SidebarMode;
   onToggleSidebarMode: () => void;
   onOpenCommandPalette: () => void;
@@ -38,6 +39,7 @@ interface SidebarProps {
     accounts: number;
   };
   binaries: BinaryStatus | null;
+  binaryDownloadPct: number | null;
   updateAvailable: boolean;
   currentVersion: string;
 }
@@ -77,11 +79,13 @@ interface HoverTooltip {
 export const Sidebar: React.FC<SidebarProps> = ({
   activeTab,
   onSelect,
+  onOpenBinaries,
   sidebarMode,
   onToggleSidebarMode,
   onOpenCommandPalette,
   counts,
   binaries,
+  binaryDownloadPct,
   updateAvailable,
   currentVersion,
 }) => {
@@ -96,13 +100,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const hideTooltip = () => setTooltip(null);
 
-  const engineReady = Boolean(binaries?.ffmpegInstalled && binaries?.ytDlpInstalled);
+  const engineReady = Boolean(binaries && binaries.ffmpegInstalled && binaries.ytDlpInstalled);
   const engineStateLabel =
-    counts.activeJobs > 0
-      ? `${counts.activeJobs} active ${counts.activeJobs === 1 ? 'job' : 'jobs'}`
-      : engineReady
-        ? 'Engine ready'
-        : 'Setup needed';
+    binaryDownloadPct !== null
+      ? `Installing ${binaryDownloadPct}%`
+      : counts.activeJobs > 0
+        ? `${counts.activeJobs} active ${counts.activeJobs === 1 ? 'job' : 'jobs'}`
+        : !binaries
+          ? 'Checking engine...'
+          : !binaries.ytDlpInstalled
+            ? 'yt-dlp missing'
+            : !binaries.ffmpegInstalled
+              ? 'FFmpeg missing'
+              : !binaries.jsRuntimeInstalled
+                ? 'JS runtime needed'
+                : 'Engine ready';
 
   const renderSectionHeader = (title: string) => (
     <div className="relative h-6 flex items-center select-none">
@@ -317,7 +329,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           type="button"
           onClick={() => {
             hideTooltip();
-            onSelect(counts.activeJobs > 0 ? 'ingest' : 'settings');
+            if (counts.activeJobs > 0) onSelect('ingest');
+            else onOpenBinaries();
           }}
           onMouseEnter={(e) =>
             showTooltip(e, {
@@ -326,10 +339,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
             })
           }
           onMouseLeave={hideTooltip}
-          className="w-full h-9 rounded-xl bg-[#090b10] border border-[#161b29] hover:border-[#2b354d] flex items-center overflow-hidden transition-colors cursor-pointer mb-1.5"
+          className="w-full h-9 rounded-lg bg-[#090b10] border border-[#161b29] hover:border-[#2b354d] flex items-center overflow-hidden transition-colors cursor-pointer mb-1.5"
         >
           <span className="w-11 h-9 shrink-0 flex items-center justify-center">
-            {counts.activeJobs > 0 ? (
+            {counts.activeJobs > 0 || binaryDownloadPct !== null || !binaries ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin text-[#3b82f6]" />
             ) : (
               <span className="relative flex h-2 w-2">

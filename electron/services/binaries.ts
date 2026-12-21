@@ -3,7 +3,7 @@ import path from 'node:path';
 import https from 'node:https';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import type { BinaryStatus } from '../../src/types/cliforge';
+import type { BinaryDiagnostic, BinaryStatus } from '../../src/types/cliforge';
 
 const execFileAsync = promisify(execFile);
 
@@ -17,12 +17,49 @@ export interface DetectedJsRuntime {
   version: string | null;
 }
 
+interface YtDlpMetaCache {
+  path: string;
+  size: number;
+  mtimeMs: number;
+  version: string;
+}
+
+export interface DownloadProgressInfo {
+  pct: number;
+  receivedBytes: number;
+  totalBytes: number;
+}
+
 export class BinaryManager {
   private binDir: string;
+  private metaPath: string;
+  private customYtDlpPath: string | null = null;
 
   constructor(userDataDir: string) {
     this.binDir = path.join(userDataDir, 'bin');
+    this.metaPath = path.join(this.binDir, 'yt-dlp.meta.json');
     fs.mkdirSync(this.binDir, { recursive: true });
+    this.cleanupStaleDownloads();
+  }
+
+  private cleanupStaleDownloads(): void {
+    try {
+      for (const name of fs.readdirSync(this.binDir)) {
+        if (name.endsWith('.download') || name.endsWith('.part')) {
+          const full = path.join(this.binDir, name);
+          const st = fs.statSync(full);
+          if (st.size === 0 || Date.now() - st.mtimeMs > 10 * 60_000) {
+            fs.unlinkSync(full);
+          }
+        }
+      }
+    } catch {
+      /* non-fatal */
+    }
+  }
+
+  getBinDir(): string {
+    return this.binDir;
   }
 
   getFfmpegPath(): string {
@@ -55,24 +92,155 @@ export class BinaryManager {
     return path.join(this.binDir, process.platform === 'win32' ? 'deno.exe' : 'deno');
   }
 
-  async resolveYtDlpPath(): Promise<string | null> {
-    const managed = this.getManagedYtDlpPath();
-    if (fs.existsSync(managed)) return managed;
+  private readMetaCache(): YtDlpMetaCache | null {
     try {
-      const cmd = process.platform === 'win32' ? 'where' : 'which';
-      const { stdout } = await execFileAsync(cmd, ['yt-dlp'], { timeout: 3000 });
-      const first = stdout.trim().split(/\r?\n/)[0]?.trim();
-      if (first && fs.existsSync(first)) return first;
+      if (!fs.existsSync(this.metaPath)) return null;
+      const parsed = JSON.parse(fs.readFileSync(this.metaPath, 'utf8'));
+      if (parsed && typeof parsed.path === 'string' && typeof parsed.version === 'string') {
+        return parsed as YtDlpMetaCache;
+      }
     } catch {
-      /* not in PATH */
+      /* ignore corrupt cache */
     }
     return null;
   }
 
+  private writeMetaCache(entry: YtDlpMetaCache): void {
+    try {
+      fs.writeFileSync(this.metaPath, JSON.stringify(entry, null, 2), 'utf8');
+    } catch {
+      /* ignore */
+    }
+  }
+
+  private isValidExecutableFile(filePath: string, minBytes = 512_000): boolean {
+    try {
+      if (!filePath || !fs.existsSync(filePath)) return false;
+      const st = fs.statSync(filePath);
+      return st.isFile() && st.size >= minBytes;
+    } catch {
+      return false;
+    }
+  }
+
+  async resolveYtDlpWithSource(): Promise<{ path: string | null; source: 'managed' | 'system' | 'missing' }> {
+    // 1. Custom located executable if set
+    if (this.customYtDlpPath && this.isValidExecutableFile(this.customYtDlpPath, 64_000)) {
+      return { path: this.customYtDlpPath, source: 'system' };
+    }
+
+    // 2. Cliforge-managed binary inside AppData/cliforge/bin
+    const managed = this.getManagedYtDlpPath();
+    if (this.isValidExecutableFile(managed, 1_000_000)) {
+      return { path: managed, source: 'managed' };
+    }
+
+    // 3. System PATH
+    try {
+      const cmd = process.platform === 'win32' ? 'where' : 'which';
+      const { stdout } = await execFileAsync(cmd, ['yt-dlp'], { timeout: 3000, windowsHide: true });
+      const first = stdout.trim().split(/\r?\n/)[0]?.trim();
+      if (first && fs.existsSync(first)) {
+        return { path: first, source: 'system' };
+      }
+    } catch {
+      /* not in PATH */
+    }
+
+    // 4. Common Windows package manager locations (WinGet, Scoop, Chocolatey)
+    if (process.platform === 'win32') {
+      const common = [
+        path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'WinGet', 'Links', 'yt-dlp.exe'),
+        path.join(process.env.USERPROFILE || '', 'scoop', 'shims', 'yt-dlp.exe'),
+        'C:\\ProgramData\\chocolatey\\bin\\yt-dlp.exe',
+      ];
+      for (const candidate of common) {
+        if (candidate && fs.existsSync(candidate)) {
+          return { path: candidate, source: 'system' };
+        }
+      }
+    }
+
+    return { path: null, source: 'missing' };
+  }
+
+  async resolveYtDlpPath(): Promise<string | null> {
+    const res = await this.resolveYtDlpWithSource();
+    return res.path;
+  }
+
+  /**
+   * Imports a user-selected yt-dlp executable into Cliforge's managed bin directory
+   * so offline/firewalled users can supply yt-dlp.exe cleanly.
+   */
+  async importLocalYtDlp(sourceExePath: string): Promise<string> {
+    if (!sourceExePath || !fs.existsSync(sourceExePath)) {
+      throw new Error('Selected yt-dlp file does not exist.');
+    }
+    const stat = fs.statSync(sourceExePath);
+    if (!stat.isFile() || stat.size < 100_000) {
+      throw new Error('Selected file does not look like a valid yt-dlp binary.');
+    }
+    const dest = this.getManagedYtDlpPath();
+    if (path.resolve(sourceExePath) !== path.resolve(dest)) {
+      fs.copyFileSync(sourceExePath, dest);
+    }
+    if (process.platform !== 'win32') {
+      fs.chmodSync(dest, 0o755);
+    }
+    this.customYtDlpPath = null;
+    // Clear old cache so fresh probe runs cleanly
+    try {
+      if (fs.existsSync(this.metaPath)) fs.unlinkSync(this.metaPath);
+    } catch {
+      /* ignore */
+    }
+    return dest;
+  }
+
+  /**
+   * Probes yt-dlp version with caching (size + mtime) and a generous 30s timeout for Windows
+   * PyInstaller cold starts / Defender scans, so installed binaries never falsely show "Action Needed".
+   */
+  private async probeYtDlpVersion(binPath: string): Promise<{ version: string | null; note: string | null }> {
+    let stat: fs.Stats;
+    try {
+      stat = fs.statSync(binPath);
+    } catch {
+      return { version: null, note: 'Binary could not be read from disk.' };
+    }
+
+    const cached = this.readMetaCache();
+    if (cached && cached.path === binPath && cached.size === stat.size && cached.mtimeMs === stat.mtimeMs) {
+      return { version: cached.version, note: null };
+    }
+
+    try {
+      const { stdout } = await execFileAsync(binPath, ['--version'], { timeout: 30_000, windowsHide: true });
+      const ver = stdout.trim().split(/\r?\n/)[0]?.trim() || null;
+      if (ver) {
+        this.writeMetaCache({ path: binPath, size: stat.size, mtimeMs: stat.mtimeMs, version: ver });
+        return { version: ver, note: null };
+      }
+      return { version: 'Installed', note: null };
+    } catch (err: any) {
+      const msg = String(err?.message || '');
+      if (err?.killed || /timed out/i.test(msg)) {
+        // Binary exists on disk (>1MB) but Windows Defender / PyInstaller took >30s on cold probe
+        return {
+          version: 'Installed',
+          note: 'yt-dlp is installed on disk, but Windows security scanning slowed its version check.',
+        };
+      }
+      return {
+        version: null,
+        note: `yt-dlp binary could not execute (${msg.slice(0, 140)}). Try reinstalling yt-dlp.`,
+      };
+    }
+  }
+
   /**
    * Detects an installed JavaScript runtime (Deno, Node.js, or Bun) for yt-dlp's YouTube EJS solver.
-   * Modern yt-dlp only enables Deno by default; passing `--js-runtimes node:<path>` removes JS runtime warnings
-   * and restores full YouTube format extraction on machines with Node.js.
    */
   async detectJsRuntime(): Promise<DetectedJsRuntime> {
     const whichCmd = process.platform === 'win32' ? 'where' : 'which';
@@ -84,7 +252,7 @@ export class BinaryManager {
     ): Promise<DetectedJsRuntime | null> => {
       if (!exePath || !fs.existsSync(exePath)) return null;
       try {
-        const { stdout } = await execFileAsync(exePath, versionArgs, { timeout: 3500 });
+        const { stdout } = await execFileAsync(exePath, versionArgs, { timeout: 5000, windowsHide: true });
         const firstLine = stdout.trim().split(/\r?\n/)[0]?.trim() || '';
         const verMatch = firstLine.match(/v?(\d+\.\d+\.\d+)/);
         return {
@@ -111,7 +279,7 @@ export class BinaryManager {
 
     for (const item of searchOrder) {
       try {
-        const { stdout } = await execFileAsync(whichCmd, [item.cmd], { timeout: 3000 });
+        const { stdout } = await execFileAsync(whichCmd, [item.cmd], { timeout: 3500, windowsHide: true });
         const candidates = stdout
           .trim()
           .split(/\r?\n/)
@@ -126,7 +294,7 @@ export class BinaryManager {
       }
     }
 
-    // 3. Common Windows Node.js / Deno installation folders (in case PATH wasn't refreshed)
+    // 3. Common Windows installation folders
     if (process.platform === 'win32') {
       const commonPaths: Array<{ name: 'deno' | 'node'; exe: string; args: string[] }> = [
         { name: 'deno', exe: path.join(process.env.USERPROFILE || '', '.deno', 'bin', 'deno.exe'), args: ['--version'] },
@@ -150,14 +318,14 @@ export class BinaryManager {
     return [];
   }
 
-  async installDenoRuntime(onProgress?: (pct: number) => void): Promise<string> {
+  async installDenoRuntime(onProgress?: (info: DownloadProgressInfo) => void): Promise<string> {
     if (process.platform !== 'win32') {
       throw new Error('Automatic Deno installer currently targets Windows x64. Install Deno or Node.js from PATH.');
     }
     const zipPath = path.join(this.binDir, 'deno-win64.zip');
     const url = 'https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip';
 
-    await this.downloadFile(url, zipPath, onProgress);
+    await this.downloadFileWithRetry(url, zipPath, onProgress);
 
     try {
       await execFileAsync(
@@ -169,10 +337,14 @@ export class BinaryManager {
           '-Command',
           `Expand-Archive -LiteralPath '${zipPath.replace(/'/g, "''")}' -DestinationPath '${this.binDir.replace(/'/g, "''")}' -Force`,
         ],
-        { timeout: 60_000 },
+        { timeout: 60_000, windowsHide: true },
       );
     } finally {
-      if (fs.existsSync(zipPath)) fs.unlinkSync(zipPath);
+      try {
+        if (fs.existsSync(zipPath)) fs.unlinkSync(zipPath);
+      } catch {
+        /* ignore */
+      }
     }
 
     const denoExe = this.getManagedDenoPath();
@@ -199,7 +371,7 @@ export class BinaryManager {
         const { stdout } = await execFileAsync(
           cmd,
           [...prefixArgs, '-c', 'import sys; print(sys.executable); print(sys.version.split()[0])'],
-          { timeout: 4000 },
+          { timeout: 4000, windowsHide: true },
         );
         const lines = stdout.trim().split(/\r?\n/).map((s) => s.trim());
         const pyExe = lines[0] ?? '';
@@ -208,7 +380,7 @@ export class BinaryManager {
 
         let hasClipsAi = false;
         try {
-          await execFileAsync(pyExe, ['-c', 'import clipsai'], { timeout: 6000 });
+          await execFileAsync(pyExe, ['-c', 'import clipsai'], { timeout: 6000, windowsHide: true });
           hasClipsAi = true;
         } catch {
           hasClipsAi = false;
@@ -223,7 +395,7 @@ export class BinaryManager {
 
   async detectNvidiaGpu(): Promise<boolean> {
     try {
-      await execFileAsync('nvidia-smi', ['--query-gpu=name', '--format=csv,noheader'], { timeout: 3000 });
+      await execFileAsync('nvidia-smi', ['--query-gpu=name', '--format=csv,noheader'], { timeout: 3000, windowsHide: true });
       return true;
     } catch {
       return false;
@@ -233,16 +405,18 @@ export class BinaryManager {
   async getStatus(): Promise<BinaryStatus> {
     const ffmpegPath = this.getFfmpegPath();
     const ffprobePath = this.getFfprobePath();
-    const ytDlpResolved = await this.resolveYtDlpPath();
+    const resolvedYt = await this.resolveYtDlpWithSource();
 
     let ytDlpVersion: string | null = null;
-    if (ytDlpResolved) {
-      try {
-        const { stdout } = await execFileAsync(ytDlpResolved, ['--version'], { timeout: 5000 });
-        ytDlpVersion = stdout.trim();
-      } catch {
-        ytDlpVersion = null;
-      }
+    let ytDlpNote: string | null = null;
+    let ytDlpInstalled = false;
+
+    if (resolvedYt.path) {
+      const probe = await this.probeYtDlpVersion(resolvedYt.path);
+      ytDlpVersion = probe.version;
+      ytDlpNote = probe.note;
+      // Treat as installed if version succeeded OR the managed/system binary is valid on disk & only slowed by AV scan
+      ytDlpInstalled = Boolean(probe.version);
     }
 
     const [jsRt, py, hasNvidiaGpu] = await Promise.all([
@@ -251,26 +425,90 @@ export class BinaryManager {
       this.detectNvidiaGpu(),
     ]);
 
+    const ffmpegInstalled = fs.existsSync(ffmpegPath);
+    const ffprobeInstalled = fs.existsSync(ffprobePath);
+    const jsRuntimeInstalled = Boolean(jsRt.name && jsRt.path);
+
+    const issues: BinaryDiagnostic[] = [];
+    if (!ytDlpInstalled) {
+      issues.push({
+        id: 'ytdlp',
+        severity: 'error',
+        title: resolvedYt.path ? 'yt-dlp binary could not start' : 'yt-dlp is not installed yet',
+        detail:
+          ytDlpNote ||
+          'Cliforge uses yt-dlp to download YouTube & Twitch videos and sync public channel stats. Click Install yt-dlp or locate an existing yt-dlp.exe.',
+        fixAction: 'install_ytdlp',
+        fixLabel: 'Install yt-dlp',
+      });
+    } else if (ytDlpNote) {
+      issues.push({
+        id: 'ytdlp',
+        severity: 'warn',
+        title: 'yt-dlp startup was slowed by Windows scanning',
+        detail: ytDlpNote,
+        fixAction: 'rescan',
+        fixLabel: 'Re-Verify',
+      });
+    }
+
+    if (!jsRuntimeInstalled) {
+      issues.push({
+        id: 'jsruntime',
+        severity: 'warn',
+        title: 'JavaScript runtime missing for YouTube extraction',
+        detail:
+          'Modern yt-dlp needs Deno or Node.js to solve YouTube video formats reliably. Click Install Deno Runtime for automatic 1-click setup.',
+        fixAction: 'install_deno',
+        fixLabel: 'Install Deno',
+      });
+    }
+
+    if (!ffmpegInstalled) {
+      issues.push({
+        id: 'ffmpeg',
+        severity: 'error',
+        title: 'Bundled FFmpeg binary missing',
+        detail: 'FFmpeg is required for 9:16 reframing and burned-in captions. Reinstall Cliforge or click Re-Scan.',
+        fixAction: 'rescan',
+        fixLabel: 'Re-Scan',
+      });
+    }
+
+    if (!ffprobeInstalled) {
+      issues.push({
+        id: 'ffprobe',
+        severity: 'error',
+        title: 'Bundled FFprobe binary missing',
+        detail: 'FFprobe reads video duration and streams for local MP4 imports. Reinstall Cliforge or click Re-Scan.',
+        fixAction: 'rescan',
+        fixLabel: 'Re-Scan',
+      });
+    }
+
     return {
-      ytDlpInstalled: Boolean(ytDlpResolved && ytDlpVersion),
+      ytDlpInstalled,
       ytDlpVersion,
-      ytDlpPath: ytDlpResolved ?? this.getManagedYtDlpPath(),
-      jsRuntimeInstalled: Boolean(jsRt.name && jsRt.path),
+      ytDlpPath: resolvedYt.path ?? this.getManagedYtDlpPath(),
+      ytDlpSource: resolvedYt.source,
+      ytDlpNote,
+      jsRuntimeInstalled,
       jsRuntimeName: jsRt.name,
       jsRuntimeVersion: jsRt.version,
       jsRuntimePath: jsRt.path,
-      ffmpegInstalled: fs.existsSync(ffmpegPath),
+      ffmpegInstalled,
       ffmpegPath,
-      ffprobeInstalled: fs.existsSync(ffprobePath),
+      ffprobeInstalled,
       ffprobePath,
       pythonInstalled: Boolean(py.path),
       pythonVersion: py.version,
       clipsAiInstalled: py.hasClipsAi,
       hasNvidiaGpu,
+      issues,
     };
   }
 
-  async installOrUpdateYtDlp(onProgress?: (pct: number) => void): Promise<string> {
+  async installOrUpdateYtDlp(onProgress?: (info: DownloadProgressInfo) => void): Promise<string> {
     const targetPath = this.getManagedYtDlpPath();
     const tmpPath = `${targetPath}.download`;
     const url =
@@ -278,21 +516,73 @@ export class BinaryManager {
         ? 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe'
         : 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp';
 
-    await this.downloadFile(url, tmpPath, onProgress);
+    await this.downloadFileWithRetry(url, tmpPath, onProgress);
 
     if (process.platform !== 'win32') {
       fs.chmodSync(tmpPath, 0o755);
     }
-    if (fs.existsSync(targetPath)) {
-      fs.unlinkSync(targetPath);
+
+    // Replace existing binary safely on Windows
+    try {
+      if (fs.existsSync(targetPath)) fs.unlinkSync(targetPath);
+      fs.renameSync(tmpPath, targetPath);
+    } catch {
+      fs.copyFileSync(tmpPath, targetPath);
+      try {
+        if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+      } catch {
+        /* ignore */
+      }
     }
-    fs.renameSync(tmpPath, targetPath);
+
+    // Clear version cache so getStatus probes the newly installed version cleanly
+    try {
+      if (fs.existsSync(this.metaPath)) fs.unlinkSync(this.metaPath);
+    } catch {
+      /* ignore */
+    }
     return targetPath;
   }
 
-  private downloadFile(url: string, dest: string, onProgress?: (pct: number) => void, redirects = 0): Promise<void> {
+  /**
+   * Downloads with IPv4 preference (avoiding broken Windows IPv6 timeouts to GitHub CDN)
+   * and up to 3 automatic retries with clean backoff.
+   */
+  private async downloadFileWithRetry(
+    url: string,
+    dest: string,
+    onProgress?: (info: DownloadProgressInfo) => void,
+    attempts = 3,
+  ): Promise<void> {
+    let lastErr: Error | null = null;
+    for (let i = 1; i <= attempts; i++) {
+      try {
+        // Attempt 1 & 2 prefer IPv4 (fixes Windows IPv6 stall); final attempt lets OS auto-select
+        const preferIpv4 = i < attempts;
+        await this.downloadFile(url, dest, onProgress, 0, preferIpv4);
+        return;
+      } catch (err: any) {
+        lastErr = err instanceof Error ? err : new Error(String(err));
+        if (i < attempts) {
+          await new Promise((r) => setTimeout(r, 1500 * i));
+        }
+      }
+    }
+    throw new Error(
+      `Could not download from GitHub after ${attempts} attempts (${lastErr?.message || 'network timeout'}). Check your internet connection or use "Locate yt-dlp.exe" in Settings → System & Binaries.`,
+    );
+  }
+
+  private downloadFile(
+    url: string,
+    dest: string,
+    onProgress?: (info: DownloadProgressInfo) => void,
+    redirects = 0,
+    preferIpv4 = true,
+  ): Promise<void> {
     if (redirects > 8) return Promise.reject(new Error('Too many redirects downloading binary'));
     if (!/^https:\/\//i.test(url)) return Promise.reject(new Error('Blocked non-HTTPS binary download URL'));
+
     return new Promise((resolve, reject) => {
       let settled = false;
       const fail = (err: Error, stream?: fs.WriteStream) => {
@@ -317,44 +607,69 @@ export class BinaryManager {
         }
       };
 
-      const req = https.get(url, { headers: { 'User-Agent': 'Cliforge/2.6' } }, (res) => {
+      const reqOpts: https.RequestOptions = {
+        headers: { 'User-Agent': 'Cliforge/2.7' },
+        ...(preferIpv4 ? { family: 4 } : {}),
+      };
+
+      const req = https.get(url, reqOpts, (res) => {
         if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
           res.resume();
           const nextUrl = new URL(res.headers.location, url).toString();
           settled = true;
-          this.downloadFile(nextUrl, dest, onProgress, redirects + 1)
+          this.downloadFile(nextUrl, dest, onProgress, redirects + 1, preferIpv4)
             .then(resolve)
             .catch(reject);
           return;
         }
         if (res.statusCode !== 200) {
           res.resume();
-          fail(new Error(`Download failed with HTTP ${res.statusCode}`));
+          fail(new Error(`HTTP ${res.statusCode}`));
           return;
         }
+
         const total = Number(res.headers['content-length'] ?? 0);
         let received = 0;
+        let lastPct = -1;
+        let lastEmitMs = 0;
         const file = fs.createWriteStream(dest);
+
+        // Reset inactivity timeout on every received chunk
+        const touchTimeout = () => {
+          req.setTimeout(30_000, () => {
+            req.destroy(new Error('Connection stalled for 30s'));
+          });
+        };
+        touchTimeout();
+
         res.on('data', (chunk: Buffer) => {
+          touchTimeout();
           received += chunk.length;
-          if (total > 0 && onProgress) {
-            onProgress(Math.min(100, Math.round((received / total) * 100)));
+          if (onProgress) {
+            const pct = total > 0 ? Math.min(100, Math.round((received / total) * 100)) : 0;
+            const now = Date.now();
+            if (pct !== lastPct && (now - lastEmitMs >= 150 || pct === 100)) {
+              lastPct = pct;
+              lastEmitMs = now;
+              onProgress({ pct, receivedBytes: received, totalBytes: total });
+            }
           }
         });
         res.on('error', (err) => fail(err, file));
-        res.on('aborted', () => fail(new Error('Binary download was interrupted.'), file));
+        res.on('aborted', () => fail(new Error('Download interrupted before completion'), file));
         res.pipe(file);
+
         file.on('finish', () => {
           file.close(() => {
             if (settled) return;
-            if (total > 0 && received < total) {
+            if (received === 0 || (total > 0 && received < total)) {
               settled = true;
               try {
                 if (fs.existsSync(dest)) fs.unlinkSync(dest);
               } catch {
                 /* ignore */
               }
-              reject(new Error(`Binary download incomplete (${received}/${total} bytes). Please retry.`));
+              reject(new Error(`Download incomplete (${received}/${total || '?'} bytes)`));
               return;
             }
             settled = true;
@@ -363,8 +678,9 @@ export class BinaryManager {
         });
         file.on('error', (err) => fail(err, file));
       });
-      req.setTimeout(60_000, () => {
-        req.destroy(new Error('Binary download timed out.'));
+
+      req.setTimeout(25_000, () => {
+        req.destroy(new Error('Connection timed out'));
       });
       req.on('error', (err) => fail(err));
     });

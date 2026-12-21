@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /* =========================================================================
-   CLIFORGE v2.6 — TRUE PURE-BLACK SOLID ARCHITECTURAL DESIGN SYSTEM
+   CLIFORGE v2.7 — TRUE PURE-BLACK SOLID ARCHITECTURAL DESIGN SYSTEM
    Palette: True Pure Black (#000000 / #08090D), Royal Dark Blue (#172554 / #1D4ED8),
             Crisp Pure White (#FFFFFF). ZERO glows. ZERO gradients.
    ========================================================================= */
@@ -213,7 +213,84 @@ h1, h2, h3, .font-display {
   transform: none;
 }
 
-/* ---- Solid Tactile Bubble Buttons (Pill Chips & Selectors) ---- */
+.cf-btn-danger {
+  background-color: var(--cf-danger-bg);
+  color: #f87171;
+  font-weight: 600;
+  border: 1px solid var(--cf-danger-border);
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.cf-btn-danger:hover {
+  background-color: var(--cf-danger);
+  border-color: var(--cf-danger);
+  color: #ffffff;
+}
+.cf-btn-danger:active {
+  transform: scale(0.97);
+}
+.cf-btn-danger:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* ---- Crisp Architectural Segmented Control Tracks ---- */
+
+.cf-seg-track {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background-color: var(--cf-surface-2);
+  border: 1px solid var(--cf-border);
+}
+
+.cf-seg-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  border-radius: 7px;
+  color: var(--cf-text-muted);
+  font-weight: 600;
+  transition: background-color 130ms ease, color 130ms ease;
+  cursor: pointer;
+}
+.cf-seg-item:hover {
+  color: var(--cf-text);
+  background-color: var(--cf-surface-hover);
+}
+
+.cf-seg-item-active {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  border-radius: 7px;
+  background-color: var(--cf-royal);
+  color: #ffffff;
+  font-weight: 600;
+  transition: background-color 130ms ease;
+  cursor: pointer;
+}
+.cf-seg-item-active:hover {
+  background-color: var(--cf-royal-hover);
+}
+
+.cf-seg-item-contrast {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  border-radius: 7px;
+  background-color: var(--cf-invert-bg);
+  color: var(--cf-invert-ink);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* ---- Compact Tag Chips (Reserved for Hashtags & Micro-Tags) ---- */
 
 .cf-bubble {
   display: inline-flex;
