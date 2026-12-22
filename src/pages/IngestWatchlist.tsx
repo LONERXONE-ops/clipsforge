@@ -140,7 +140,7 @@ export const IngestWatchlist: React.FC<IngestWatchlistProps> = ({
         actions={
           <button
             onClick={() => setShowAddWatch((v) => !v)}
-            className="cf-btn-primary h-10 px-4 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
+            className="cf-btn-primary h-9 px-3.5 rounded-md text-xs flex items-center gap-2 cursor-pointer"
           >
             <Plus className="w-4 h-4 shrink-0" />
             <span>{showAddWatch ? 'Close Channel Form' : 'Add Autopilot Channel'}</span>
@@ -149,25 +149,25 @@ export const IngestWatchlist: React.FC<IngestWatchlistProps> = ({
       />
 
       {/* Direct Ingest Form */}
-      <form onSubmit={handleIngest} className="cf-card rounded-2xl overflow-hidden">
+      <form onSubmit={handleIngest} className="cf-card rounded-lg overflow-hidden">
         <PanelHeader
           icon={FolderOpen}
           title="Direct Video Ingest"
           subtitle="Paste a YouTube/Twitch link or import an MP4 to automatically extract high-retention clips"
         />
-        <div className="p-6 space-y-5">
-        <div className="flex flex-col md:flex-row gap-3">
+        <div className="p-5 space-y-4">
+        <div className="flex flex-col md:flex-row gap-2.5">
           <input
             type="text"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             placeholder="https://www.youtube.com/watch?v=...  or  https://www.twitch.tv/videos/..."
-            className="cf-input flex-1 h-11 px-4 rounded-xl text-xs"
+            className="cf-input flex-1 h-10 px-3.5 rounded-md text-xs"
           />
           <button
             type="button"
             onClick={() => void onPickLocalVideo(autoMode)}
-            className="cf-btn-secondary h-11 px-4 rounded-xl text-xs flex items-center justify-center gap-2 cursor-pointer shrink-0"
+            className="cf-btn-secondary h-10 px-3.5 rounded-md text-xs flex items-center justify-center gap-2 cursor-pointer shrink-0"
           >
             <FolderOpen className="w-4 h-4 shrink-0" />
             <span>Import MP4</span>
@@ -175,7 +175,7 @@ export const IngestWatchlist: React.FC<IngestWatchlistProps> = ({
           <button
             type="submit"
             disabled={submitting || !url.trim()}
-            className="cf-btn-primary h-11 px-6 rounded-xl text-xs flex items-center justify-center gap-2 cursor-pointer shrink-0"
+            className="cf-btn-primary h-10 px-5 rounded-md text-xs flex items-center justify-center gap-2 cursor-pointer shrink-0"
           >
             <span>{submitting ? 'Starting...' : 'Ingest & Detect Clips'}</span>
           </button>
@@ -196,7 +196,7 @@ export const IngestWatchlist: React.FC<IngestWatchlistProps> = ({
             onChange={setCaptionStyle}
             className="md:col-span-4"
           />
-          <div className="md:col-span-4 pb-1.5">
+          <div className="md:col-span-4 pb-1">
             <ToggleSwitch
               checked={autoMode}
               onChange={setAutoMode}
@@ -210,13 +210,13 @@ export const IngestWatchlist: React.FC<IngestWatchlistProps> = ({
 
       {/* Add Watchlist Channel Panel */}
       {showAddWatch && (
-        <form onSubmit={handleAddWatchlist} className="animate-cf-modal cf-card rounded-2xl p-6 border-[#1d4ed8] space-y-5">
-          <div className="flex items-center gap-3">
-            <span className="w-9 h-9 rounded-xl bg-[#172554] text-white flex items-center justify-center shrink-0">
+        <form onSubmit={handleAddWatchlist} className="animate-cf-modal cf-card rounded-lg p-5 border-[#1d4ed8] space-y-4">
+          <div className="flex items-center gap-3 pb-3 border-b border-[var(--cf-border)]">
+            <span className="w-8 h-8 rounded-md bg-[#172554] text-white flex items-center justify-center shrink-0">
               <Radio className="w-4 h-4" />
             </span>
             <div>
-              <h2 className="font-display font-bold text-base text-[var(--cf-text)]">New Autopilot Channel Rule</h2>
+              <h2 className="font-display font-bold text-sm text-[var(--cf-text)]">New Autopilot Channel Rule</h2>
               <p className="text-xs text-[var(--cf-text-muted)]">Cliforge polls this channel automatically and clips new uploads.</p>
             </div>
           </div>
@@ -228,7 +228,7 @@ export const IngestWatchlist: React.FC<IngestWatchlistProps> = ({
                 value={chName}
                 onChange={(e) => setChName(e.target.value)}
                 placeholder="e.g. Daily Podcast"
-                className="cf-input w-full h-10 px-3.5 rounded-xl text-xs"
+                className="cf-input w-full h-9 px-3 rounded-md text-xs"
                 required
               />
             </div>
@@ -244,7 +244,7 @@ export const IngestWatchlist: React.FC<IngestWatchlistProps> = ({
                 value={chUrl}
                 onChange={(e) => setChUrl(e.target.value)}
                 placeholder="https://www.youtube.com/@creator"
-                className="cf-input w-full h-10 px-3.5 rounded-xl text-xs"
+                className="cf-input w-full h-9 px-3 rounded-md text-xs"
                 required
               />
             </div>
@@ -259,7 +259,7 @@ export const IngestWatchlist: React.FC<IngestWatchlistProps> = ({
                 max={720}
                 value={chPollMin}
                 onChange={(e) => setChPollMin(Number(e.target.value))}
-                className="cf-input w-full h-10 px-3.5 rounded-xl"
+                className="cf-input w-full h-9 px-3 rounded-md"
               />
             </label>
             <label className="space-y-1.5">
@@ -270,7 +270,7 @@ export const IngestWatchlist: React.FC<IngestWatchlistProps> = ({
                 max={95}
                 value={chMinScore}
                 onChange={(e) => setChMinScore(Number(e.target.value))}
-                className="cf-input w-full h-10 px-3.5 rounded-xl"
+                className="cf-input w-full h-9 px-3 rounded-md"
               />
             </label>
             <label className="space-y-1.5">
@@ -281,7 +281,7 @@ export const IngestWatchlist: React.FC<IngestWatchlistProps> = ({
                 max={12}
                 value={chMaxClips}
                 onChange={(e) => setChMaxClips(Number(e.target.value))}
-                className="cf-input w-full h-10 px-3.5 rounded-xl"
+                className="cf-input w-full h-9 px-3 rounded-md"
               />
             </label>
           </div>
@@ -301,7 +301,7 @@ export const IngestWatchlist: React.FC<IngestWatchlistProps> = ({
                           prev.includes(acc.id) ? prev.filter((x) => x !== acc.id) : [...prev, acc.id],
                         )
                       }
-                      className={`h-9 px-3.5 rounded-xl text-xs font-semibold border flex items-center gap-2 cursor-pointer transition-colors ${
+                      className={`h-8 px-3 rounded-md text-xs font-semibold border flex items-center gap-2 cursor-pointer transition-colors ${
                         selected ? 'bg-[#1d4ed8] border-[#1d4ed8] text-white' : 'cf-btn-secondary'
                       }`}
                     >
@@ -324,15 +324,15 @@ export const IngestWatchlist: React.FC<IngestWatchlistProps> = ({
                 description="Render and queue without manual approval"
               />
             </div>
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setShowAddWatch(false)}
-                className="cf-btn-secondary h-10 px-4 rounded-xl text-xs cursor-pointer"
+                className="cf-btn-secondary h-9 px-4 rounded-md text-xs cursor-pointer"
               >
                 Cancel
               </button>
-              <button type="submit" className="cf-btn-primary h-10 px-5 rounded-xl text-xs cursor-pointer">
+              <button type="submit" className="cf-btn-primary h-9 px-4 rounded-md text-xs cursor-pointer">
                 Save Channel Rule
               </button>
             </div>
@@ -341,9 +341,9 @@ export const IngestWatchlist: React.FC<IngestWatchlistProps> = ({
       )}
 
       {/* Channel Watchlist */}
-      <div className="space-y-4">
+      <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="font-display font-bold text-base text-[var(--cf-text)]">
+          <h2 className="font-display font-bold text-sm text-[var(--cf-text)]">
             Channel Watchlist ({watchlist.length})
           </h2>
         </div>
@@ -358,61 +358,56 @@ export const IngestWatchlist: React.FC<IngestWatchlistProps> = ({
             onPrimary={() => setShowAddWatch(true)}
           />
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 cf-grid-gap">
+          <div className="cf-card rounded-lg divide-y divide-[var(--cf-border)] overflow-hidden">
             {watchlist.map((ch) => (
-              <div key={ch.id} className="cf-card rounded-2xl p-5 flex flex-col justify-between gap-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3.5 min-w-0">
-                    <span className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${platformBadgeClass(ch.platform)}`}>
-                      <PlatformIcon platform={ch.platform} className="w-5 h-5" />
-                    </span>
-                    <div className="min-w-0">
+              <div key={ch.id} className="p-4 flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <span className={`w-9 h-9 rounded-md border flex items-center justify-center shrink-0 ${platformBadgeClass(ch.platform)}`}>
+                    <PlatformIcon platform={ch.platform} className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
                       <h3 className="text-sm font-bold text-[var(--cf-text)] truncate">{ch.name}</h3>
-                      <p className="text-xs text-[var(--cf-text-muted)] truncate mt-0.5">{ch.channelUrl}</p>
+                      <StatusBadge
+                        label={ch.enabled ? `Every ${ch.pollIntervalMin}m` : 'Paused'}
+                        tone={ch.enabled ? 'success' : 'neutral'}
+                        pulse={ch.enabled}
+                      />
                     </div>
+                    <p className="text-xs text-[var(--cf-text-muted)] truncate mt-0.5">
+                      {ch.channelUrl} • Score ≥ {ch.minViralScore} • Top {ch.maxClipsPerVideo} clips
+                    </p>
                   </div>
-                  <StatusBadge
-                    label={ch.enabled ? `Every ${ch.pollIntervalMin}m` : 'Paused'}
-                    tone={ch.enabled ? 'success' : 'neutral'}
-                    pulse={ch.enabled}
-                  />
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[var(--cf-border)]">
-                  <span className="text-xs text-[var(--cf-text-muted)]">
-                    Score ≥ <strong className="text-[var(--cf-text)]">{ch.minViralScore}</strong> • Top{' '}
-                    <strong className="text-[var(--cf-text)]">{ch.maxClipsPerVideo}</strong> clips
-                  </span>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={async () => {
-                        setCheckingId(ch.id);
-                        try {
-                          await onCheckWatchlistNow(ch.id);
-                        } finally {
-                          setCheckingId(null);
-                        }
-                      }}
-                      disabled={checkingId === ch.id}
-                      className="cf-btn-secondary h-8 px-3 rounded-lg text-xs flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${checkingId === ch.id ? 'animate-spin text-[#2563eb]' : ''}`} />
-                      <span>Check</span>
-                    </button>
-                    <button
-                      onClick={() => void onToggleWatchlist(ch.id, !ch.enabled)}
-                      className="cf-btn-secondary h-8 px-3 rounded-lg text-xs cursor-pointer"
-                    >
-                      {ch.enabled ? 'Pause' : 'Resume'}
-                    </button>
-                    <button
-                      onClick={() => void onDeleteWatchlist(ch.id)}
-                      className="h-8 w-8 rounded-lg flex items-center justify-center text-[var(--cf-text-muted)] hover:bg-[#dc2626] hover:text-white cursor-pointer transition-colors"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    onClick={async () => {
+                      setCheckingId(ch.id);
+                      try {
+                        await onCheckWatchlistNow(ch.id);
+                      } finally {
+                        setCheckingId(null);
+                      }
+                    }}
+                    disabled={checkingId === ch.id}
+                    className="cf-btn-secondary h-8 px-2.5 rounded-md text-xs flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${checkingId === ch.id ? 'animate-spin text-[#2563eb]' : ''}`} />
+                    <span>Check</span>
+                  </button>
+                  <button
+                    onClick={() => void onToggleWatchlist(ch.id, !ch.enabled)}
+                    className="cf-btn-secondary h-8 px-2.5 rounded-md text-xs cursor-pointer"
+                  >
+                    {ch.enabled ? 'Pause' : 'Resume'}
+                  </button>
+                  <button
+                    onClick={() => void onDeleteWatchlist(ch.id)}
+                    className="h-8 w-8 rounded-md flex items-center justify-center text-[var(--cf-text-muted)] hover:bg-[#dc2626] hover:text-white cursor-pointer transition-colors"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
                 </div>
               </div>
             ))}
@@ -421,8 +416,8 @@ export const IngestWatchlist: React.FC<IngestWatchlistProps> = ({
       </div>
 
       {/* Source Media Library */}
-      <div className="space-y-4">
-        <h2 className="font-display font-bold text-base text-[var(--cf-text)]">
+      <div className="space-y-3">
+        <h2 className="font-display font-bold text-sm text-[var(--cf-text)]">
           Source Media Library ({sources.length})
         </h2>
 
@@ -436,28 +431,28 @@ export const IngestWatchlist: React.FC<IngestWatchlistProps> = ({
             onPrimary={() => void onPickLocalVideo(autoMode)}
           />
         ) : (
-          <div className="space-y-3">
+          <div className="cf-card rounded-lg divide-y divide-[var(--cf-border)] overflow-hidden">
             {sources.map((src) => {
               const active = src.status === 'downloading' || src.status === 'analyzing';
               return (
-                <div key={src.id} className="cf-card rounded-2xl p-5 space-y-3">
+                <div key={src.id} className="p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-4">
-                    <div className="flex items-center gap-4 min-w-0 flex-1">
+                    <div className="flex items-center gap-3.5 min-w-0 flex-1">
                       {src.thumbnailUrl ? (
                         <img
                           src={src.thumbnailUrl}
                           alt={src.title}
                           referrerPolicy="no-referrer"
-                          className="w-24 h-14 rounded-xl object-cover bg-black border border-[var(--cf-border)] shrink-0"
+                          className="w-24 h-14 rounded-md object-cover bg-black border border-[var(--cf-border)] shrink-0"
                         />
                       ) : (
-                        <div className="w-24 h-14 rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] flex items-center justify-center shrink-0">
+                        <div className="w-24 h-14 rounded-md bg-[var(--cf-surface-2)] border border-[var(--cf-border)] flex items-center justify-center shrink-0">
                           <PlatformIcon platform={src.platform} className="w-5 h-5 text-[var(--cf-text-muted)]" />
                         </div>
                       )}
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2.5">
-                          <span className={`text-[10px] uppercase font-mono-code font-bold px-2 py-0.5 rounded-md border shrink-0 ${platformBadgeClass(src.platform)}`}>
+                        <div className="flex items-center gap-2">
+                          <span className={`text-[10px] uppercase font-mono-code font-bold px-1.5 py-0.5 rounded border shrink-0 ${platformBadgeClass(src.platform)}`}>
                             {src.platform}
                           </span>
                           <h3 className="text-sm font-bold text-[var(--cf-text)] truncate">{src.title}</h3>
@@ -468,7 +463,7 @@ export const IngestWatchlist: React.FC<IngestWatchlistProps> = ({
                           {src.autoMode && <span className="text-[#2563eb] font-semibold">Autopilot</span>}
                         </div>
                         {active && (
-                          <div className="mt-2.5 w-full max-w-md h-2 bg-[var(--cf-surface-2)] rounded-full overflow-hidden">
+                          <div className="mt-2 w-full max-w-md h-1.5 bg-[var(--cf-surface-2)] rounded overflow-hidden">
                             <div
                               className="h-full cf-progress-active transition-all duration-300"
                               style={{ width: `${Math.max(6, src.progress)}%` }}
@@ -478,7 +473,7 @@ export const IngestWatchlist: React.FC<IngestWatchlistProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2.5 shrink-0">
+                    <div className="flex items-center gap-2 shrink-0">
                       <StatusBadge
                         label={
                           src.status === 'downloading'
@@ -503,7 +498,7 @@ export const IngestWatchlist: React.FC<IngestWatchlistProps> = ({
                           <button
                             type="button"
                             onClick={() => onCreateManualCutForSource(src.id)}
-                            className="cf-btn-secondary h-8 px-3 rounded-lg text-xs flex items-center gap-1.5 cursor-pointer"
+                            className="cf-btn-secondary h-8 px-2.5 rounded-md text-xs flex items-center gap-1.5 cursor-pointer"
                             title="Create a custom manual clip from this video"
                           >
                             <Scissors className="w-3.5 h-3.5" />
@@ -513,7 +508,7 @@ export const IngestWatchlist: React.FC<IngestWatchlistProps> = ({
                             type="button"
                             disabled={active}
                             onClick={() => void onReanalyzeSource(src.id)}
-                            className="cf-btn-secondary h-8 px-3 rounded-lg text-xs cursor-pointer"
+                            className="cf-btn-secondary h-8 px-2.5 rounded-md text-xs cursor-pointer"
                           >
                             Re-Detect
                           </button>
@@ -521,7 +516,7 @@ export const IngestWatchlist: React.FC<IngestWatchlistProps> = ({
                       )}
                       <button
                         onClick={() => void onDeleteSource(src.id)}
-                        className="h-8 w-8 rounded-lg flex items-center justify-center text-[var(--cf-text-muted)] hover:bg-[#dc2626] hover:text-white cursor-pointer transition-colors"
+                        className="h-8 w-8 rounded-md flex items-center justify-center text-[var(--cf-text-muted)] hover:bg-[#dc2626] hover:text-white cursor-pointer transition-colors"
                         title="Remove source"
                       >
                         <Trash2 className="w-4 h-4" />

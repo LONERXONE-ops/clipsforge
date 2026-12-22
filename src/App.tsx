@@ -446,12 +446,12 @@ export default function App() {
         binaries={binaries}
         binaryDownloadPct={binaryDownloadProgress?.pct ?? null}
         updateAvailable={Boolean(updateInfo?.updateAvailable)}
-        currentVersion={updateInfo?.currentVersion ?? '2.7.1'}
+        currentVersion={updateInfo?.currentVersion ?? '2.8.0'}
       />
 
-      {/* Inset Rounded Solid Main Canvas */}
-      <div className="flex-1 min-w-0 h-full py-2 pr-2 pl-0 flex">
-        <div className="flex-1 min-w-0 h-full rounded-2xl border border-[var(--cf-border)] bg-[var(--cf-canvas)] flex flex-col overflow-hidden">
+      {/* Inset Crisp Architectural Main Canvas */}
+      <div className="flex-1 min-w-0 h-full py-1.5 pr-1.5 pl-0 flex">
+        <div className="flex-1 min-w-0 h-full rounded-lg border border-[var(--cf-border)] bg-[var(--cf-canvas)] flex flex-col overflow-hidden">
           <TopBar
             onQuickIngest={(url, autoMode) => handleIngestUrl({ url, autoMode })}
             onSyncAnalytics={handleSyncAnalytics}
@@ -460,7 +460,7 @@ export default function App() {
             syncing={syncing}
           />
 
-          <main className="flex-1 overflow-y-auto min-h-0">
+          <main className={`flex-1 min-h-0 flex flex-col ${activeTab === 'studio' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
             {activeTab === 'dashboard' && (
               <Dashboard
                 sources={sources}

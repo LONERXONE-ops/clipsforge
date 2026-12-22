@@ -82,9 +82,10 @@ jobs:
             - **`Cliforge-Portable-*.exe`** — Single-file portable app you can run or share immediately without installing.
 
             ### Highlights
-            - **Fixed False `"JavaScript runtime needed"` Error & Single-Pass `yt-dlp` Ingest:** Removed false-positive CLI flag matching in `errors.ts`, updated all error hints to **Settings → System & Binaries**, added `--force-ipv4` + `windowsHide: true`, and merged metadata probing + downloading into one single `yt-dlp` pass (eliminating 45s probe timeouts and cutting YouTube requests in half).
-            - **Eliminated `yt-dlp` Endless `"Update"` Re-Downloads:** Added fast IPv4 GitHub release tag checking (`Check Update`) + download mutex so Cliforge accurately shows **`Up to date`** instead of re-downloading 22+ MB of the same version, and only prompts **`Update → <version>`** when a newer `yt-dlp` release actually exists.
-            - **Portal Dropdowns & Categorized Settings (`v2.7.0`+):** Non-clipping `createPortal` dropdowns, categorized Settings underline tabs with context-aware headers, cached `yt-dlp` version probing (`yt-dlp.meta.json`), and refined desktop segmented controls.
+            - **Viewport-Centered Modals Everywhere (`<ModalPortal>`):** Fixed the CSS containing-block bug that caused Publish, Schedule, Manual Cut, and Delete pop-ups to open above the fold when scrolled—all 7 modals now render via `createPortal` directly into `document.body`.
+            - **3-Pane Locked-Height Pro Clip Studio:** Independent scrollable Clip Library (zero empty black void), always-visible viewport-fitted 9:16 video preview, 3 categorized Inspector underline tabs (`Post & Metadata`, `Framing & Trim`, `Viral Analysis`), and a permanent pinned bottom action bar (`Render`, `Schedule`, `Publish Now`).
+            - **App-Wide Crisp Architectural Geometry:** Eliminated bloated `rounded-2xl`/`rounded-xl` nested "circle cubes" and `rounded-full` pill buttons/tags across all 8 sections in favor of tight `rounded-lg`/`rounded-md`/`rounded` surfaces and unified hairline-divided metric bars & lists.
+            - **Reliable `yt-dlp` Engine (`v2.7.1`+):** Single-pass metadata + download over IPv4, instant cached version probing, smart GitHub version checking (`Up to date` instead of endless re-downloads), and accurate error diagnostics pointing to **Settings → System & Binaries**.
           files: |
             release/Cliforge-Setup-*.exe
             release/Cliforge-Portable-*.exe

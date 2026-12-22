@@ -2,6 +2,18 @@
 
 All notable changes to **Cliforge** are documented here. Every tagged release automatically builds and publishes Windows installers to [GitHub Releases](https://github.com/LONERXONE-ops/clipsforge/releases).
 
+## [v2.8.0] - 2026-12-22
+
+### Studio Layout, Modal Portals & App-Wide Architectural Redesign
+- **Fixed Modals Appearing Off-Screen Above Scroll (`ModalPortal.tsx`, `index.css`):**
+  - Root-caused why clicking **Publish Now**, **Schedule**, **+ New Cut**, or **Delete** near the bottom of Clip Studio opened the modal up near the top of the scrolled page: `.animate-cf-page` ended with `transform: translateY(0)` under `animation-fill-mode: both`, trapping `position: fixed` descendants inside the scrolled page instead of the viewport.
+  - Built **`<ModalPortal />`** (`ReactDOM.createPortal(..., document.body)` with Escape & backdrop close) and migrated **all 7 modals** across Clip Studio, Social Accounts, Studio Upload Handoff, and Command Palette, plus updated `@keyframes cfPageEnter` to finish with `transform: none`.
+- **Pro 3-Pane Locked-Height Clip Studio (`ClipStudio.tsx`, `App.tsx`):**
+  - Replaced the 1,800px vertical card stack (which left an empty dead black void under the Clip Library) with a true locked-height 3-pane desktop editor: **Independent Scrollable Library** | **Always-Visible Viewport-Fitted 9:16 Preview & Transport Deck** | **Categorized Tabbed Inspector** (`Post & Metadata`, `Framing & Trim`, `Viral Analysis`) with a **permanent pinned bottom action footer** (`Delete`, `Duplicate` | `Render MP4`, `Schedule`, `Publish Now`) — zero scrolling ever required to publish or render.
+- **App-Wide Architectural Geometry & Categorization Upgrade (Zero "Circle Cubes" or Pill Clutter):**
+  - Eliminated bloated `rounded-2xl` / `rounded-xl` nested box-in-box cards and `rounded-full` pill buttons/tags across **all 8 sections** (`Dashboard`, `IngestWatchlist`, `ClipStudio`, `SchedulerCalendar`, `AccountsHub`, `AnalyticsMonitor`, `UpdatesPage`, `SettingsPage`, `HashtagEditor`, `Sidebar`, `TopBar`, `SectionHeader`, `FeedbackUI`).
+  - Standardized tight desktop radii (`rounded-lg` panels, `rounded-md` inputs & buttons, `rounded` tag chips & badges), unified KPI strips and watchlists/source libraries into crisp hairline `divide-x`/`divide-y` architectural bars, and converted `HashtagEditor` to sharp rectangular tag chips & suggested tags.
+
 ## [v2.7.1] - 2026-12-21
 
 ### Critical Fixes

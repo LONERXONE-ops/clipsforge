@@ -161,7 +161,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         }
         onMouseLeave={hideTooltip}
         aria-current={active ? 'page' : undefined}
-        className={`group relative w-full h-10 rounded-xl border flex items-center overflow-hidden transition-[background-color,border-color,color] duration-150 cursor-pointer ${
+        className={`group relative w-full h-9 rounded-md border flex items-center overflow-hidden transition-[background-color,border-color,color] duration-150 cursor-pointer ${
           active
             ? 'bg-[#172554] border-[#1d4ed8] text-white'
             : 'bg-transparent border-transparent text-[#8e95a5] hover:text-white hover:bg-[#10131c]'
@@ -193,7 +193,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </span>
           ) : badgeVal > 0 ? (
             <span
-              className={`absolute top-1 right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[#1d4ed8] text-white text-[9px] font-mono-code font-bold flex items-center justify-center border border-black transition-all duration-150 ${
+              className={`absolute top-1 right-1 min-w-[16px] h-[15px] px-1 rounded bg-[#1d4ed8] text-white text-[9px] font-mono-code font-bold flex items-center justify-center border border-black transition-all duration-150 ${
                 isRail ? 'opacity-100 scale-100 delay-100' : 'opacity-0 scale-50 pointer-events-none'
               }`}
             >
@@ -215,13 +215,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </span>
 
           {showNew ? (
-            <span className="inline-flex items-center gap-1 text-[10px] font-mono-code uppercase px-2 py-0.5 rounded-full bg-white text-black font-bold shrink-0">
+            <span className="inline-flex items-center gap-1 text-[10px] font-mono-code uppercase px-1.5 py-0.5 rounded bg-white text-black font-bold shrink-0">
               <span className="w-1.5 h-1.5 rounded-full bg-[#1d4ed8]" />
               New
             </span>
           ) : badgeVal > 0 ? (
             <span
-              className={`inline-flex items-center gap-1 text-[10px] font-mono-code px-2 py-0.5 rounded-full font-semibold shrink-0 ${
+              className={`inline-flex items-center gap-1 text-[10px] font-mono-code px-1.5 py-0.5 rounded font-semibold shrink-0 ${
                 active ? 'bg-[#1d4ed8] text-white' : 'bg-[#151822] text-[#cbd5e1]'
               }`}
             >
@@ -249,7 +249,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         }}
         title={isRail ? 'Expand side dock (Ctrl+B)' : 'Collapse side dock (Ctrl+B)'}
         aria-label={isRail ? 'Expand side dock' : 'Collapse side dock'}
-        className="absolute top-[52px] -right-3 z-30 w-6 h-6 rounded-full bg-[#090b10] border border-[#2b354d] text-[#9ca3af] hover:bg-[#1d4ed8] hover:border-[#1d4ed8] hover:text-white flex items-center justify-center transition-colors duration-150 cursor-pointer"
+        className="absolute top-[52px] -right-3 z-30 w-6 h-6 rounded-md bg-[#090b10] border border-[#2b354d] text-[#9ca3af] hover:bg-[#1d4ed8] hover:border-[#1d4ed8] hover:text-white flex items-center justify-center transition-colors duration-150 cursor-pointer"
       >
         <ChevronLeft
           className={`w-3.5 h-3.5 transition-transform duration-[280ms] cf-dock-spring ${
@@ -290,7 +290,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           }}
           onMouseEnter={(e) => showTooltip(e, { label: 'Command Palette', shortcut: 'Ctrl+K' })}
           onMouseLeave={hideTooltip}
-          className="w-full h-9 mb-4 rounded-xl bg-[#0a0c12] border border-[#1a2030] hover:border-[#2b354d] hover:bg-[#10131d] text-[#8e95a5] hover:text-white flex items-center overflow-hidden transition-colors cursor-pointer"
+          className="w-full h-9 mb-4 rounded-md bg-[#0a0c12] border border-[#1a2030] hover:border-[#2b354d] hover:bg-[#10131d] text-[#8e95a5] hover:text-white flex items-center overflow-hidden transition-colors cursor-pointer"
         >
           <span className="w-11 h-9 shrink-0 flex items-center justify-center">
             <Search className="w-3.5 h-3.5 shrink-0" />
@@ -339,7 +339,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             })
           }
           onMouseLeave={hideTooltip}
-          className="w-full h-9 rounded-lg bg-[#090b10] border border-[#161b29] hover:border-[#2b354d] flex items-center overflow-hidden transition-colors cursor-pointer mb-1.5"
+          className="w-full h-9 rounded-md bg-[#090b10] border border-[#161b29] hover:border-[#2b354d] flex items-center overflow-hidden transition-colors cursor-pointer mb-1.5"
         >
           <span className="w-11 h-9 shrink-0 flex items-center justify-center">
             {counts.activeJobs > 0 || binaryDownloadPct !== null || !binaries ? (
@@ -378,11 +378,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {isRail && tooltip && (
         <div
           style={{ top: tooltip.top }}
-          className="fixed left-[76px] z-50 pointer-events-none animate-cf-tooltip flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-black border border-[#2b354d] text-white text-xs font-semibold whitespace-nowrap"
+          className="fixed left-[76px] z-50 pointer-events-none animate-cf-tooltip flex items-center gap-2.5 px-3 py-1.5 rounded-md bg-black border border-[#2b354d] text-white text-xs font-semibold whitespace-nowrap"
         >
           <span>{tooltip.label}</span>
           {tooltip.badge !== undefined && (
-            <span className="px-1.5 py-0.5 rounded-full bg-[#1d4ed8] text-white text-[10px] font-mono-code font-bold">
+            <span className="px-1.5 py-0.5 rounded bg-[#1d4ed8] text-white text-[10px] font-mono-code font-bold">
               {tooltip.badge}
             </span>
           )}

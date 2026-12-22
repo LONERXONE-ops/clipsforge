@@ -31,7 +31,7 @@ export class AppUpdaterService {
   }
 
   getCurrentVersion(): string {
-    return app.getVersion() || '2.7.1';
+    return app.getVersion() || '2.8.0';
   }
 
   async checkForUpdates(): Promise<UpdateCheckResult> {

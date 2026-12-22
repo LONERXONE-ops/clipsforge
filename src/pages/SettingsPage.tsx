@@ -485,27 +485,27 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       {section === 'appearance' && (
         <div className="animate-cf-page space-y-5">
           {/* Theme */}
-          <div className="cf-card rounded-2xl overflow-hidden">
+          <div className="cf-card rounded-lg overflow-hidden">
             <PanelHeader
               icon={LayoutGrid}
               title="Color Theme"
               subtitle="Solid architectural surfaces with zero glows and zero gradients"
             />
-            <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={() => {
                   setForm({ ...form, themeMode: 'solid_dark' });
                   void onSaveSettings({ themeMode: 'solid_dark' });
                 }}
-                className={`p-4 rounded-xl border text-left flex items-center gap-3.5 cursor-pointer transition-colors ${
+                className={`p-3.5 rounded-md border text-left flex items-center gap-3 cursor-pointer transition-colors ${
                   form.themeMode === 'solid_dark'
                     ? 'bg-[#172554] border-[#1d4ed8] text-white'
                     : 'cf-card-interactive'
                 }`}
               >
-                <span className="w-10 h-10 rounded-lg bg-black border border-[#2d354c] text-white flex items-center justify-center shrink-0">
-                  <Moon className="w-5 h-5" />
+                <span className="w-9 h-9 rounded-md bg-black border border-[#2d354c] text-white flex items-center justify-center shrink-0">
+                  <Moon className="w-4 h-4" />
                 </span>
                 <div>
                   <div className="text-sm font-bold">Solid Black</div>
@@ -519,14 +519,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   setForm({ ...form, themeMode: 'solid_light' });
                   void onSaveSettings({ themeMode: 'solid_light' });
                 }}
-                className={`p-4 rounded-xl border text-left flex items-center gap-3.5 cursor-pointer transition-colors ${
+                className={`p-3.5 rounded-md border text-left flex items-center gap-3 cursor-pointer transition-colors ${
                   form.themeMode === 'solid_light'
                     ? 'bg-[#172554] border-[#1d4ed8] text-white'
                     : 'cf-card-interactive'
                 }`}
               >
-                <span className="w-10 h-10 rounded-lg bg-white border border-[#cbd5e1] text-black flex items-center justify-center shrink-0">
-                  <Sun className="w-5 h-5" />
+                <span className="w-9 h-9 rounded-md bg-white border border-[#cbd5e1] text-black flex items-center justify-center shrink-0">
+                  <Sun className="w-4 h-4" />
                 </span>
                 <div>
                   <div className="text-sm font-bold">Crisp White</div>
@@ -537,7 +537,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </div>
 
           {/* Layout & Interface Chrome */}
-          <div className="cf-card rounded-2xl overflow-hidden">
+          <div className="cf-card rounded-lg overflow-hidden">
             <PanelHeader
               icon={Sliders}
               title="Layout & Interface Chrome"
@@ -594,13 +594,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       {section === 'engine' && (
         <div className="animate-cf-page space-y-5">
           {/* Studio Defaults */}
-          <div className="cf-card rounded-2xl overflow-hidden">
+          <div className="cf-card rounded-lg overflow-hidden">
             <PanelHeader
               icon={Sliders}
               title="Default Clip Framing & Captions"
               subtitle="Applied automatically to newly detected clips and manual cuts"
             />
-            <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
               <SelectDropdown
                 label="Default 9:16 Framing Layout"
                 value={form.defaultFraming}
@@ -617,14 +617,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </div>
 
           {/* Clipping Engine */}
-          <div className="cf-card rounded-2xl overflow-hidden">
+          <div className="cf-card rounded-lg overflow-hidden">
             <PanelHeader
               icon={Cpu}
               title="Detection Engine & AI Booster"
               subtitle="Choose between zero-GPU fast local clipping, authentic ClipsAI Python, or optional Cloud AI hook ranking"
             />
-            <div className="p-6 space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+            <div className="p-5 space-y-5">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 {(
                   [
                     ['local_fast', 'Fast Local Engine', 'Caption parsing + FFmpeg audio energy peaks. Runs fast on 8 GB RAM without a GPU.'],
@@ -636,7 +636,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     type="button"
                     key={id}
                     onClick={() => patchForm({ clipEngine: id })}
-                    className={`p-4 rounded-xl border text-left cursor-pointer transition-colors ${
+                    className={`p-3.5 rounded-md border text-left cursor-pointer transition-colors ${
                       form.clipEngine === id
                         ? 'bg-[#172554] border-[#1d4ed8] text-white'
                         : 'cf-card-interactive'
@@ -737,7 +737,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       {/* CATEGORY 3: Automation & Storage (Form Section — Save Changes) */}
       {section === 'automation' && (
         <div className="animate-cf-page space-y-5">
-          <div className="cf-card rounded-2xl overflow-hidden">
+          <div className="cf-card rounded-lg overflow-hidden">
             <PanelHeader
               icon={Sliders}
               title="Scheduling & Polling"
@@ -791,22 +791,22 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </div>
           </div>
 
-          <div className="cf-card rounded-2xl overflow-hidden">
+          <div className="cf-card rounded-lg overflow-hidden">
             <PanelHeader
               icon={FolderOpen}
               title="Local Storage Folder"
               subtitle="Where downloaded source videos, rendered 9:16 MP4 clips, and thumbnails are stored"
             />
-            <div className="p-6 flex items-center gap-3">
+            <div className="p-5 flex items-center gap-3">
               <input
                 value={form.outputDirectory}
                 onChange={(e) => patchForm({ outputDirectory: e.target.value })}
-                className="cf-input flex-1 h-10 px-3.5 rounded-lg text-xs font-mono-code"
+                className="cf-input flex-1 h-9 px-3 rounded-md text-xs font-mono-code"
               />
               <button
                 type="button"
                 onClick={() => void handlePickOutputFolder()}
-                className="cf-btn-secondary h-10 px-4 rounded-lg text-xs flex items-center gap-2 cursor-pointer shrink-0"
+                className="cf-btn-secondary h-9 px-3.5 rounded-md text-xs flex items-center gap-2 cursor-pointer shrink-0"
               >
                 <FolderOpen className="w-4 h-4 shrink-0" />
                 <span>Browse</span>
@@ -821,7 +821,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         <div className="animate-cf-page space-y-5">
           {/* Live Binary Download Progress Bar */}
           {binaryDownloadProgress && (
-            <div className="cf-card rounded-2xl p-5 border-[#1d4ed8] space-y-2.5">
+            <div className="cf-card rounded-lg p-4 border-[#1d4ed8] space-y-2">
               <div className="flex items-center justify-between gap-3 text-xs">
                 <span className="font-semibold text-[var(--cf-text)] flex items-center gap-2">
                   <Loader2 className="w-4 h-4 animate-spin text-[#2563eb] shrink-0" />
@@ -829,7 +829,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 </span>
                 <span className="font-mono-code font-bold text-[#2563eb]">{binaryDownloadProgress.pct}%</span>
               </div>
-              <div className="h-2 rounded-full bg-[var(--cf-surface-2)] overflow-hidden">
+              <div className="h-1.5 rounded bg-[var(--cf-surface-2)] overflow-hidden">
                 <div
                   className="h-full cf-progress-active transition-all duration-150"
                   style={{ width: `${Math.max(4, binaryDownloadProgress.pct)}%` }}
@@ -851,7 +851,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
           {/* Actionable System Diagnostics Banner */}
           {binaries && binaries.issues.length > 0 ? (
-            <div className="rounded-2xl border border-[#92400e] bg-[var(--cf-warn-bg)] p-5 space-y-3">
+            <div className="rounded-lg border border-[#92400e] bg-[var(--cf-warn-bg)] p-4 space-y-3">
               <div className="flex items-center gap-2.5">
                 <AlertTriangle className="w-4 h-4 text-[#f59e0b] shrink-0" />
                 <h3 className="text-xs font-bold text-[var(--cf-text)]">
@@ -873,7 +873,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         else if (issue.fixAction === 'install_deno') void onInstallDeno();
                         else void handleRescan();
                       }}
-                      className="cf-btn-primary h-8 px-3.5 rounded-lg text-xs cursor-pointer shrink-0"
+                      className="cf-btn-primary h-8 px-3 rounded-md text-xs cursor-pointer shrink-0"
                     >
                       {issue.fixLabel}
                     </button>
@@ -882,7 +882,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               </div>
             </div>
           ) : binaries ? (
-            <div className="rounded-2xl border border-[#166534] bg-[var(--cf-success-bg)] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="rounded-lg border border-[#166534] bg-[var(--cf-success-bg)] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 text-xs">
                 <CheckCircle2 className="w-4 h-4 text-[#16a34a] shrink-0" />
                 <span className="font-semibold text-[var(--cf-text)]">All core media tools verified and ready.</span>
@@ -893,7 +893,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               <button
                 type="button"
                 onClick={() => void window.cliforge.binaries.openBinFolder()}
-                className="cf-btn-secondary h-8 px-3 rounded-lg text-[11px] flex items-center gap-1.5 cursor-pointer"
+                className="cf-btn-secondary h-8 px-3 rounded-md text-[11px] flex items-center gap-1.5 cursor-pointer"
               >
                 <FolderOpen className="w-3.5 h-3.5" />
                 <span>Open Bin Folder</span>
@@ -901,8 +901,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </div>
           ) : null}
 
-          {/* GROUP 1: Required Core Pipeline Tools (Structured List — No Box Grid) */}
-          <div className="cf-card rounded-2xl overflow-hidden">
+          {/* GROUP 1: Required Core Pipeline Tools */}
+          <div className="cf-card rounded-lg overflow-hidden">
             <PanelHeader
               icon={Wrench}
               title="Core Pipeline Tools (Required)"
@@ -920,7 +920,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             />
             <div className="divide-y divide-[var(--cf-border)]">
               {coreTools.map((tool) => (
-                <div key={tool.key} className="px-5 py-4 flex flex-wrap items-center justify-between gap-4">
+                <div key={tool.key} className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-4">
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-center gap-2.5 flex-wrap">
                       <span className="text-xs font-bold text-[var(--cf-text)]">{tool.name}</span>
@@ -936,7 +936,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </div>
 
           {/* GROUP 2: Optional Local AI & GPU Acceleration */}
-          <div className="cf-card rounded-2xl overflow-hidden">
+          <div className="cf-card rounded-lg overflow-hidden">
             <PanelHeader
               icon={Cpu}
               title="Optional AI & GPU Acceleration"

@@ -108,7 +108,7 @@ export const HashtagEditor: React.FC<HashtagEditorProps> = ({
           <Hash className="w-3.5 h-3.5 text-[#3b82f6]" />
           <span className="text-xs font-bold text-[var(--cf-text)]">Hashtags</span>
           <span
-            className={`text-[10px] font-mono-code font-bold px-2 py-0.5 rounded-full border ${
+            className={`text-[10px] font-mono-code font-bold px-2 py-0.5 rounded border ${
               tags.length >= 3 && tags.length <= 8
                 ? 'bg-[#061d11] text-[#4ade80] border-[#16a34a]/50'
                 : 'bg-[var(--cf-surface-2)] text-[var(--cf-text-muted)] border-[var(--cf-border)]'
@@ -128,7 +128,7 @@ export const HashtagEditor: React.FC<HashtagEditorProps> = ({
                   setCopied(true);
                   setTimeout(() => setCopied(false), 1400);
                 }}
-                className="cf-bubble h-7 px-2.5 text-[10px]"
+                className="cf-btn-secondary h-7 px-2.5 rounded-md text-[11px] flex items-center gap-1 cursor-pointer"
               >
                 {copied ? <Check className="w-3 h-3 text-[#22c55e]" /> : <Copy className="w-3 h-3" />}
                 <span>{copied ? 'Copied' : 'Copy'}</span>
@@ -136,7 +136,7 @@ export const HashtagEditor: React.FC<HashtagEditorProps> = ({
               <button
                 type="button"
                 onClick={() => commitTags([])}
-                className="cf-bubble h-7 px-2.5 text-[10px]"
+                className="cf-btn-secondary h-7 px-2.5 rounded-md text-[11px] cursor-pointer"
               >
                 Clear
               </button>
@@ -145,18 +145,18 @@ export const HashtagEditor: React.FC<HashtagEditorProps> = ({
         </div>
       </div>
 
-      {/* Interactive Bubble Tag Input Box */}
-      <div className="rounded-xl bg-[var(--cf-input-bg)] border border-[var(--cf-border)] focus-within:border-[#1d4ed8] p-2.5 flex flex-wrap items-center gap-1.5 min-h-[46px] transition-colors">
+      {/* Crisp Architectural Tag Input Box */}
+      <div className="rounded-md bg-[var(--cf-input-bg)] border border-[var(--cf-border)] focus-within:border-[#1d4ed8] p-2 flex flex-wrap items-center gap-1.5 min-h-[42px] transition-colors">
         {tags.map((tag) => (
           <span
             key={tag}
-            className="animate-cf-pop inline-flex items-center gap-1.5 pl-3 pr-2 py-1 rounded-full bg-[#172554] border border-[#1d4ed8] text-white font-mono-code text-[11px] font-semibold"
+            className="animate-cf-pop cf-tag-active pl-2.5 pr-1.5 py-0.5 font-mono-code text-[11px]"
           >
             <span>{tag}</span>
             <button
               type="button"
               onClick={() => removeTag(tag)}
-              className="w-4 h-4 rounded-full hover:bg-white/20 flex items-center justify-center cursor-pointer transition-colors"
+              className="w-4 h-4 rounded hover:bg-white/20 flex items-center justify-center cursor-pointer transition-colors"
               aria-label={`Remove ${tag}`}
             >
               <X className="w-2.5 h-2.5" />
@@ -176,12 +176,12 @@ export const HashtagEditor: React.FC<HashtagEditorProps> = ({
         />
       </div>
 
-      {/* Suggested Quick-Add Hashtag Bubbles */}
+      {/* Suggested Quick-Add Tags */}
       {suggestedTags.length > 0 && (
         <div className="space-y-1.5">
-          <div className="flex items-center gap-1.5 text-[10px] font-mono-code uppercase tracking-wider text-[var(--cf-text-muted)]">
+          <div className="flex items-center gap-1.5 cf-section-label">
             <Sparkles className="w-3 h-3 text-[#3b82f6]" />
-            <span>Quick-Add Topic & Viral Bubbles</span>
+            <span>Suggested Tags</span>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {suggestedTags.map((sug) => (
@@ -189,7 +189,7 @@ export const HashtagEditor: React.FC<HashtagEditorProps> = ({
                 key={sug}
                 type="button"
                 onClick={() => addTag(sug)}
-                className="cf-bubble h-7 px-2.5 text-[11px] font-mono-code"
+                className="cf-tag h-7 px-2 text-[11px] font-mono-code"
               >
                 <Plus className="w-3 h-3 text-[#3b82f6]" />
                 <span>{sug}</span>

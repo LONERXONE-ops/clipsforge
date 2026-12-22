@@ -320,7 +320,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
           <button
             type="button"
             onClick={() => setSelectedAccountId('all')}
-            className={`h-8 px-3.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+            className={`h-8 px-3 rounded-md text-xs font-semibold border transition-colors cursor-pointer ${
               selectedAccountId === 'all'
                 ? 'bg-[#172554] border-[#1d4ed8] text-white'
                 : 'cf-btn-secondary'
@@ -333,7 +333,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
               key={acc.id}
               type="button"
               onClick={() => setSelectedAccountId(acc.id)}
-              className={`h-8 px-3 rounded-lg text-xs font-semibold border flex items-center gap-2 transition-colors cursor-pointer ${
+              className={`h-8 px-2.5 rounded-md text-xs font-semibold border flex items-center gap-2 transition-colors cursor-pointer ${
                 selectedAccountId === acc.id
                   ? 'bg-[#172554] border-[#1d4ed8] text-white'
                   : 'cf-btn-secondary'
@@ -362,103 +362,93 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
         />
       ) : (
         <>
-          {/* 5-Card Executive KPI Strip (100% light & dark safe semantic tokens) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 cf-grid-gap">
-            <div className="cf-card cf-stagger-1 rounded-2xl p-5 flex flex-col justify-between">
+          {/* Unified 5-Column Executive KPI Metric Bar (Architectural, Zero Floating Cubes) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 border border-[var(--cf-border)] rounded-lg bg-[var(--cf-surface)] divide-y sm:divide-y-0 sm:divide-x divide-[var(--cf-border)] overflow-hidden">
+            <div className="p-4 flex flex-col justify-between">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-[var(--cf-text-muted)]">Total Views</span>
-                <span className="w-8 h-8 rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] flex items-center justify-center shrink-0">
-                  <Eye className="w-4 h-4 text-[#2563eb]" />
-                </span>
+                <Eye className="w-4 h-4 text-[#2563eb] shrink-0" />
               </div>
-              <div className="mt-3 flex items-baseline gap-2 flex-wrap">
+              <div className="mt-2.5 flex items-baseline gap-2 flex-wrap">
                 <span className="font-display text-2xl font-bold text-[var(--cf-text)] tabular-nums">
                   {formatCompact(overview?.totalViews ?? 0)}
                 </span>
                 {renderDeltaBadge(overview?.viewsDeltaPct ?? 0, hasMultiDayHistory)}
               </div>
-              <p className="text-[11px] text-[var(--cf-text-muted)] mt-2">
+              <p className="text-[11px] text-[var(--cf-text-muted)] mt-1.5">
                 {hasMultiDayHistory ? `Change across ${days}D window` : 'Baseline captured today'}
               </p>
             </div>
 
-            <div className="cf-card cf-stagger-2 rounded-2xl p-5 flex flex-col justify-between">
+            <div className="p-4 flex flex-col justify-between">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-[var(--cf-text-muted)]">Subscribers & Fols</span>
-                <span className="w-8 h-8 rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] flex items-center justify-center shrink-0">
-                  <Users className="w-4 h-4 text-[#2563eb]" />
-                </span>
+                <Users className="w-4 h-4 text-[#2563eb] shrink-0" />
               </div>
-              <div className="mt-3 flex items-baseline gap-2 flex-wrap">
+              <div className="mt-2.5 flex items-baseline gap-2 flex-wrap">
                 <span className="font-display text-2xl font-bold text-[var(--cf-text)] tabular-nums">
                   {formatCompact(overview?.totalFollowers ?? 0)}
                 </span>
                 {renderDeltaBadge(overview?.followersDeltaPct ?? 0, hasMultiDayHistory)}
               </div>
-              <p className="text-[11px] text-[var(--cf-text-muted)] mt-2">
+              <p className="text-[11px] text-[var(--cf-text-muted)] mt-1.5">
                 Across {visibleAccounts.length} connected {visibleAccounts.length === 1 ? 'account' : 'accounts'}
               </p>
             </div>
 
-            <div className="cf-card cf-stagger-3 rounded-2xl p-5 flex flex-col justify-between">
+            <div className="p-4 flex flex-col justify-between">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-[var(--cf-text-muted)]">Avg Views / Video</span>
-                <span className="w-8 h-8 rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] flex items-center justify-center shrink-0">
-                  <Film className="w-4 h-4 text-[#2563eb]" />
-                </span>
+                <Film className="w-4 h-4 text-[#2563eb] shrink-0" />
               </div>
-              <div className="mt-3 flex items-baseline gap-2 flex-wrap">
+              <div className="mt-2.5 flex items-baseline gap-2 flex-wrap">
                 <span className="font-display text-2xl font-bold text-[var(--cf-text)] tabular-nums">
                   {formatCompact(overview?.avgViewsPerVideo ?? 0)}
                 </span>
                 <StatusBadge label={`${overview?.totalVideosTracked ?? 0} tracked`} tone="royal" />
               </div>
-              <p className="text-[11px] text-[var(--cf-text-muted)] mt-2">
+              <p className="text-[11px] text-[var(--cf-text-muted)] mt-1.5">
                 Median baseline: <strong className="text-[var(--cf-text-2)]">{formatCompact(medianBaseline)}</strong>
               </p>
             </div>
 
-            <div className="cf-card cf-stagger-4 rounded-2xl p-5 flex flex-col justify-between">
+            <div className="p-4 flex flex-col justify-between">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-[var(--cf-text-muted)]">Engagement Rate</span>
-                <span className="w-8 h-8 rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] flex items-center justify-center shrink-0">
-                  <TrendingUp className="w-4 h-4 text-[#2563eb]" />
-                </span>
+                <TrendingUp className="w-4 h-4 text-[#2563eb] shrink-0" />
               </div>
-              <div className="mt-3 flex items-baseline gap-2">
+              <div className="mt-2.5 flex items-baseline gap-2">
                 <span className="font-display text-2xl font-bold text-[var(--cf-text)] tabular-nums">
                   {overview?.avgEngagementRate ?? 0}%
                 </span>
               </div>
-              <p className="text-[11px] text-[var(--cf-text-muted)] mt-2">Views-weighted across uploads</p>
+              <p className="text-[11px] text-[var(--cf-text-muted)] mt-1.5">Views-weighted across uploads</p>
             </div>
 
-            <div className="cf-card cf-stagger-4 rounded-2xl p-5 flex flex-col justify-between">
+            <div className="p-4 flex flex-col justify-between">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-[var(--cf-text-muted)]">Interactions</span>
-                <span className="w-8 h-8 rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] flex items-center justify-center shrink-0">
-                  <Heart className="w-4 h-4 text-[#2563eb]" />
-                </span>
+                <Heart className="w-4 h-4 text-[#2563eb] shrink-0" />
               </div>
-              <div className="mt-3 flex items-baseline gap-2">
+              <div className="mt-2.5 flex items-baseline gap-2">
                 <span className="font-display text-2xl font-bold text-[var(--cf-text)] tabular-nums">
                   {formatCompact((overview?.totalLikes ?? 0) + (overview?.totalComments ?? 0) + (overview?.totalShares ?? 0))}
                 </span>
               </div>
-              <p className="text-[11px] text-[var(--cf-text-muted)] mt-2">
+              <p className="text-[11px] text-[var(--cf-text-muted)] mt-1.5">
                 {formatCompact(overview?.totalLikes ?? 0)} likes • {formatCompact(overview?.totalComments ?? 0)} comments
               </p>
             </div>
           </div>
 
-          {/* Per-Account Breakdown Strip (Compact, Light/Dark Safe, Per-Account Refresh) */}
+          {/* Per-Account Breakdown Strip */}
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 cf-grid-gap">
             {visibleAccounts.map((acc) => {
               const summary = getAccountConnectionSummary(acc);
               const videoCount = Number(acc.metadata?.videoCount ?? 0);
               const isRefreshing = refreshingAccId === acc.id;
               return (
-                <div key={acc.id} className="cf-card rounded-2xl p-5 flex flex-col gap-4">
+                <div key={acc.id} className="cf-card rounded-lg p-4 flex flex-col gap-3.5">
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <AccountAvatar account={acc} size="md" />
@@ -483,14 +473,14 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
                           }
                         }}
                         title="Refresh this account now"
-                        className="cf-btn-secondary w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer"
+                        className="cf-btn-secondary w-7 h-7 rounded flex items-center justify-center cursor-pointer"
                       >
                         <RefreshCw className={`w-3 h-3 ${isRefreshing ? 'animate-spin text-[#2563eb]' : ''}`} />
                       </button>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-4 gap-2 rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-3 text-center">
+                  <div className="grid grid-cols-4 divide-x divide-[var(--cf-border)] rounded-md bg-[var(--cf-surface-2)] border border-[var(--cf-border)] py-2 text-center">
                     <div>
                       <div className="font-mono-code text-xs font-bold text-[var(--cf-text)] tabular-nums">
                         {formatCompact(acc.followers)}
@@ -526,7 +516,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
           {/* Primary Analytics Visual Row (8-col Hero + 4-col Intelligence Card) */}
           <div className="grid grid-cols-1 xl:grid-cols-12 cf-grid-gap">
             {/* Hero Performance Chart */}
-            <div className="xl:col-span-8 cf-card rounded-2xl overflow-hidden flex flex-col">
+            <div className="xl:col-span-8 cf-card rounded-lg overflow-hidden flex flex-col">
               <PanelHeader
                 icon={TrendingUp}
                 title={
@@ -571,7 +561,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
               <div className="p-6 flex-1 flex flex-col justify-center min-h-[290px]">
                 {heroMode === 'uploads' ? (
                   (overview?.recentPostSeries.length ?? 0) === 0 ? (
-                    <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] py-12 px-6 text-center space-y-2">
+                    <div className="rounded-md bg-[var(--cf-surface-2)] border border-[var(--cf-border)] py-12 px-6 text-center space-y-2">
                       <p className="text-xs font-semibold text-[var(--cf-text)]">No uploaded videos synced yet</p>
                       <p className="text-[11px] text-[var(--cf-text-muted)]">
                         Publish a clip or click <strong>Sync Live Stats</strong> to chart each upload side-by-side.
@@ -625,8 +615,8 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
                     </div>
                   )
                 ) : !hasMultiDayHistory ? (
-                  <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] py-10 px-6 text-center space-y-3">
-                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--cf-surface)] border border-[var(--cf-border)] text-[11px] font-mono-code text-[var(--cf-text-2)]">
+                  <div className="rounded-md bg-[var(--cf-surface-2)] border border-[var(--cf-border)] py-10 px-6 text-center space-y-3">
+                    <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded bg-[var(--cf-surface)] border border-[var(--cf-border)] text-[10px] font-mono-code font-bold uppercase text-[var(--cf-text-2)]">
                       Day 1 Baseline Recorded
                     </div>
                     <div className="font-display text-3xl font-bold text-[var(--cf-text)] tabular-nums">
@@ -713,7 +703,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
             </div>
 
             {/* Right 4-Col Timing & Format Intelligence Card */}
-            <div className="xl:col-span-4 cf-card rounded-2xl overflow-hidden flex flex-col">
+            <div className="xl:col-span-4 cf-card rounded-lg overflow-hidden flex flex-col">
               <PanelHeader
                 icon={timingTab === 'format' ? Layers : Clock}
                 title={
@@ -854,14 +844,14 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
                         <span className="font-bold text-[#2563eb]">Shorts {shortsSharePct}%</span>
                         <span className="text-[var(--cf-text-muted)]">Long-Form {100 - shortsSharePct}%</span>
                       </div>
-                      <div className="h-2.5 rounded-full bg-[var(--cf-surface-2)] border border-[var(--cf-border)] overflow-hidden flex">
+                      <div className="h-2 rounded bg-[var(--cf-surface-2)] border border-[var(--cf-border)] overflow-hidden flex">
                         <div className="h-full bg-[#1d4ed8]" style={{ width: `${shortsSharePct}%` }} />
                         <div className="h-full bg-[#475569]" style={{ width: `${100 - shortsSharePct}%` }} />
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-3.5 space-y-2">
+                    <div className="grid grid-cols-2 border border-[var(--cf-border)] rounded-md bg-[var(--cf-surface-2)] divide-x divide-[var(--cf-border)] overflow-hidden">
+                      <div className="p-3.5 space-y-1.5">
                         <div className="flex items-center justify-between">
                           <span className="text-xs font-bold text-[var(--cf-text)]">Shorts</span>
                           <StatusBadge label={`${shortsStats.count}`} tone="royal" />
@@ -874,7 +864,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
                         </div>
                       </div>
 
-                      <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-3.5 space-y-2">
+                      <div className="p-3.5 space-y-1.5">
                         <div className="flex items-center justify-between">
                           <span className="text-xs font-bold text-[var(--cf-text)]">Long-Form</span>
                           <StatusBadge label={`${videosStats.count}`} tone="neutral" />
@@ -894,7 +884,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
           </div>
 
           {/* Interactive Video Performance Explorer */}
-          <div className="cf-card rounded-2xl overflow-hidden">
+          <div className="cf-card rounded-lg overflow-hidden">
             <PanelHeader
               icon={Play}
               title="Uploaded Videos & Outlier Explorer"
@@ -934,16 +924,16 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
               }
             />
 
-            <div className="p-6">
+            <div className="p-5">
               {!overview || overview.topPosts.length === 0 ? (
-                <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] py-10 px-6 text-center space-y-2">
+                <div className="rounded-md bg-[var(--cf-surface-2)] border border-[var(--cf-border)] py-10 px-6 text-center space-y-2">
                   <p className="text-xs font-semibold text-[var(--cf-text)]">No synced videos found yet</p>
                   <p className="text-[11px] text-[var(--cf-text-muted)]">
                     Click <strong>Sync Live Stats</strong> above after uploading your first video or Short to pull its thumbnail, views, and likes here.
                   </p>
                 </div>
               ) : filteredPosts.length === 0 ? (
-                <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] py-8 px-6 text-center text-xs text-[var(--cf-text-muted)]">
+                <div className="rounded-md bg-[var(--cf-surface-2)] border border-[var(--cf-border)] py-8 px-6 text-center text-xs text-[var(--cf-text-muted)]">
                   No videos match "{searchQuery}" under the selected format filter.
                 </div>
               ) : (
@@ -1038,7 +1028,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
                                         {post.platform === 'x' ? 'Post' : isShort ? 'Short' : 'Video'}
                                       </span>
                                       {isOutlier && (
-                                        <span className="inline-flex items-center gap-0.5 px-1.5 py-px rounded-full bg-[#1d4ed8] text-white text-[9px] font-mono-code font-bold">
+                                        <span className="inline-flex items-center gap-0.5 px-1.5 py-px rounded bg-[#1d4ed8] text-white text-[9px] font-mono-code font-bold">
                                           <Flame className="w-2.5 h-2.5" />
                                           {outlierMult.toFixed(1)}× avg
                                         </span>
@@ -1055,7 +1045,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
 
                               <td className="py-3.5 px-3">
                                 <span
-                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] uppercase font-mono-code font-bold ${platformBadgeClass(
+                                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded border text-[10px] uppercase font-mono-code font-bold ${platformBadgeClass(
                                     post.platform,
                                   )}`}
                                 >
@@ -1068,7 +1058,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
                                 <div className="font-mono-code font-bold text-[var(--cf-text)] tabular-nums">
                                   {formatCompact(post.views)}
                                 </div>
-                                <div className="h-[2px] w-16 ml-auto mt-1 rounded-full bg-[var(--cf-surface-2)] overflow-hidden">
+                                <div className="h-[2px] w-16 ml-auto mt-1 rounded bg-[var(--cf-surface-2)] overflow-hidden">
                                   <div
                                     className="h-full bg-[#1d4ed8]"
                                     style={{ width: `${barWidthPct}%` }}
@@ -1123,33 +1113,33 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
 
                             {isExpanded && (
                               <tr className="bg-[var(--cf-surface-2)]">
-                                <td colSpan={8} className="px-5 py-4">
-                                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-[11px]">
-                                    <div className="rounded-xl bg-[var(--cf-surface)] border border-[var(--cf-border)] p-3">
+                                <td colSpan={8} className="px-5 py-3">
+                                  <div className="grid grid-cols-2 sm:grid-cols-5 border border-[var(--cf-border)] rounded-md bg-[var(--cf-surface)] divide-y sm:divide-y-0 sm:divide-x divide-[var(--cf-border)] text-[11px] overflow-hidden">
+                                    <div className="p-2.5">
                                       <div className="text-[10px] uppercase text-[var(--cf-text-muted)]">Exact Views</div>
                                       <div className="font-mono-code font-bold text-sm text-[var(--cf-text)] mt-0.5">
                                         {post.views.toLocaleString()}
                                       </div>
                                     </div>
-                                    <div className="rounded-xl bg-[var(--cf-surface)] border border-[var(--cf-border)] p-3">
+                                    <div className="p-2.5">
                                       <div className="text-[10px] uppercase text-[var(--cf-text-muted)]">Exact Likes</div>
                                       <div className="font-mono-code font-bold text-sm text-[var(--cf-text)] mt-0.5">
                                         {post.likes.toLocaleString()}
                                       </div>
                                     </div>
-                                    <div className="rounded-xl bg-[var(--cf-surface)] border border-[var(--cf-border)] p-3">
+                                    <div className="p-2.5">
                                       <div className="text-[10px] uppercase text-[var(--cf-text-muted)]">Comments / Shares</div>
                                       <div className="font-mono-code font-bold text-sm text-[var(--cf-text)] mt-0.5">
                                         {post.comments.toLocaleString()} / {post.shares.toLocaleString()}
                                       </div>
                                     </div>
-                                    <div className="rounded-xl bg-[var(--cf-surface)] border border-[var(--cf-border)] p-3">
+                                    <div className="p-2.5">
                                       <div className="text-[10px] uppercase text-[var(--cf-text-muted)]">Daily Velocity</div>
                                       <div className="font-mono-code font-bold text-sm text-[#2563eb] mt-0.5">
                                         {formatCompact(viewsPerDay)}/day
                                       </div>
                                     </div>
-                                    <div className="rounded-xl bg-[var(--cf-surface)] border border-[var(--cf-border)] p-3">
+                                    <div className="p-2.5">
                                       <div className="text-[10px] uppercase text-[var(--cf-text-muted)]">Like-to-View</div>
                                       <div className="font-mono-code font-bold text-sm text-[var(--cf-success)] mt-0.5">
                                         {post.views > 0 ? `${((post.likes / post.views) * 100).toFixed(2)}%` : '0%'}

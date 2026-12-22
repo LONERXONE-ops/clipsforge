@@ -82,28 +82,27 @@ export const SchedulerCalendar: React.FC<SchedulerCalendarProps> = ({
         }
       />
 
-      {/* Peak Time Slots Card */}
-      <div className="cf-card rounded-2xl overflow-hidden">
-        <PanelHeader
-          icon={Clock}
-          title="Daily Peak Auto-Slots"
-          subtitle="Used when scheduling clips with 'Next Open Peak Slot'"
-          actions={
-            <span className="text-[11px] text-[var(--cf-text-muted)]">
-              Customize in <strong>Settings → Automation</strong>
-            </span>
-          }
-        />
-        <div className="px-5 py-4 flex flex-wrap items-center gap-2.5">
-          {autoSlots.map((slot) => (
-            <span
-              key={slot}
-              className="font-mono-code text-xs font-bold px-3.5 py-1.5 rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] text-[var(--cf-text)]"
-            >
-              {slot}
-            </span>
-          ))}
+      {/* Peak Time Slots Bar */}
+      <div className="cf-card rounded-lg px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="flex items-center gap-2 text-xs font-bold text-[var(--cf-text)]">
+            <Clock className="w-4 h-4 text-[#2563eb] shrink-0" />
+            <span>Daily Peak Auto-Slots</span>
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {autoSlots.map((slot) => (
+              <span
+                key={slot}
+                className="font-mono-code text-xs font-bold px-2.5 py-1 rounded bg-[var(--cf-surface-2)] border border-[var(--cf-border)] text-[var(--cf-text)]"
+              >
+                {slot}
+              </span>
+            ))}
+          </div>
         </div>
+        <span className="text-[11px] text-[var(--cf-text-muted)]">
+          Customize in <strong>Settings → Automation & Storage</strong>
+        </span>
       </div>
 
       {grouped.length === 0 ? (
@@ -122,7 +121,7 @@ export const SchedulerCalendar: React.FC<SchedulerCalendarProps> = ({
       ) : (
         <div className="space-y-5">
           {grouped.map(([dayLabel, dayPosts]) => (
-            <div key={dayLabel} className="cf-card rounded-2xl overflow-hidden">
+            <div key={dayLabel} className="cf-card rounded-lg overflow-hidden">
               <PanelHeader
                 icon={CalendarClock}
                 title={dayLabel}
@@ -148,19 +147,19 @@ export const SchedulerCalendar: React.FC<SchedulerCalendarProps> = ({
                       <div className="flex flex-wrap items-center justify-between gap-4">
                         <div className="flex items-center gap-4 min-w-0 flex-1">
                           {post.clipThumbnailPath ? (
-                            <div className="relative w-12 h-16 rounded-xl overflow-hidden bg-black border border-[var(--cf-border-strong)] shrink-0">
+                            <div className="relative w-12 h-16 rounded-md overflow-hidden bg-black border border-[var(--cf-border-strong)] shrink-0">
                               <img
                                 src={`cliforge-media://local?path=${encodeURIComponent(post.clipThumbnailPath)}`}
                                 alt={post.title}
                                 className="w-full h-full object-cover"
                               />
-                              <span className={`absolute bottom-1 right-1 w-4 h-4 rounded-md border flex items-center justify-center ${platformBadgeClass(post.platform)}`}>
+                              <span className={`absolute bottom-1 right-1 w-4 h-4 rounded border flex items-center justify-center ${platformBadgeClass(post.platform)}`}>
                                 <PlatformIcon platform={post.platform} className="w-2.5 h-2.5" />
                               </span>
                             </div>
                           ) : (
-                            <span className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${platformBadgeClass(post.platform)}`}>
-                              <PlatformIcon platform={post.platform} className="w-5 h-5" />
+                            <span className={`w-9 h-9 rounded-md border flex items-center justify-center shrink-0 ${platformBadgeClass(post.platform)}`}>
+                              <PlatformIcon platform={post.platform} className="w-4 h-4" />
                             </span>
                           )}
                           <div className="min-w-0 flex-1">
@@ -301,13 +300,13 @@ export const SchedulerCalendar: React.FC<SchedulerCalendarProps> = ({
                       </div>
 
                       {awaitingStudio && (
-                        <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] px-3.5 py-2.5 text-[11px] text-[var(--cf-text-muted)] leading-relaxed">
+                        <div className="rounded-md bg-[var(--cf-surface-2)] border border-[var(--cf-border)] px-3.5 py-2.5 text-[11px] text-[var(--cf-text-muted)] leading-relaxed">
                           <strong className="text-[var(--cf-text)]">Not uploaded yet:</strong> Studio Sign-In opens your upload screen with the MP4 ready to drop. Click <strong>Open Upload</strong> to drop the file in Studio, then click <strong>Mark Published</strong> — or connect <strong>Free YouTube OAuth</strong> in Social Accounts for hands-free background uploads.
                         </div>
                       )}
 
                       {inDraftInbox && (
-                        <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] px-3.5 py-2.5 text-[11px] text-[var(--cf-text-muted)] leading-relaxed">
+                        <div className="rounded-md bg-[var(--cf-surface-2)] border border-[var(--cf-border)] px-3.5 py-2.5 text-[11px] text-[var(--cf-text-muted)] leading-relaxed">
                           <strong className="text-[var(--cf-text)]">Uploaded to TikTok Drafts Inbox:</strong> Your rendered MP4 was already uploaded via TikTok API. Open TikTok notifications/drafts to finish posting, then click <strong>Mark Published</strong>.
                         </div>
                       )}

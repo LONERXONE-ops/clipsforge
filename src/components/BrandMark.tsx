@@ -12,10 +12,10 @@ interface BrandMarkProps {
 export const BrandMark: React.FC<BrandMarkProps> = ({ size = 'md' }) => {
   const box =
     size === 'sm'
-      ? 'w-9 h-9 rounded-xl p-1.5'
+      ? 'w-9 h-9 rounded-md p-1.5'
       : size === 'lg'
-        ? 'w-14 h-14 rounded-2xl p-2.5'
-        : 'w-10 h-10 rounded-xl p-2';
+        ? 'w-14 h-14 rounded-lg p-2.5'
+        : 'w-10 h-10 rounded-md p-2';
 
   return (
     <div
