@@ -293,7 +293,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
                 type="button"
                 onClick={() => void handleExportCsv()}
                 disabled={exportingCsv || filteredPosts.length === 0}
-                className="cf-btn-secondary h-9 px-3.5 rounded-lg text-xs flex items-center gap-2 cursor-pointer"
+                className="cf-btn-secondary h-9 px-3.5 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
                 title="Export visible video metrics as CSV"
               >
                 <Download className="w-3.5 h-3.5 shrink-0" />
@@ -305,7 +305,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
               type="button"
               onClick={() => void onSyncAll()}
               disabled={syncing}
-              className="cf-btn-contrast h-9 px-4 rounded-lg text-xs flex items-center gap-2 cursor-pointer"
+              className="cf-btn-contrast h-9 px-4 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${syncing ? 'animate-spin' : ''}`} />
               <span>{syncing ? 'Syncing...' : 'Sync Live Stats'}</span>
@@ -316,11 +316,11 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
 
       {/* Account Scope Filter Strip */}
       {accounts.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-[var(--cf-border)] pb-3">
+        <div className="flex flex-wrap items-center gap-2 border-b border-[var(--cf-border)] pb-3.5">
           <button
             type="button"
             onClick={() => setSelectedAccountId('all')}
-            className={`h-8 px-3 rounded-md text-xs font-semibold border transition-colors cursor-pointer ${
+            className={`h-9 px-3.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
               selectedAccountId === 'all'
                 ? 'bg-[#172554] border-[#1d4ed8] text-white'
                 : 'cf-btn-secondary'
@@ -333,7 +333,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
               key={acc.id}
               type="button"
               onClick={() => setSelectedAccountId(acc.id)}
-              className={`h-8 px-2.5 rounded-md text-xs font-semibold border flex items-center gap-2 transition-colors cursor-pointer ${
+              className={`h-9 px-3 rounded-xl text-xs font-semibold border flex items-center gap-2 transition-colors cursor-pointer ${
                 selectedAccountId === acc.id
                   ? 'bg-[#172554] border-[#1d4ed8] text-white'
                   : 'cf-btn-secondary'
@@ -362,8 +362,8 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
         />
       ) : (
         <>
-          {/* Unified 5-Column Executive KPI Metric Bar (Architectural, Zero Floating Cubes) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 border border-[var(--cf-border)] rounded-lg bg-[var(--cf-surface)] divide-y sm:divide-y-0 sm:divide-x divide-[var(--cf-border)] overflow-hidden">
+          {/* Unified 5-Column Executive KPI Summary Card */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 border border-[var(--cf-border)] rounded-2xl bg-[var(--cf-surface)] divide-y sm:divide-y-0 sm:divide-x divide-[var(--cf-border)] overflow-hidden">
             <div className="p-4 flex flex-col justify-between">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-[var(--cf-text-muted)]">Total Views</span>
@@ -448,7 +448,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
               const videoCount = Number(acc.metadata?.videoCount ?? 0);
               const isRefreshing = refreshingAccId === acc.id;
               return (
-                <div key={acc.id} className="cf-card rounded-lg p-4 flex flex-col gap-3.5">
+                <div key={acc.id} className="cf-card rounded-2xl p-4 flex flex-col gap-3.5">
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <AccountAvatar account={acc} size="md" />
@@ -473,14 +473,14 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
                           }
                         }}
                         title="Refresh this account now"
-                        className="cf-btn-secondary w-7 h-7 rounded flex items-center justify-center cursor-pointer"
+                        className="cf-btn-secondary w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer"
                       >
-                        <RefreshCw className={`w-3 h-3 ${isRefreshing ? 'animate-spin text-[#2563eb]' : ''}`} />
+                        <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-[#2563eb]' : ''}`} />
                       </button>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-4 divide-x divide-[var(--cf-border)] rounded-md bg-[var(--cf-surface-2)] border border-[var(--cf-border)] py-2 text-center">
+                  <div className="grid grid-cols-4 divide-x divide-[var(--cf-border)] rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] py-2.5 text-center">
                     <div>
                       <div className="font-mono-code text-xs font-bold text-[var(--cf-text)] tabular-nums">
                         {formatCompact(acc.followers)}
@@ -516,7 +516,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
           {/* Primary Analytics Visual Row (8-col Hero + 4-col Intelligence Card) */}
           <div className="grid grid-cols-1 xl:grid-cols-12 cf-grid-gap">
             {/* Hero Performance Chart */}
-            <div className="xl:col-span-8 cf-card rounded-lg overflow-hidden flex flex-col">
+            <div className="xl:col-span-8 cf-card rounded-2xl overflow-hidden flex flex-col">
               <PanelHeader
                 icon={TrendingUp}
                 title={
@@ -561,7 +561,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
               <div className="p-6 flex-1 flex flex-col justify-center min-h-[290px]">
                 {heroMode === 'uploads' ? (
                   (overview?.recentPostSeries.length ?? 0) === 0 ? (
-                    <div className="rounded-md bg-[var(--cf-surface-2)] border border-[var(--cf-border)] py-12 px-6 text-center space-y-2">
+                    <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] py-12 px-6 text-center space-y-2">
                       <p className="text-xs font-semibold text-[var(--cf-text)]">No uploaded videos synced yet</p>
                       <p className="text-[11px] text-[var(--cf-text-muted)]">
                         Publish a clip or click <strong>Sync Live Stats</strong> to chart each upload side-by-side.
@@ -615,8 +615,8 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
                     </div>
                   )
                 ) : !hasMultiDayHistory ? (
-                  <div className="rounded-md bg-[var(--cf-surface-2)] border border-[var(--cf-border)] py-10 px-6 text-center space-y-3">
-                    <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded bg-[var(--cf-surface)] border border-[var(--cf-border)] text-[10px] font-mono-code font-bold uppercase text-[var(--cf-text-2)]">
+                  <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] py-10 px-6 text-center space-y-3">
+                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--cf-surface)] border border-[var(--cf-border)] text-[10px] font-mono-code font-bold uppercase text-[var(--cf-text-2)]">
                       Day 1 Baseline Recorded
                     </div>
                     <div className="font-display text-3xl font-bold text-[var(--cf-text)] tabular-nums">
@@ -634,7 +634,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
                           setHeroUserPicked(true);
                           setHeroMode('uploads');
                         }}
-                        className="cf-btn-primary h-8 px-4 rounded-lg text-xs cursor-pointer"
+                        className="cf-btn-primary h-9 px-4 rounded-xl text-xs cursor-pointer"
                       >
                         View By Upload Chart
                       </button>
@@ -703,7 +703,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
             </div>
 
             {/* Right 4-Col Timing & Format Intelligence Card */}
-            <div className="xl:col-span-4 cf-card rounded-lg overflow-hidden flex flex-col">
+            <div className="xl:col-span-4 cf-card rounded-2xl overflow-hidden flex flex-col">
               <PanelHeader
                 icon={timingTab === 'format' ? Layers : Clock}
                 title={
@@ -794,7 +794,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
                 {timingTab === 'hours' && (
                   <div className="space-y-3">
                     {!overview?.hasExactTimestamps && (overview?.totalVideosTracked ?? 0) > 0 && (
-                      <div className="rounded-lg bg-[var(--cf-surface-2)] border border-[var(--cf-border)] px-3 py-2 text-[11px] text-[var(--cf-text-muted)]">
+                      <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] px-3.5 py-2.5 text-[11px] text-[var(--cf-text-muted)]">
                         Public channel scrapes only include upload dates (not exact hours). Connect via OAuth for exact hour-of-day precision.
                       </div>
                     )}
@@ -844,13 +844,13 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
                         <span className="font-bold text-[#2563eb]">Shorts {shortsSharePct}%</span>
                         <span className="text-[var(--cf-text-muted)]">Long-Form {100 - shortsSharePct}%</span>
                       </div>
-                      <div className="h-2 rounded bg-[var(--cf-surface-2)] border border-[var(--cf-border)] overflow-hidden flex">
+                      <div className="h-2 rounded-full bg-[var(--cf-surface-2)] border border-[var(--cf-border)] overflow-hidden flex">
                         <div className="h-full bg-[#1d4ed8]" style={{ width: `${shortsSharePct}%` }} />
                         <div className="h-full bg-[#475569]" style={{ width: `${100 - shortsSharePct}%` }} />
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 border border-[var(--cf-border)] rounded-md bg-[var(--cf-surface-2)] divide-x divide-[var(--cf-border)] overflow-hidden">
+                    <div className="grid grid-cols-2 border border-[var(--cf-border)] rounded-xl bg-[var(--cf-surface-2)] divide-x divide-[var(--cf-border)] overflow-hidden">
                       <div className="p-3.5 space-y-1.5">
                         <div className="flex items-center justify-between">
                           <span className="text-xs font-bold text-[var(--cf-text)]">Shorts</span>
@@ -884,7 +884,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
           </div>
 
           {/* Interactive Video Performance Explorer */}
-          <div className="cf-card rounded-lg overflow-hidden">
+          <div className="cf-card rounded-2xl overflow-hidden">
             <PanelHeader
               icon={Play}
               title="Uploaded Videos & Outlier Explorer"
@@ -899,7 +899,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="Filter videos..."
-                      className="cf-input h-8 w-44 pl-8 pr-3 rounded-lg text-xs"
+                      className="cf-input h-8 w-44 pl-8 pr-3 rounded-xl text-xs"
                     />
                   </div>
                   <div className="cf-seg-track">
@@ -926,14 +926,14 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
 
             <div className="p-5">
               {!overview || overview.topPosts.length === 0 ? (
-                <div className="rounded-md bg-[var(--cf-surface-2)] border border-[var(--cf-border)] py-10 px-6 text-center space-y-2">
+                <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] py-10 px-6 text-center space-y-2">
                   <p className="text-xs font-semibold text-[var(--cf-text)]">No synced videos found yet</p>
                   <p className="text-[11px] text-[var(--cf-text-muted)]">
                     Click <strong>Sync Live Stats</strong> above after uploading your first video or Short to pull its thumbnail, views, and likes here.
                   </p>
                 </div>
               ) : filteredPosts.length === 0 ? (
-                <div className="rounded-md bg-[var(--cf-surface-2)] border border-[var(--cf-border)] py-8 px-6 text-center text-xs text-[var(--cf-text-muted)]">
+                <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] py-8 px-6 text-center text-xs text-[var(--cf-text-muted)]">
                   No videos match "{searchQuery}" under the selected format filter.
                 </div>
               ) : (
@@ -1024,11 +1024,11 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
                                       <span className="font-semibold text-[var(--cf-text)] truncate">{post.title}</span>
                                     </div>
                                     <div className="flex items-center gap-1.5 mt-1">
-                                      <span className="px-1.5 py-px rounded bg-[var(--cf-surface-2)] border border-[var(--cf-border)] text-[9px] font-mono-code uppercase text-[var(--cf-text-muted)]">
+                                      <span className="px-2 py-px rounded-full bg-[var(--cf-surface-2)] border border-[var(--cf-border)] text-[9px] font-mono-code uppercase text-[var(--cf-text-muted)]">
                                         {post.platform === 'x' ? 'Post' : isShort ? 'Short' : 'Video'}
                                       </span>
                                       {isOutlier && (
-                                        <span className="inline-flex items-center gap-0.5 px-1.5 py-px rounded bg-[#1d4ed8] text-white text-[9px] font-mono-code font-bold">
+                                        <span className="inline-flex items-center gap-0.5 px-2 py-px rounded-full bg-[#1d4ed8] text-white text-[9px] font-mono-code font-bold">
                                           <Flame className="w-2.5 h-2.5" />
                                           {outlierMult.toFixed(1)}× avg
                                         </span>
@@ -1045,7 +1045,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
 
                               <td className="py-3.5 px-3">
                                 <span
-                                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded border text-[10px] uppercase font-mono-code font-bold ${platformBadgeClass(
+                                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[10px] uppercase font-mono-code font-bold ${platformBadgeClass(
                                     post.platform,
                                   )}`}
                                 >
@@ -1058,7 +1058,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
                                 <div className="font-mono-code font-bold text-[var(--cf-text)] tabular-nums">
                                   {formatCompact(post.views)}
                                 </div>
-                                <div className="h-[2px] w-16 ml-auto mt-1 rounded bg-[var(--cf-surface-2)] overflow-hidden">
+                                <div className="h-[2px] w-16 ml-auto mt-1 rounded-full bg-[var(--cf-surface-2)] overflow-hidden">
                                   <div
                                     className="h-full bg-[#1d4ed8]"
                                     style={{ width: `${barWidthPct}%` }}
@@ -1114,7 +1114,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
                             {isExpanded && (
                               <tr className="bg-[var(--cf-surface-2)]">
                                 <td colSpan={8} className="px-5 py-3">
-                                  <div className="grid grid-cols-2 sm:grid-cols-5 border border-[var(--cf-border)] rounded-md bg-[var(--cf-surface)] divide-y sm:divide-y-0 sm:divide-x divide-[var(--cf-border)] text-[11px] overflow-hidden">
+                                  <div className="grid grid-cols-2 sm:grid-cols-5 border border-[var(--cf-border)] rounded-xl bg-[var(--cf-surface)] divide-y sm:divide-y-0 sm:divide-x divide-[var(--cf-border)] text-[11px] overflow-hidden">
                                     <div className="p-2.5">
                                       <div className="text-[10px] uppercase text-[var(--cf-text-muted)]">Exact Views</div>
                                       <div className="font-mono-code font-bold text-sm text-[var(--cf-text)] mt-0.5">

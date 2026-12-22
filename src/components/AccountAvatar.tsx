@@ -8,10 +8,10 @@ interface AccountAvatarProps {
 }
 
 const SIZE_MAP = {
-  xs: { box: 'w-5 h-5 rounded', icon: 'w-3 h-3', badge: 'w-2.5 h-2.5 -bottom-0.5 -right-0.5', badgeIcon: 'w-1.5 h-1.5' },
-  sm: { box: 'w-8 h-8 rounded-md', icon: 'w-4 h-4', badge: 'w-3.5 h-3.5 -bottom-1 -right-1', badgeIcon: 'w-2 h-2' },
-  md: { box: 'w-10 h-10 rounded-md', icon: 'w-5 h-5', badge: 'w-4 h-4 -bottom-1 -right-1', badgeIcon: 'w-2.5 h-2.5' },
-  lg: { box: 'w-11 h-11 rounded-md', icon: 'w-5 h-5', badge: 'w-4 h-4 -bottom-1 -right-1', badgeIcon: 'w-2.5 h-2.5' },
+  xs: { box: 'w-5 h-5 rounded-md', icon: 'w-3 h-3', badge: 'w-2.5 h-2.5 -bottom-0.5 -right-0.5', badgeIcon: 'w-1.5 h-1.5' },
+  sm: { box: 'w-8 h-8 rounded-lg', icon: 'w-4 h-4', badge: 'w-3.5 h-3.5 -bottom-1 -right-1', badgeIcon: 'w-2 h-2' },
+  md: { box: 'w-10 h-10 rounded-xl', icon: 'w-5 h-5', badge: 'w-4 h-4 -bottom-1 -right-1', badgeIcon: 'w-2.5 h-2.5' },
+  lg: { box: 'w-12 h-12 rounded-xl', icon: 'w-5 h-5', badge: 'w-5 h-5 -bottom-1 -right-1', badgeIcon: 'w-3 h-3' },
 };
 
 /**

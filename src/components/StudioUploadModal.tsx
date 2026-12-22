@@ -56,18 +56,18 @@ export const StudioUploadModal: React.FC<StudioUploadModalProps> = ({
 
   return (
     <ModalPortal open={Boolean(outcome)} onClose={onClose}>
-      <div className="animate-cf-modal cf-card rounded-lg w-full max-w-xl max-h-[90vh] flex flex-col border border-[var(--cf-border-strong)] overflow-hidden">
+      <div className="animate-cf-modal cf-card rounded-2xl w-full max-w-xl max-h-[90vh] flex flex-col border border-[var(--cf-border-strong)] overflow-hidden">
         {/* Header */}
-        <div className="px-5 py-3.5 border-b border-[var(--cf-border)] bg-black flex items-center justify-between gap-4 shrink-0">
+        <div className="px-6 py-4 border-b border-[var(--cf-border)] bg-black flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            <span className={`w-9 h-9 rounded-md border flex items-center justify-center shrink-0 ${platformBadgeClass(outcome.platform)}`}>
-              <PlatformIcon platform={outcome.platform} className="w-4 h-4" />
+            <span className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${platformBadgeClass(outcome.platform)}`}>
+              <PlatformIcon platform={outcome.platform} className="w-5 h-5" />
             </span>
             <div className="min-w-0">
               <div className="text-[10px] font-mono-code font-bold uppercase tracking-wider text-[#3b82f6]">
                 Guided Studio Upload • Ready to Drop
               </div>
-              <h2 className="font-display text-sm font-bold text-white truncate">
+              <h2 className="font-display text-base font-bold text-white truncate">
                 Finish Uploading to {outcome.accountDisplayName} ({outcome.accountHandle})
               </h2>
             </div>
@@ -76,15 +76,15 @@ export const StudioUploadModal: React.FC<StudioUploadModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="h-7 w-7 rounded flex items-center justify-center text-[#9ca3af] hover:text-white hover:bg-[#1a2030] cursor-pointer shrink-0"
+            className="h-8 w-8 rounded-lg flex items-center justify-center text-[#9ca3af] hover:text-white hover:bg-[#1a2030] cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-5 space-y-4 overflow-y-auto">
+        <div className="p-6 space-y-5 overflow-y-auto">
           {/* Honest Explanation */}
-          <div className="rounded-md bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-3.5 flex items-start gap-3">
+          <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-4 flex items-start gap-3">
             <Info className="w-4 h-4 text-[#3b82f6] shrink-0 mt-0.5" />
             <div className="text-xs text-[var(--cf-text-2)] leading-relaxed space-y-1">
               <p>
@@ -98,11 +98,13 @@ export const StudioUploadModal: React.FC<StudioUploadModalProps> = ({
             </div>
           </div>
 
-          {/* 3 Quick Action Steps (Single Divided List) */}
-          <div className="rounded-md bg-[var(--cf-surface-2)] border border-[var(--cf-border)] divide-y divide-[var(--cf-border)]">
+          {/* 3 Quick Action Steps Grouped in One Smooth Container */}
+          <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] divide-y divide-[var(--cf-border)] overflow-hidden">
             <div className="p-3.5 flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <div className="cf-section-label">Step 1 • Rendered Vertical Video File</div>
+                <div className="text-[10px] font-mono-code uppercase tracking-wider text-[var(--cf-text-muted)]">
+                  Step 1 • Rendered Vertical Video File
+                </div>
                 <div className="text-xs font-mono-code text-[var(--cf-text)] truncate mt-0.5">
                   {outcome.videoPath}
                 </div>
@@ -110,7 +112,7 @@ export const StudioUploadModal: React.FC<StudioUploadModalProps> = ({
               <button
                 type="button"
                 onClick={() => void window.cliforge.shell.openPath(outcome.videoPath)}
-                className="cf-btn-secondary h-8 px-3 rounded-md text-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
+                className="cf-btn-secondary h-8 px-3 rounded-lg text-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
               >
                 <FolderOpen className="w-3.5 h-3.5" />
                 <span>Reveal MP4</span>
@@ -119,7 +121,9 @@ export const StudioUploadModal: React.FC<StudioUploadModalProps> = ({
 
             <div className="p-3.5 flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <div className="cf-section-label">Step 2 • Video Title</div>
+                <div className="text-[10px] font-mono-code uppercase tracking-wider text-[var(--cf-text-muted)]">
+                  Step 2 • Video Title
+                </div>
                 <div className="text-xs font-semibold text-[var(--cf-text)] truncate mt-0.5">
                   {outcome.title}
                 </div>
@@ -127,7 +131,7 @@ export const StudioUploadModal: React.FC<StudioUploadModalProps> = ({
               <button
                 type="button"
                 onClick={() => void copyValue('title', outcome.title)}
-                className="cf-btn-secondary h-8 px-3 rounded-md text-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
+                className="cf-btn-secondary h-8 px-3 rounded-lg text-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
               >
                 {copiedField === 'title' ? <Check className="w-3.5 h-3.5 text-[#16a34a]" /> : <Copy className="w-3.5 h-3.5" />}
                 <span>{copiedField === 'title' ? 'Copied' : 'Copy Title'}</span>
@@ -136,7 +140,9 @@ export const StudioUploadModal: React.FC<StudioUploadModalProps> = ({
 
             <div className="p-3.5 flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <div className="cf-section-label">Step 3 • Description & Hashtags (Copied)</div>
+                <div className="text-[10px] font-mono-code uppercase tracking-wider text-[var(--cf-text-muted)]">
+                  Step 3 • Description & Hashtags (Already Copied to Clipboard)
+                </div>
                 <p className="text-xs text-[var(--cf-text-2)] line-clamp-2 mt-0.5 leading-relaxed">
                   {fullCaption || 'No caption entered'}
                 </p>
@@ -144,7 +150,7 @@ export const StudioUploadModal: React.FC<StudioUploadModalProps> = ({
               <button
                 type="button"
                 onClick={() => void copyValue('desc', fullCaption)}
-                className="cf-btn-secondary h-8 px-3 rounded-md text-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
+                className="cf-btn-secondary h-8 px-3 rounded-lg text-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
               >
                 {copiedField === 'desc' ? <Check className="w-3.5 h-3.5 text-[#16a34a]" /> : <Copy className="w-3.5 h-3.5" />}
                 <span>{copiedField === 'desc' ? 'Copied' : 'Copy Caption'}</span>
@@ -154,7 +160,7 @@ export const StudioUploadModal: React.FC<StudioUploadModalProps> = ({
 
           {/* Upgrade Tip for 100% Free Automatic Uploads */}
           {outcome.platform === 'youtube' && (
-            <div className="rounded-md border border-[#1d4ed8] bg-[#172554] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-white">
+            <div className="rounded-xl border border-[#1d4ed8] bg-[#172554] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-white">
               <div className="flex items-center gap-2.5 min-w-0">
                 <KeyRound className="w-4 h-4 text-[#93c5fd] shrink-0" />
                 <span className="text-xs text-[#dbeafe]">
@@ -174,36 +180,36 @@ export const StudioUploadModal: React.FC<StudioUploadModalProps> = ({
               </button>
             </div>
           )}
-        </div>
 
-        {/* Footer Buttons */}
-        <div className="px-5 py-3.5 border-t border-[var(--cf-border)] bg-black flex flex-wrap items-center justify-between gap-3 shrink-0">
-          <button
-            type="button"
-            onClick={() => void window.cliforge.shell.openExternal(outcome.externalPostUrl)}
-            className="cf-btn-secondary h-9 px-3.5 rounded-md text-xs flex items-center gap-2 cursor-pointer"
-          >
-            <ExternalLink className="w-3.5 h-3.5" />
-            <span>Open Studio in Browser</span>
-          </button>
-
-          <div className="flex items-center gap-2">
+          {/* Footer Buttons */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--cf-border)]">
             <button
               type="button"
-              onClick={onClose}
-              className="cf-btn-secondary h-9 px-3.5 rounded-md text-xs cursor-pointer"
+              onClick={() => void window.cliforge.shell.openExternal(outcome.externalPostUrl)}
+              className="cf-btn-secondary h-10 px-4 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
             >
-              Keep as Awaiting Upload
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>Open Studio in Browser</span>
             </button>
-            <button
-              type="button"
-              disabled={marking}
-              onClick={() => void handleConfirmPublished()}
-              className="h-9 px-4 rounded-md bg-[#16a34a] hover:bg-[#15803d] text-white text-xs font-bold flex items-center gap-2 cursor-pointer transition-colors"
-            >
-              {marking ? <Upload className="w-3.5 h-3.5 animate-pulse" /> : <CheckCircle2 className="w-4 h-4" />}
-              <span>Mark as Published</span>
-            </button>
+
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={onClose}
+                className="cf-btn-secondary h-10 px-4 rounded-xl text-xs cursor-pointer"
+              >
+                Keep as Awaiting Upload
+              </button>
+              <button
+                type="button"
+                disabled={marking}
+                onClick={() => void handleConfirmPublished()}
+                className="h-10 px-5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] text-white text-xs font-bold flex items-center gap-2 cursor-pointer transition-colors"
+              >
+                {marking ? <Upload className="w-3.5 h-3.5 animate-pulse" /> : <CheckCircle2 className="w-4 h-4" />}
+                <span>Mark as Published</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>

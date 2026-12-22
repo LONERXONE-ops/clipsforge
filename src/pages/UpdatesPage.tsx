@@ -68,7 +68,7 @@ export const UpdatesPage: React.FC<UpdatesPageProps> = ({
                   updateInfo?.repoUrl ? `${updateInfo.repoUrl}/releases` : 'https://github.com/LONERXONE-ops/clipsforge/releases',
                 )
               }
-              className="cf-btn-secondary h-9 px-3.5 rounded-md text-xs flex items-center gap-2 cursor-pointer"
+              className="cf-btn-secondary h-9 px-4 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
             >
               <ExternalLink className="w-3.5 h-3.5 shrink-0" />
               <span>GitHub Releases</span>
@@ -76,7 +76,7 @@ export const UpdatesPage: React.FC<UpdatesPageProps> = ({
             <button
               onClick={() => void onCheckUpdates()}
               disabled={checking}
-              className="cf-btn-primary h-9 px-3.5 rounded-md text-xs flex items-center gap-2 cursor-pointer"
+              className="cf-btn-primary h-9 px-4 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${checking ? 'animate-spin' : ''}`} />
               <span>{checking ? 'Checking...' : 'Check for Updates'}</span>
@@ -95,15 +95,15 @@ export const UpdatesPage: React.FC<UpdatesPageProps> = ({
       )}
 
       {/* Version Status Card */}
-      <div className="cf-card rounded-lg p-5">
+      <div className="cf-card rounded-2xl p-6">
         <div className="flex flex-wrap items-center justify-between gap-5">
           <div className="flex items-center gap-4">
             <BrandMark size="lg" />
             <div>
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-3">
                 <h2 className="font-display text-lg font-bold text-[var(--cf-text)]">Cliforge Desktop</h2>
-                <span className="font-mono-code text-xs font-bold px-2 py-0.5 rounded bg-[#172554] text-white">
-                  v{updateInfo?.currentVersion ?? '2.8.0'}
+                <span className="font-mono-code text-xs font-bold px-2.5 py-0.5 rounded-md bg-[#172554] text-white">
+                  v{updateInfo?.currentVersion ?? '2.8.1'}
                 </span>
               </div>
 
@@ -121,11 +121,11 @@ export const UpdatesPage: React.FC<UpdatesPageProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-3">
             {downloadedPath ? (
               <button
                 onClick={() => void onInstallDownloaded(downloadedPath)}
-                className="cf-btn-primary h-9 px-4 rounded-md text-xs flex items-center gap-2 cursor-pointer"
+                className="cf-btn-primary h-10 px-5 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
               >
                 <Rocket className="w-4 h-4 shrink-0" />
                 <span>Install & Restart</span>
@@ -134,7 +134,7 @@ export const UpdatesPage: React.FC<UpdatesPageProps> = ({
               <button
                 onClick={() => void handleDownload(preferredAsset)}
                 disabled={Boolean(downloadingName)}
-                className="cf-btn-primary h-9 px-4 rounded-md text-xs flex items-center gap-2 cursor-pointer"
+                className="cf-btn-primary h-10 px-5 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
               >
                 {downloadingName ? (
                   <>
@@ -153,12 +153,12 @@ export const UpdatesPage: React.FC<UpdatesPageProps> = ({
         </div>
 
         {downloadingName && downloadProgress !== null && (
-          <div className="mt-5 space-y-2">
+          <div className="mt-6 space-y-2">
             <div className="flex justify-between text-xs font-mono-code text-[var(--cf-text)]">
               <span>Downloading {downloadingName}...</span>
               <span>{downloadProgress}%</span>
             </div>
-            <div className="h-1.5 rounded bg-[var(--cf-surface-2)] overflow-hidden">
+            <div className="h-2 rounded-full bg-[var(--cf-surface-2)] overflow-hidden">
               <div
                 className="h-full cf-progress-active transition-all duration-200"
                 style={{ width: `${Math.max(4, downloadProgress)}%` }}
@@ -170,10 +170,12 @@ export const UpdatesPage: React.FC<UpdatesPageProps> = ({
 
       {/* Latest Release Notes & Explained Build Downloads */}
       {latest && (
-        <div className="cf-card rounded-lg p-5 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--cf-border)] pb-3.5">
+        <div className="cf-card rounded-2xl p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--cf-border)] pb-4">
             <div>
-              <span className="cf-section-label text-[#2563eb]">Latest Public Release</span>
+              <span className="text-[11px] font-mono-code uppercase tracking-wider text-[#2563eb] font-bold">
+                Latest Public Release
+              </span>
               <h3 className="font-display text-lg font-bold text-[var(--cf-text)] mt-0.5">
                 {latest.name} ({latest.tagName})
               </h3>
@@ -183,12 +185,12 @@ export const UpdatesPage: React.FC<UpdatesPageProps> = ({
             </span>
           </div>
 
-          <pre className="whitespace-pre-wrap font-sans text-xs text-[var(--cf-text-2)] leading-relaxed bg-[var(--cf-surface-2)] border border-[var(--cf-border)] rounded-md p-4">
+          <pre className="whitespace-pre-wrap font-sans text-xs text-[var(--cf-text-2)] leading-relaxed bg-[var(--cf-surface-2)] border border-[var(--cf-border)] rounded-xl p-5">
             {latest.body}
           </pre>
 
           {latest.assets.filter((a) => a.name.endsWith('.exe')).length > 0 && (
-            <div className="space-y-3 pt-1">
+            <div className="space-y-3.5 pt-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-xs font-bold text-[var(--cf-text)] flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-[#2563eb] shrink-0" />
@@ -200,7 +202,7 @@ export const UpdatesPage: React.FC<UpdatesPageProps> = ({
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 border border-[var(--cf-border)] rounded-md bg-[var(--cf-surface-2)] divide-y md:divide-y-0 md:divide-x divide-[var(--cf-border)] overflow-hidden">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {latest.assets
                   .filter((a) => a.name.endsWith('.exe'))
                   .map((asset) => {
@@ -209,7 +211,7 @@ export const UpdatesPage: React.FC<UpdatesPageProps> = ({
                     return (
                       <div
                         key={asset.name}
-                        className="p-4 flex flex-col justify-between gap-3.5"
+                        className="rounded-2xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-5 flex flex-col justify-between gap-4"
                       >
                         <div>
                           <div className="flex items-center justify-between gap-2">
@@ -219,7 +221,7 @@ export const UpdatesPage: React.FC<UpdatesPageProps> = ({
                               tone={isSetup ? 'royal' : 'neutral'}
                             />
                           </div>
-                          <p className="text-[11px] text-[var(--cf-text-muted)] mt-1.5 leading-relaxed">
+                          <p className="text-[11px] text-[var(--cf-text-muted)] mt-2 leading-relaxed">
                             {isSetup
                               ? 'Standard Windows Installer — creates Desktop & Start Menu shortcuts and cleanly upgrades existing installs.'
                               : 'Standalone Portable App — double-click to run immediately or share with friends without installing.'}
@@ -233,7 +235,7 @@ export const UpdatesPage: React.FC<UpdatesPageProps> = ({
                           <button
                             onClick={() => void handleDownload(asset)}
                             disabled={Boolean(downloadingName)}
-                            className={`${isCurrent ? 'cf-btn-secondary' : 'cf-btn-primary'} h-8 px-3.5 rounded-md text-xs cursor-pointer`}
+                            className={`${isCurrent ? 'cf-btn-secondary' : 'cf-btn-primary'} h-8 px-4 rounded-lg text-xs cursor-pointer`}
                           >
                             {isCurrent ? 'Re-Download' : 'Download'}
                           </button>
@@ -248,14 +250,14 @@ export const UpdatesPage: React.FC<UpdatesPageProps> = ({
       )}
 
       {/* Release History */}
-      <div className="cf-card rounded-lg p-5 space-y-3.5">
-        <h3 className="font-display font-bold text-sm text-[var(--cf-text)] flex items-center gap-2">
+      <div className="cf-card rounded-2xl p-6 space-y-4">
+        <h3 className="font-display font-bold text-base text-[var(--cf-text)] flex items-center gap-2">
           <History className="w-4 h-4 text-[#2563eb] shrink-0" />
           <span>Release History</span>
         </h3>
 
         {!updateInfo || updateInfo.allReleases.length === 0 ? (
-          <div className="rounded-md bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-4 text-xs text-[var(--cf-text-muted)] flex items-center gap-3">
+          <div className="rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] p-5 text-xs text-[var(--cf-text-muted)] flex items-center gap-3">
             <GitBranch className="w-4 h-4 text-[#2563eb] shrink-0" />
             <span>Published releases from LONERXONE-ops/clipsforge appear here automatically.</span>
           </div>

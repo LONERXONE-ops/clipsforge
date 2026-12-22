@@ -126,7 +126,7 @@ export function SelectDropdown<T extends string = string>({
         onClick={toggleOpen}
         aria-haspopup="listbox"
         aria-expanded={open}
-        className={`cf-input w-full h-9 px-3 rounded-md text-xs font-medium flex items-center justify-between gap-2.5 text-left cursor-pointer transition-colors ${
+        className={`cf-input w-full h-10 px-3.5 rounded-lg text-xs font-medium flex items-center justify-between gap-2.5 text-left cursor-pointer transition-colors ${
           open ? 'border-[#1d4ed8]' : 'hover:border-[var(--cf-border-strong)]'
         } ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
       >
@@ -155,7 +155,7 @@ export function SelectDropdown<T extends string = string>({
               maxHeight: pos.maxHeight,
               zIndex: 9999,
             }}
-            className="animate-cf-dropdown rounded-lg border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] p-1 shadow-2xl overflow-y-auto"
+            className="animate-cf-dropdown rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] p-1.5 shadow-2xl overflow-y-auto"
           >
             {options.map((opt) => {
               const isActive = opt.value === value;
@@ -169,7 +169,7 @@ export function SelectDropdown<T extends string = string>({
                     onChange(opt.value);
                     setOpen(false);
                   }}
-                  className={`w-full px-3 py-2 rounded-md text-left flex items-start justify-between gap-3 transition-colors cursor-pointer ${
+                  className={`w-full px-3 py-2 rounded-lg text-left flex items-start justify-between gap-3 transition-colors cursor-pointer ${
                     isActive
                       ? 'bg-[#172554] text-white'
                       : 'text-[var(--cf-text)] hover:bg-[var(--cf-surface-hover)]'
@@ -271,7 +271,7 @@ export const StatusBadge: React.FC<{
   const s = styles[tone];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded border text-[11px] font-semibold leading-none whitespace-nowrap ${s.wrap} ${className}`}
+      className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-md border text-[11px] font-semibold leading-none whitespace-nowrap ${s.wrap} ${className}`}
     >
       <span className="relative flex h-1.5 w-1.5 shrink-0">
         {pulse && <span className={`cf-live-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${s.dot}`} />}

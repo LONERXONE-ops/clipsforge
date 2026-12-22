@@ -38,7 +38,7 @@ export const ToastStack: React.FC<{
         return (
           <div
             key={t.id}
-            className="animate-cf-toast flex overflow-hidden rounded-lg border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] shadow-2xl"
+            className="animate-cf-toast flex overflow-hidden rounded-xl border border-[var(--cf-border-strong)] bg-[var(--cf-surface)] shadow-2xl"
           >
             <div className={`w-1.5 shrink-0 ${stripe}`} />
             <div className="flex-1 p-4 min-w-0">
@@ -66,7 +66,7 @@ export const ToastStack: React.FC<{
                     t.onAction?.();
                     onDismiss(t.id);
                   }}
-                  className="mt-3 px-3 py-1.5 rounded-md bg-[#1d4ed8] hover:bg-[#2563eb] text-white text-xs font-semibold cursor-pointer"
+                  className="mt-3 px-3 py-1.5 rounded-lg bg-[#1d4ed8] hover:bg-[#2563eb] text-white text-xs font-semibold cursor-pointer"
                 >
                   {t.actionLabel}
                 </button>
@@ -87,14 +87,14 @@ export const InlineErrorCard: React.FC<{
   onDismiss?: () => void;
 }> = ({ title, message, actionLabel, onAction, onDismiss }) => (
   <div
-    className="animate-cf-modal rounded-lg border p-4 flex items-start justify-between gap-4"
+    className="animate-cf-modal rounded-2xl border p-4.5 flex items-start justify-between gap-4"
     style={{
       backgroundColor: 'var(--cf-danger-bg)',
       borderColor: 'var(--cf-danger-border)',
     }}
   >
     <div className="flex items-start gap-3.5 min-w-0">
-      <div className="w-8 h-8 rounded-md bg-[#dc2626] text-white flex items-center justify-center shrink-0">
+      <div className="w-9 h-9 rounded-xl bg-[#dc2626] text-white flex items-center justify-center shrink-0">
         <AlertCircle className="w-4 h-4" />
       </div>
       <div className="min-w-0">
@@ -103,7 +103,7 @@ export const InlineErrorCard: React.FC<{
         {actionLabel && onAction && (
           <button
             onClick={onAction}
-            className="mt-3 px-3.5 py-1.5 rounded-md bg-[#1d4ed8] hover:bg-[#2563eb] text-white text-xs font-semibold cursor-pointer"
+            className="mt-3 px-3.5 py-1.5 rounded-lg bg-[#1d4ed8] hover:bg-[#2563eb] text-white text-xs font-semibold cursor-pointer"
           >
             {actionLabel}
           </button>
@@ -113,7 +113,7 @@ export const InlineErrorCard: React.FC<{
     {onDismiss && (
       <button
         onClick={onDismiss}
-        className="text-[var(--cf-text-muted)] hover:text-[var(--cf-text)] p-1 rounded cursor-pointer shrink-0"
+        className="text-[var(--cf-text-muted)] hover:text-[var(--cf-text)] p-1 rounded-lg cursor-pointer shrink-0"
       >
         <X className="w-4 h-4" />
       </button>
@@ -136,7 +136,7 @@ export const StructuredErrorBox: React.FC<{
 
   return (
     <div
-      className="mt-3 rounded-lg border p-3.5 space-y-2"
+      className="mt-3 rounded-xl border p-3.5 space-y-2"
       style={{
         backgroundColor: 'var(--cf-danger-bg)',
         borderColor: 'var(--cf-danger-border)',
@@ -160,7 +160,7 @@ export const StructuredErrorBox: React.FC<{
             type="button"
             disabled={retrying}
             onClick={onRetry}
-            className="cf-btn-primary h-8 px-3 rounded-md text-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
+            className="cf-btn-primary h-8 px-3 rounded-lg text-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${retrying ? 'animate-spin' : ''}`} />
             <span>{retrying ? 'Retrying...' : retryLabel}</span>
@@ -214,11 +214,11 @@ export const EmptyPlaceholder: React.FC<{
   compact = false,
 }) => (
   <div
-    className={`cf-card rounded-lg flex flex-col items-center justify-center text-center ${
-      compact ? 'px-6 py-10 min-h-[200px]' : 'px-8 py-12 min-h-[270px]'
+    className={`cf-card rounded-2xl flex flex-col items-center justify-center text-center ${
+      compact ? 'px-6 py-10 min-h-[210px]' : 'px-8 py-12 min-h-[290px]'
     }`}
   >
-    <div className="w-11 h-11 rounded-lg bg-[#172554] border border-[#1d4ed8] text-white flex items-center justify-center mb-4 shrink-0">
+    <div className="w-12 h-12 rounded-2xl bg-[#172554] border border-[#1d4ed8] text-white flex items-center justify-center mb-5 shrink-0">
       <Icon className="w-5 h-5" />
     </div>
     <h3 className="font-display text-lg font-bold text-[var(--cf-text)]">{title}</h3>
@@ -227,13 +227,10 @@ export const EmptyPlaceholder: React.FC<{
     </p>
 
     {steps && steps.length > 0 && (
-      <div className="mt-6 w-full max-w-2xl grid grid-cols-1 sm:grid-cols-3 border border-[var(--cf-border)] rounded-lg divide-y sm:divide-y-0 sm:divide-x divide-[var(--cf-border)] bg-[var(--cf-surface-2)] text-left overflow-hidden">
+      <div className="mt-7 w-full max-w-2xl grid grid-cols-1 sm:grid-cols-3 rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] divide-y sm:divide-y-0 sm:divide-x divide-[var(--cf-border)] text-left overflow-hidden">
         {steps.map((s, idx) => (
-          <div
-            key={s.title}
-            className="p-4 flex flex-col gap-1.5"
-          >
-            <span className="inline-flex w-6 h-6 rounded bg-[#172554] text-white font-mono-code text-[11px] font-bold items-center justify-center">
+          <div key={s.title} className="p-4 flex flex-col gap-1.5">
+            <span className="inline-flex w-6 h-6 rounded-lg bg-[#172554] text-white font-mono-code text-[11px] font-bold items-center justify-center">
               {String(idx + 1).padStart(2, '0')}
             </span>
             <div className="text-xs font-bold text-[var(--cf-text)] mt-1">{s.title}</div>
@@ -246,11 +243,11 @@ export const EmptyPlaceholder: React.FC<{
     )}
 
     {(primaryLabel || secondaryLabel) && (
-      <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+      <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
         {primaryLabel && onPrimary && (
           <button
             onClick={onPrimary}
-            className="cf-btn-primary h-9 px-4 rounded-md text-xs cursor-pointer"
+            className="cf-btn-primary px-5 py-2.5 rounded-xl text-xs cursor-pointer"
           >
             {primaryLabel}
           </button>
@@ -258,7 +255,7 @@ export const EmptyPlaceholder: React.FC<{
         {secondaryLabel && onSecondary && (
           <button
             onClick={onSecondary}
-            className="cf-btn-secondary h-9 px-4 rounded-md text-xs cursor-pointer"
+            className="cf-btn-secondary px-5 py-2.5 rounded-xl text-xs cursor-pointer"
           >
             {secondaryLabel}
           </button>

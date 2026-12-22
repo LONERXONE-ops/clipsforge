@@ -13,7 +13,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/LONERXONE-ops/clipsforge/ci.yml?branch=main&style=for-the-badge&label=CI%20Build)](https://github.com/LONERXONE-ops/clipsforge/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-172554?style=for-the-badge)](LICENSE)
 
-[**Download Latest Windows App (v2.8.0)**](https://github.com/LONERXONE-ops/clipsforge/releases/latest) · [**Changelog**](CHANGELOG.md) · [**OAuth Sharing Relay**](relay/README.md) · [**Contributing**](CONTRIBUTING.md)
+[**Download Latest Windows App (v2.8.1)**](https://github.com/LONERXONE-ops/clipsforge/releases/latest) · [**Changelog**](CHANGELOG.md) · [**OAuth Sharing Relay**](relay/README.md) · [**Contributing**](CONTRIBUTING.md)
 
 </div>
 
@@ -35,12 +35,12 @@ flowchart LR
 
 ---
 
-## Key Features (`v2.8.0`)
+## Key Features (`v2.8.1`)
 
 | Module | What It Does |
 | :--- | :--- |
-| **3-Pane Pro Clip Studio & Viewport-Centered Modals** | Viewport-locked 3-pane desktop NLE layout (**Library** \| **Always-Visible 9:16 Video Preview** \| **Categorized Tabbed Inspector**: `Post & Metadata`, `Framing & Trim`, `Viral Analysis`) with a **permanent pinned bottom action bar** (`Delete` • `Duplicate` \| `Render MP4` • `Schedule` • `Publish Now`) — zero awkward page scrolling or empty left voids. Every modal renders via **`<ModalPortal>`** into `document.body` so pop-ups always open dead-center in the viewport regardless of scroll. |
-| **Crisp Architectural Desktop Geometry (Zero Pill/Circle-Cube Clutter)** | Deep pure-black workspace (`#000000` canvas, `#08090D` surfaces) paired with **Royal Dark Blue (`#172554` / `#1D4ED8`)** and **Crisp White (`#FFFFFF`)**. Replaced bloated `rounded-2xl`/`rounded-xl` nested cubes and `rounded-full` pills app-wide with tight `rounded-lg` panels, `rounded-md` controls, `rounded` tag chips & badges, and unified hairline `divide-x`/`divide-y` metric bars across all 8 workspace sections. |
+| **Upgraded 2-Column Clip Studio & Viewport-Centered Modals** | Restores the spacious, breathable 2-column Clip Studio layout (`xl:grid-cols-12`) with a **smoothly sticky left Clip Library** (zero dead black void while scrolling), **ONE unified categorized `rounded-2xl` Editor card** on the right (Review & Trim → 9:16 Framing & Captions → Post Details, Descriptions & Hashtags) instead of stacked mini-boxes, quick **`Publish`** at the top + full single-row action bar at the bottom, and **`<ModalPortal>`** so Publish, Schedule, Manual Cut, and Delete pop-ups ALWAYS open dead-center in the viewport without scrolling up. |
+| **Smooth Solid Palette & Unified Category Grouping** | Deep pure-black workspace (`#000000` canvas, `#08090D` surfaces) paired with **Royal Dark Blue (`#172554` / `#1D4ED8`)** and **Crisp White (`#FFFFFF`)**. Keeps smooth modern rounded cards (`rounded-2xl`), controls (`rounded-xl`), and pill hashtag bubbles while consolidating related metrics, watchlists, source libraries, and connectors into **single divided cards** instead of scattered tiny floating boxes. |
 | **Reliable `yt-dlp` Engine, Instant Cached Probing & Diagnostics** | Solves Windows cold-start timeouts (`30s` probe + metadata caching in `yt-dlp.meta.json`), forces IPv4-preferred resilient downloads with retry + live `%`/MB progress, auto-cleans stale `.download` files, detects WinGet/Scoop/Chocolatey installs, supports manual **`Locate yt-dlp.exe`** import, and surfaces actionable per-tool diagnostics & 1-click fixes in **Settings → System & Binaries**. |
 | **Categorized Settings Workspace** | Clean horizontal underline tabs (**Appearance**, **Clipping & AI**, **Automation & Storage**, **System & Binaries**) with context-aware header controls — `Save Changes` only appears on form-based customization tabs, Appearance applies live, and System & Binaries groups **Core Pipeline Tools (Required)** separately from **Optional AI & GPU Acceleration**. |
 | **Redesigned Analytics Monitor & Outlier Explorer** | Smart Day-1 **`By Upload`** hero bar chart alongside multi-day **`Views Trend`** and **`Followers`** trajectories, tabbed **`Best Days` / `24h Time Blocks` / `Shorts vs Long-Form`** intelligence card, accurate multi-account summing & views-weighted engagement rate, **Outlier detection (`× avg`)**, clickable row expansion with daily velocity, **1-click `Clip`** on YouTube videos, and **Export CSV**. |
@@ -65,8 +65,8 @@ flowchart LR
 
 Download directly from the [**Latest GitHub Release**](https://github.com/LONERXONE-ops/clipsforge/releases/latest):
 
-1. **`Cliforge-Setup-2.8.0.exe`** — Standard Windows Installer (recommended for daily use; creates Desktop & Start Menu shortcuts and upgrades cleanly).
-2. **`Cliforge-Portable-2.8.0.exe`** — Zero-install Portable App (double-click to run immediately or share easily without installing).
+1. **`Cliforge-Setup-2.8.1.exe`** — Standard Windows Installer (recommended for daily use; creates Desktop & Start Menu shortcuts and upgrades cleanly).
+2. **`Cliforge-Portable-2.8.1.exe`** — Zero-install Portable App (double-click to run immediately or share easily without installing).
 
 ---
 

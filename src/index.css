@@ -1,9 +1,9 @@
 @import "tailwindcss";
 
 /* =========================================================================
-   CLIFORGE v2.8 — CRISP ARCHITECTURAL PURE-BLACK DESIGN SYSTEM
+   CLIFORGE v2.8 — SMOOTH SOLID PURE-BLACK DESIGN SYSTEM
    Palette: True Pure Black (#000000 / #08090D), Royal Dark Blue (#172554 / #1D4ED8),
-            Crisp Pure White (#FFFFFF). ZERO glows. ZERO gradients. ZERO pill overuse.
+            Crisp Pure White (#FFFFFF). ZERO glows. ZERO gradients.
    ========================================================================= */
 
 :root,
@@ -240,8 +240,8 @@ h1, h2, h3, .font-display {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 2px;
-  border-radius: 6px;
+  padding: 3px;
+  border-radius: 10px;
   background-color: var(--cf-surface-2);
   border: 1px solid var(--cf-border);
 }
@@ -251,7 +251,7 @@ h1, h2, h3, .font-display {
   align-items: center;
   justify-content: center;
   gap: 0.375rem;
-  border-radius: 4px;
+  border-radius: 7px;
   color: var(--cf-text-muted);
   font-weight: 600;
   transition: background-color 130ms ease, color 130ms ease;
@@ -267,7 +267,7 @@ h1, h2, h3, .font-display {
   align-items: center;
   justify-content: center;
   gap: 0.375rem;
-  border-radius: 4px;
+  border-radius: 7px;
   background-color: var(--cf-royal);
   color: #ffffff;
   font-weight: 600;
@@ -283,53 +283,106 @@ h1, h2, h3, .font-display {
   align-items: center;
   justify-content: center;
   gap: 0.375rem;
-  border-radius: 4px;
+  border-radius: 7px;
   background-color: var(--cf-invert-bg);
   color: var(--cf-invert-ink);
   font-weight: 700;
   cursor: pointer;
 }
 
-/* ---- Crisp Rectangular Tag Chips (Hashtags & Filter Tags) ---- */
+/* ---- Compact Tag Chips (Reserved for Hashtags & Micro-Tags) ---- */
 
-.cf-tag {
+.cf-bubble {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.35rem;
-  border-radius: 5px;
+  gap: 0.4rem;
+  border-radius: 9999px;
   background-color: var(--cf-surface-2);
   color: var(--cf-text-2);
   border: 1px solid var(--cf-border);
   font-weight: 600;
-  transition: background-color 130ms ease, border-color 130ms ease, color 130ms ease;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
+    transform 130ms cubic-bezier(0.22, 1, 0.36, 1);
   cursor: pointer;
 }
-.cf-tag:hover {
+.cf-bubble:hover {
   background-color: var(--cf-surface-hover);
   border-color: var(--cf-border-strong);
   color: var(--cf-text);
+  transform: translateY(-1px);
+}
+.cf-bubble:active {
+  transform: scale(0.96);
 }
 
-.cf-tag-active {
+.cf-bubble-active {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.35rem;
-  border-radius: 5px;
-  background-color: var(--cf-royal-deep);
+  gap: 0.4rem;
+  border-radius: 9999px;
+  background-color: var(--cf-royal);
   color: #ffffff;
   border: 1px solid var(--cf-royal);
   font-weight: 600;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    transform 130ms cubic-bezier(0.22, 1, 0.36, 1);
+  cursor: pointer;
+}
+.cf-bubble-active:hover {
+  background-color: var(--cf-royal-hover);
+  border-color: var(--cf-royal-hover);
+}
+.cf-bubble-active:active {
+  transform: scale(0.96);
 }
 
-.cf-section-label {
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 10px;
+.cf-bubble-contrast {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border-radius: 9999px;
+  background-color: var(--cf-invert-bg);
+  color: var(--cf-invert-ink);
+  border: 1px solid var(--cf-invert-bg);
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  color: var(--cf-text-muted);
+  transition: opacity 140ms ease, transform 130ms cubic-bezier(0.22, 1, 0.36, 1);
+  cursor: pointer;
+}
+.cf-bubble-contrast:hover {
+  opacity: 0.88;
+}
+.cf-bubble-contrast:active {
+  transform: scale(0.96);
+}
+
+.cf-bubble-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border-radius: 9999px;
+  background-color: var(--cf-danger-bg);
+  color: #f87171;
+  border: 1px solid var(--cf-danger-border);
+  font-weight: 600;
+  transition: background-color 140ms ease, color 140ms ease, transform 130ms cubic-bezier(0.22, 1, 0.36, 1);
+  cursor: pointer;
+}
+.cf-bubble-danger:hover {
+  background-color: var(--cf-danger);
+  border-color: var(--cf-danger);
+  color: #ffffff;
+}
+.cf-bubble-danger:active {
+  transform: scale(0.96);
 }
 
 .cf-input {

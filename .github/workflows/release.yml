@@ -82,9 +82,9 @@ jobs:
             - **`Cliforge-Portable-*.exe`** — Single-file portable app you can run or share immediately without installing.
 
             ### Highlights
-            - **Viewport-Centered Modals Everywhere (`<ModalPortal>`):** Fixed the CSS containing-block bug that caused Publish, Schedule, Manual Cut, and Delete pop-ups to open above the fold when scrolled—all 7 modals now render via `createPortal` directly into `document.body`.
-            - **3-Pane Locked-Height Pro Clip Studio:** Independent scrollable Clip Library (zero empty black void), always-visible viewport-fitted 9:16 video preview, 3 categorized Inspector underline tabs (`Post & Metadata`, `Framing & Trim`, `Viral Analysis`), and a permanent pinned bottom action bar (`Render`, `Schedule`, `Publish Now`).
-            - **App-Wide Crisp Architectural Geometry:** Eliminated bloated `rounded-2xl`/`rounded-xl` nested "circle cubes" and `rounded-full` pill buttons/tags across all 8 sections in favor of tight `rounded-lg`/`rounded-md`/`rounded` surfaces and unified hairline-divided metric bars & lists.
+            - **Smooth Rounded Aesthetic + Single-Card Category Grouping:** Restores Cliforge's signature smooth `rounded-2xl`/`rounded-xl` modern look and pill hashtag bubbles while grouping related KPIs, watchlists, source libraries, and connectors inside unified divided cards instead of scattered mini-boxes.
+            - **Upgraded Spacious 2-Column Clip Studio:** Brings back the breathable 2-column Clip Studio with a smoothly sticky left Clip Library (no empty left void), ONE cohesive categorized `rounded-2xl` Editor card, quick top `Publish` shortcut, and spacious single-row footer bar.
+            - **Viewport-Centered Modals Everywhere (`<ModalPortal>`):** Clicking **Publish Now**, **Schedule**, **+ New Cut**, or **Delete** anywhere on the page now opens dead-center in the viewport without needing to scroll up.
             - **Reliable `yt-dlp` Engine (`v2.7.1`+):** Single-pass metadata + download over IPv4, instant cached version probing, smart GitHub version checking (`Up to date` instead of endless re-downloads), and accurate error diagnostics pointing to **Settings → System & Binaries**.
           files: |
             release/Cliforge-Setup-*.exe

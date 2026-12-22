@@ -22,7 +22,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
 }) => (
   <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-[var(--cf-border)]">
     <div className="flex items-start gap-3.5 min-w-0">
-      <span className="w-10 h-10 rounded-lg bg-[#172554] border border-[#1d4ed8] text-white flex items-center justify-center shrink-0 mt-0.5">
+      <span className="w-11 h-11 rounded-2xl bg-[#172554] border border-[#1d4ed8] text-white flex items-center justify-center shrink-0 mt-0.5">
         <Icon className="w-5 h-5" />
       </span>
       <div className="min-w-0">
@@ -70,7 +70,7 @@ export const PanelHeader: React.FC<PanelHeaderProps> = ({
   >
     <div className="flex items-center gap-2.5 min-w-0">
       {Icon && (
-        <span className="w-6 h-6 rounded bg-[#172554] border border-[#1d4ed8]/60 text-white flex items-center justify-center shrink-0">
+        <span className="w-7 h-7 rounded-lg bg-[#172554] border border-[#1d4ed8]/60 text-white flex items-center justify-center shrink-0">
           <Icon className="w-3.5 h-3.5" />
         </span>
       )}

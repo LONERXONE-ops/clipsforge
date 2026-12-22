@@ -2,6 +2,19 @@
 
 All notable changes to **Cliforge** are documented here. Every tagged release automatically builds and publishes Windows installers to [GitHub Releases](https://github.com/LONERXONE-ops/clipsforge/releases).
 
+## [v2.8.1] - 2026-12-22
+
+### Smooth Rounded Aesthetic Restored, Upgraded 2-Column Clip Studio & Unified Category Cards
+- **Restored Smooth Rounded Design App-Wide (`index.css`, `Sidebar`, `TopBar`, `SectionHeader`, `SelectDropdown`, `HashtagEditor`, `FeedbackUI`, and all 8 pages):**
+  - Reverted `v2.8.0`'s harsh sharp rectangular corners (`rounded-lg`/`rounded-md`/`rounded`) back to Cliforge's signature smooth modern radii (`rounded-2xl` cards & modals, `rounded-xl` buttons/inputs/controls, smooth pill hashtag bubbles & status badges).
+  - Kept the real improvement: **single-card category consolidation** — grouping related items inside ONE smooth `rounded-2xl` card with clean `1px` internal dividers (unified 4-KPI Dashboard bar, unified 5-KPI Analytics bar & expanded video breakdown, unified Channel Watchlist & Source Media Library cards, unified 3-Platform Social Connector card, and unified onboarding/handoff step panels) instead of scattering tiny separate floating boxes everywhere.
+- **Upgraded Spacious 2-Column Clip Studio (`ClipStudio.tsx`, `App.tsx`):**
+  - Removed the cramped 3-pane "cockpit" layout from `v2.8.0` and restored the breathable **2-column Clip Studio (`xl:grid-cols-12`)** while making it genuinely better:
+    - **Sticky Clip Library:** The left Clip Library now sticks smoothly (`xl:sticky xl:top-6`) as you scroll the editor, eliminating the dead black left void.
+    - **One Unified Smooth Clip Editor Card:** Consolidated the old 3 stacked cards & nested mini-boxes into ONE clean `rounded-2xl` editor with crisp horizontal section dividers (**Review & Trim** → **9:16 Framing & Captions** → **Post Details, Descriptions & Hashtags**), plus a quick **`Publish`** button at the top alongside `Prev`/`Next` and the full spacious single-row action bar at the bottom.
+- **Viewport-Centered Modals Kept (`ModalPortal.tsx`, `index.css`):**
+  - Retained **`<ModalPortal />`** across all 7 modals (Publish/Schedule, Manual Cut, Confirm Delete, Connect Account Wizard, Confirm Disconnect, Studio Upload Handoff, and Command Palette) plus `transform: none` at the end of `@keyframes cfPageEnter`, so clicking **Publish Now** or **Schedule** at the bottom of Clip Studio ALWAYS opens dead-center in the viewport without scrolling up.
+
 ## [v2.8.0] - 2026-12-22
 
 ### Studio Layout, Modal Portals & App-Wide Architectural Redesign

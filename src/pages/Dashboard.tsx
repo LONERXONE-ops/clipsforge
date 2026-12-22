@@ -80,7 +80,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               <button
                 onClick={() => void onInstallYtDlp()}
                 disabled={installingYtDlp}
-                className="h-9 px-3.5 rounded-md bg-[#d97706] hover:bg-[#b45309] text-white text-xs font-semibold flex items-center gap-2 cursor-pointer"
+                className="h-9 px-4 rounded-xl bg-[#d97706] hover:bg-[#b45309] text-white text-xs font-semibold flex items-center gap-2 cursor-pointer"
               >
                 <Download className="w-4 h-4 shrink-0" />
                 <span>{installingYtDlp ? 'Installing yt-dlp...' : 'Install yt-dlp'}</span>
@@ -88,14 +88,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
             )}
             <button
               onClick={() => void onPickLocalVideo()}
-              className="cf-btn-secondary h-9 px-3.5 rounded-md text-xs flex items-center gap-2 cursor-pointer"
+              className="cf-btn-secondary h-9 px-4 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
             >
               <FolderOpen className="w-4 h-4 shrink-0" />
               <span>Import MP4</span>
             </button>
             <button
               onClick={() => onNavigate('accounts')}
-              className="cf-btn-primary h-9 px-3.5 rounded-md text-xs flex items-center gap-2 cursor-pointer"
+              className="cf-btn-primary h-9 px-4 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
             >
               <Link2 className="w-4 h-4 shrink-0" />
               <span>Connect Accounts</span>
@@ -106,7 +106,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
       {/* Hero Split Panel */}
       <div className="grid grid-cols-1 lg:grid-cols-12 cf-grid-gap">
-        <div className="lg:col-span-7 cf-card-royal cf-stagger-1 rounded-lg p-6 flex flex-col justify-between gap-5">
+        <div className="lg:col-span-7 cf-card-royal cf-stagger-1 rounded-2xl p-6 flex flex-col justify-between gap-5">
           <div>
             <div className="flex items-center justify-between gap-3">
               <StatusBadge label="Automated Pipeline" tone="royal" pulse />
@@ -124,14 +124,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
           <div className="flex flex-wrap items-center gap-2.5 pt-1">
             <button
               onClick={() => onNavigate('ingest')}
-              className="h-9 px-4 rounded-md bg-white text-black hover:bg-[#e5e7eb] text-xs font-bold flex items-center gap-2 cursor-pointer transition-colors"
+              className="h-9 px-4 rounded-xl bg-white text-black hover:bg-[#e5e7eb] text-xs font-bold flex items-center gap-2 cursor-pointer transition-colors"
             >
               <Radio className="w-4 h-4 shrink-0" />
               <span>Ingest & Watchlist</span>
             </button>
             <button
               onClick={() => onNavigate('studio')}
-              className="h-9 px-4 rounded-md bg-[#1d4ed8] hover:bg-[#2563eb] text-white text-xs font-semibold flex items-center gap-2 cursor-pointer transition-colors"
+              className="h-9 px-4 rounded-xl bg-[#1d4ed8] hover:bg-[#2563eb] text-white text-xs font-semibold flex items-center gap-2 cursor-pointer transition-colors"
             >
               <Film className="w-4 h-4 shrink-0" />
               <span>Open Clip Studio ({clips.length})</span>
@@ -139,7 +139,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </div>
         </div>
 
-        <div className="lg:col-span-5 cf-card cf-stagger-2 rounded-lg p-6 flex flex-col justify-between gap-5">
+        <div className="lg:col-span-5 cf-card cf-stagger-2 rounded-2xl p-6 flex flex-col justify-between gap-5">
           <div>
             <div className="flex items-center justify-between gap-3">
               <StatusBadge
@@ -171,7 +171,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             {accounts.length === 0 ? (
               <button
                 onClick={() => onNavigate('accounts')}
-                className="cf-btn-primary h-9 px-4 rounded-md text-xs flex items-center gap-2 cursor-pointer"
+                className="cf-btn-primary h-9 px-4 rounded-xl text-xs flex items-center gap-2 cursor-pointer"
               >
                 <Link2 className="w-4 h-4 shrink-0" />
                 <span>Connect YouTube, TikTok or X</span>
@@ -183,7 +183,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     key={acc.id}
                     type="button"
                     onClick={() => onNavigate('accounts')}
-                    className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-md bg-[var(--cf-surface-2)] border border-[var(--cf-border)] hover:border-[var(--cf-border-strong)] text-xs font-medium text-[var(--cf-text)] cursor-pointer transition-colors"
+                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] hover:border-[var(--cf-border-strong)] text-xs font-medium text-[var(--cf-text)] cursor-pointer transition-colors"
                   >
                     <AccountAvatar account={acc} size="xs" />
                     <span className="truncate max-w-[130px] font-semibold">{acc.displayName}</span>
@@ -198,8 +198,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </div>
       </div>
 
-      {/* Unified Architectural 4-Column KPI Strip (No separate floating circle cubes) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 border border-[var(--cf-border)] rounded-lg bg-[var(--cf-surface)] divide-y sm:divide-y-0 sm:divide-x divide-[var(--cf-border)] overflow-hidden">
+      {/* Unified Smooth 4-Column KPI Summary Card */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 border border-[var(--cf-border)] rounded-2xl bg-[var(--cf-surface)] divide-y sm:divide-y-0 sm:divide-x divide-[var(--cf-border)] overflow-hidden">
         {[
           {
             label: 'Total Views',
@@ -269,7 +269,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               onSecondary={() => onNavigate('ingest')}
             />
           ) : (
-            <div className="cf-card rounded-lg overflow-hidden">
+            <div className="cf-card rounded-2xl overflow-hidden">
               <PanelHeader
                 icon={Film}
                 title="Top Detected Viral Clips"
@@ -305,7 +305,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                       <span className="font-mono-code text-xs text-[var(--cf-text-muted)] hidden sm:inline">
                         {formatDuration(clip.startSec)} – {formatDuration(clip.endSec)}
                       </span>
-                      <span className="px-2 py-0.5 rounded bg-[#172554] text-white font-mono-code text-xs font-bold">
+                      <span className="px-2.5 py-0.5 rounded-lg bg-[#172554] text-white font-mono-code text-xs font-bold">
                         {clip.viralScore}
                       </span>
                       <StatusBadge
@@ -328,7 +328,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
         {/* Right Side Column */}
         <div className="xl:col-span-4 flex flex-col cf-grid-gap">
-          <div className="cf-card rounded-lg overflow-hidden">
+          <div className="cf-card rounded-2xl overflow-hidden">
             <PanelHeader
               icon={TrendingUp}
               title="Monitored Accounts"
@@ -379,7 +379,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             )}
           </div>
 
-          <div className="cf-card rounded-lg overflow-hidden flex-1">
+          <div className="cf-card rounded-2xl overflow-hidden flex-1">
             <PanelHeader
               icon={Terminal}
               title="Engine Activity"

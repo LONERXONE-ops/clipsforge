@@ -243,9 +243,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   return (
     <ModalPortal open={open} onClose={onClose} align="top">
-      <div className="animate-cf-modal w-full max-w-xl rounded-lg bg-[var(--cf-surface)] border border-[var(--cf-border-strong)] overflow-hidden flex flex-col">
+      <div className="animate-cf-modal w-full max-w-xl rounded-2xl bg-[var(--cf-surface)] border border-[var(--cf-border-strong)] overflow-hidden flex flex-col">
         {/* Search Header */}
-        <div className="px-4 py-3 bg-black border-b border-[var(--cf-border)] flex items-center gap-3">
+        <div className="px-4 py-3.5 bg-black border-b border-[var(--cf-border)] flex items-center gap-3">
           <Search className="w-4 h-4 text-[#3b82f6] shrink-0" />
           <input
             ref={inputRef}
@@ -258,14 +258,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="w-7 h-7 rounded bg-[#121622] border border-[#232b40] text-[#9ca3af] hover:text-white flex items-center justify-center cursor-pointer"
+            className="w-7 h-7 rounded-lg bg-[#121622] border border-[#232b40] text-[#9ca3af] hover:text-white flex items-center justify-center cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
 
         {/* Results */}
-        <div className="max-h-[400px] overflow-y-auto p-1.5 space-y-0.5">
+        <div className="max-h-[400px] overflow-y-auto p-2 space-y-1">
           {filtered.length === 0 ? (
             <div className="py-10 text-center text-xs text-[var(--cf-text-muted)]">
               No commands, pages, or clips match &ldquo;{query}&rdquo;.
@@ -283,7 +283,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                     onClose();
                     item.run();
                   }}
-                  className={`w-full px-3 py-2 rounded-md flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
+                  className={`w-full px-3 py-2.5 rounded-xl flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
                     isSelected
                       ? 'bg-[#172554] text-white'
                       : 'text-[var(--cf-text)] hover:bg-[var(--cf-surface-2)]'
@@ -291,13 +291,13 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <span
-                      className={`w-7 h-7 rounded flex items-center justify-center shrink-0 border ${
+                      className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border ${
                         isSelected
                           ? 'bg-[#1d4ed8] border-[#3b82f6] text-white'
                           : 'bg-[var(--cf-surface-2)] border-[var(--cf-border)] text-[var(--cf-text-muted)]'
                       }`}
                     >
-                      <Icon className="w-3.5 h-3.5" />
+                      <Icon className="w-4 h-4" />
                     </span>
                     <div className="min-w-0">
                       <div className="text-xs font-semibold truncate">{item.title}</div>
@@ -310,7 +310,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <span
-                      className={`text-[9px] font-mono-code uppercase px-1.5 py-0.5 rounded ${
+                      className={`text-[9px] font-mono-code uppercase px-2 py-0.5 rounded-full ${
                         isSelected
                           ? 'bg-black/35 text-[#dbeafe]'
                           : 'bg-[var(--cf-surface-2)] text-[var(--cf-text-muted)]'
@@ -337,7 +337,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         </div>
 
         {/* Keyboard Hints Footer */}
-        <div className="px-4 py-2 bg-black border-t border-[var(--cf-border)] flex items-center justify-between text-[10px] font-mono-code text-[#7f8aa3]">
+        <div className="px-4 py-2.5 bg-black border-t border-[var(--cf-border)] flex items-center justify-between text-[10px] font-mono-code text-[#7f8aa3]">
           <div className="flex items-center gap-3">
             <span>↑↓ Navigate</span>
             <span>↵ Select</span>
