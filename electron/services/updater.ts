@@ -28,6 +28,55 @@ export class AppUpdaterService {
   constructor(userDataDir: string) {
     this.updatesDir = path.join(userDataDir, 'updates');
     fs.mkdirSync(this.updatesDir, { recursive: true });
+    this.cleanupOldInstallers();
+  }
+
+  /**
+   * Automatically removes stale partial downloads and previous-version installers
+   * from %APPDATA%/cliforge/updates so old Setup .exe files never pile up on disk.
+   */
+  cleanupOldInstallers(keepFileName?: string): void {
+    try {
+      const currentVersion = this.getCurrentVersion();
+      for (const entry of fs.readdirSync(this.updatesDir)) {
+        if (keepFileName && entry === keepFileName) continue;
+        const fullPath = path.join(this.updatesDir, entry);
+
+        // Always remove interrupted .part downloads
+        if (entry.endsWith('.part')) {
+          try {
+            fs.unlinkSync(fullPath);
+          } catch {
+            /* ignore */
+          }
+          continue;
+        }
+
+        // When saving a freshly downloaded installer, delete all other cached installers
+        if (keepFileName) {
+          if (/\.(exe|msi|blockmap)$/i.test(entry)) {
+            try {
+              fs.unlinkSync(fullPath);
+            } catch {
+              /* ignore */
+            }
+          }
+          continue;
+        }
+
+        // On app startup, remove any installer whose version is <= the currently running version
+        const verMatch = entry.match(/(\d+\.\d+\.\d+)/);
+        if (verMatch && compareSemver(verMatch[1], currentVersion) <= 0) {
+          try {
+            fs.unlinkSync(fullPath);
+          } catch {
+            /* ignore */
+          }
+        }
+      }
+    } catch {
+      /* ignore cleanup errors */
+    }
   }
 
   getCurrentVersion(): string {
@@ -138,6 +187,7 @@ export class AppUpdaterService {
     await this.streamDownload(downloadUrl, tmpPath, onProgress);
     if (fs.existsSync(destPath)) fs.unlinkSync(destPath);
     fs.renameSync(tmpPath, destPath);
+    this.cleanupOldInstallers(safeName);
     return destPath;
   }
 

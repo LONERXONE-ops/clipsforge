@@ -2,6 +2,13 @@
 
 All notable changes to **Cliforge** are documented here. Every tagged release automatically builds and publishes Windows installers to [GitHub Releases](https://github.com/LONERXONE-ops/clipsforge/releases).
 
+## [Unreleased]
+
+### Housekeeping & Default Installer Auto-Cleanup
+- **Automatic Old Installer Cleanup (`updater.ts`, `scripts/clean-old-releases.mjs`, `package.json`, `AGENTS.md`):**
+  - Added `cleanupOldInstallers()` to `AppUpdaterService` so Cliforge automatically deletes stale `.part` files and older downloaded Setup/Portable `.exe` installers from `%APPDATA%\cliforge\updates` on startup (once running the newer version) and whenever a new update finishes downloading.
+  - Added `scripts/clean-old-releases.mjs` (wired into `npm run clean:releases` and `npm run pack:win`) plus permanent project rules so every new local release automatically removes older build folders in `release/`.
+
 ## [v2.8.1] - 2026-12-22
 
 ### Smooth Rounded Aesthetic Restored, Upgraded 2-Column Clip Studio & Unified Category Cards

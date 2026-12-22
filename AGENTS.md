@@ -18,3 +18,5 @@ Whenever a build, feature update, UI change, or bug fix is completed in **Clifor
 4. **Push Every Build & Tag Releases:**
    - Commit all public-safe changes with a clear conventional commit message and run `git push origin main`.
    - When cutting a new release (or whenever `package.json` version bumps to `X.Y.Z`), create and push tag `vX.Y.Z` (`git tag -a vX.Y.Z -m "Release vX.Y.Z"` && `git push origin vX.Y.Z`) so `.github/workflows/release.yml` automatically builds and publishes the GitHub Release + attached Windows `.exe` installers (which powers Cliforge's built-in **Updates** section).
+5. **Auto-Delete Old Local Releases by Default:**
+   - Whenever packaging a new local Windows release (`release/vX.Y.Z/`), ALWAYS run `node scripts/clean-old-releases.mjs` (or delete all older version folders and leftover `.exe` / `win-unpacked` artifacts in `release/`) once the new build succeeds so ONLY the latest release remains on local disk. Older releases stay archived on GitHub Releases.
