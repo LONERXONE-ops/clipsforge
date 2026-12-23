@@ -15,6 +15,12 @@ import { PipelineOrchestrator } from './services/pipeline';
 import { BackgroundScheduler } from './services/scheduler';
 import { AppUpdaterService } from './services/updater';
 import { fetchPublicChannelProfile, normalizeSocialInput } from './services/profileFetcher';
+import {
+  cleanOrphanedMediaFiles,
+  deleteManagedClipFiles,
+  deleteManagedSourceFiles,
+  getStorageSummary,
+} from './services/storage';
 import type { PipelineEvent } from '../src/types/cliforge';
 
 // Register custom secure local media streaming protocol before app ready
@@ -374,29 +380,86 @@ function registerIpcHandlers(): void {
     x: oauth.getLocalRedirectUri('x'),
   }));
 
-  // Sources & Ingestion
-  ipcMain.handle('sources:list', () => db.listSources());
+  // Sources & Ingestion (with live MB/phase telemetry & disk-synced deletion)
+  ipcMain.handle('sources:list', () => pipeline.enrichSourcesWithTelemetry(db.listSources()));
   ipcMain.handle('sources:ingestUrl', (_e, params) => pipeline.ingestUrl(params));
   ipcMain.handle('sources:ingestLocal', (_e, filePath: string, autoMode = false) =>
     pipeline.ingestLocalFile(filePath, autoMode),
   );
   ipcMain.handle('sources:reanalyze', (_e, sourceId: string) => pipeline.reanalyzeSource(sourceId));
   ipcMain.handle('sources:retry', (_e, sourceId: string) => pipeline.retrySource(sourceId));
+  ipcMain.handle('sources:cancel', (_e, sourceId: string) => pipeline.cancelSource(sourceId));
   ipcMain.handle('sources:delete', (_e, sourceId: string) => {
+    pipeline.cancelSource(sourceId);
+    const source = db.getSource(sourceId);
+    const sourceClips = db.listClips(sourceId);
     db.deleteSource(sourceId);
+    if (source) {
+      const outputRoot = db.getSettings(defaultOutputDir).outputDirectory || defaultOutputDir;
+      const remainingClips = db.listClips();
+      const cleaned = deleteManagedSourceFiles(source, sourceClips, remainingClips, outputRoot);
+      if (cleaned.deletedBytes > 0) {
+        const mb = (cleaned.deletedBytes / (1024 * 1024)).toFixed(1);
+        emitToRenderer({
+          type: 'log',
+          level: 'info',
+          message: `Deleted "${source.title}" and freed ${mb} MB from local storage.`,
+          timestamp: new Date().toISOString(),
+        });
+      }
+    }
+    emitToRenderer({ type: 'source_update', id: sourceId, timestamp: new Date().toISOString() });
+    emitToRenderer({ type: 'clip_update', timestamp: new Date().toISOString() });
     return true;
   });
 
-  // Clips & Direct Clip Library Import
+  // Storage & Disk Hygiene
+  ipcMain.handle('storage:summary', () => {
+    const outputRoot = db.getSettings(defaultOutputDir).outputDirectory || defaultOutputDir;
+    return getStorageSummary(outputRoot, db);
+  });
+  ipcMain.handle('storage:cleanOrphans', () => {
+    const outputRoot = db.getSettings(defaultOutputDir).outputDirectory || defaultOutputDir;
+    const res = cleanOrphanedMediaFiles(outputRoot, db, pipeline.getActiveSourceIds());
+    if (res.removedCount > 0) {
+      const mb = (res.freedBytes / (1024 * 1024)).toFixed(1);
+      emitToRenderer({
+        type: 'log',
+        level: 'success',
+        message: `Cleaned ${res.removedCount} orphaned file/folder(s) and freed ${mb} MB.`,
+        timestamp: new Date().toISOString(),
+      });
+    }
+    return { ...res, summary: getStorageSummary(outputRoot, db) };
+  });
+  ipcMain.handle('storage:openOutputDir', async () => {
+    const outputRoot = db.getSettings(defaultOutputDir).outputDirectory || defaultOutputDir;
+    fs.mkdirSync(outputRoot, { recursive: true });
+    await shell.openPath(outputRoot);
+  });
+
+  // Clips & Direct Clip Library Import (with disk-synced deletion)
   ipcMain.handle('clips:list', (_e, sourceId?: string) => db.listClips(sourceId));
   ipcMain.handle('clips:update', (_e, id: string, patch) => db.updateClip(id, patch));
   ipcMain.handle('clips:render', (_e, clipId: string) => pipeline.renderClip(clipId));
   ipcMain.handle('clips:delete', (_e, clipId: string) => {
+    const clip = db.getClip(clipId);
     db.deleteClip(clipId);
+    if (clip) {
+      const outputRoot = db.getSettings(defaultOutputDir).outputDirectory || defaultOutputDir;
+      deleteManagedClipFiles(clip, db.listClips(), outputRoot);
+    }
+    emitToRenderer({ type: 'clip_update', id: clipId, timestamp: new Date().toISOString() });
     return true;
   });
   ipcMain.handle('clips:deleteBatch', (_e, clipIds: string[]) => {
+    const clipsToRemove = clipIds.map((id) => db.getClip(id)).filter((c): c is NonNullable<typeof c> => Boolean(c));
     const removed = db.deleteClipsBatch(clipIds);
+    const outputRoot = db.getSettings(defaultOutputDir).outputDirectory || defaultOutputDir;
+    const remainingClips = db.listClips();
+    for (const clip of clipsToRemove) {
+      deleteManagedClipFiles(clip, remainingClips, outputRoot);
+    }
     emitToRenderer({ type: 'clip_update', timestamp: new Date().toISOString() });
     return removed;
   });
@@ -486,7 +549,7 @@ function registerIpcHandlers(): void {
     return imported;
   });
 
-  // Watchlist
+  // Watchlist & Autopilot
   ipcMain.handle('watchlist:list', () => db.listWatchlist());
   ipcMain.handle('watchlist:create', (_e, input) => db.createWatchlist(input));
   ipcMain.handle('watchlist:update', (_e, id: string, patch) => db.updateWatchlist(id, patch));
@@ -495,6 +558,8 @@ function registerIpcHandlers(): void {
     return true;
   });
   ipcMain.handle('watchlist:checkNow', (_e, id: string) => scheduler.checkWatchlistChannelNow(id));
+  ipcMain.handle('watchlist:checkAll', () => scheduler.checkAllWatchlistsNow());
+  ipcMain.handle('autopilot:status', () => scheduler.getAutopilotStatus());
 
   // Social Accounts & Connectors
   ipcMain.handle('accounts:list', () => db.listAccounts());
@@ -870,7 +935,10 @@ function registerIpcHandlers(): void {
     const existing = db.getAccountRaw(id);
     if (!existing) throw new Error('Social account not found.');
     const updated = await analytics.syncAccount(existing);
-    emitToRenderer({ type: 'analytics_update', timestamp: new Date().toISOString() });
+    const now = new Date().toISOString();
+    emitToRenderer({ type: 'analytics_update', timestamp: now });
+    emitToRenderer({ type: 'post_update', timestamp: now });
+    emitToRenderer({ type: 'clip_update', timestamp: now });
     return updated;
   });
   ipcMain.handle('accounts:connectPostiz', (_e, apiKey: string, baseUrl: string) =>
@@ -908,6 +976,13 @@ function registerIpcHandlers(): void {
     scheduler.markPostPublished(id);
     return true;
   });
+  ipcMain.handle('schedule:clearFailed', () => {
+    const removed = db.clearUnverifiedOrFailedPosts();
+    const now = new Date().toISOString();
+    emitToRenderer({ type: 'post_update', timestamp: now });
+    emitToRenderer({ type: 'clip_update', timestamp: now });
+    return removed;
+  });
 
   // Analytics Monitor
   ipcMain.handle('analytics:overview', (_e, accountId?: string, days = 14) =>
@@ -915,7 +990,10 @@ function registerIpcHandlers(): void {
   );
   ipcMain.handle('analytics:syncAll', async () => {
     const res = await analytics.syncAllAccounts();
-    emitToRenderer({ type: 'analytics_update', timestamp: new Date().toISOString() });
+    const now = new Date().toISOString();
+    emitToRenderer({ type: 'analytics_update', timestamp: now });
+    emitToRenderer({ type: 'post_update', timestamp: now });
+    emitToRenderer({ type: 'clip_update', timestamp: now });
     return res;
   });
 

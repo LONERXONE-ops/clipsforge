@@ -80,7 +80,7 @@ export class AppUpdaterService {
   }
 
   getCurrentVersion(): string {
-    return app.getVersion() || '2.8.1';
+    return app.getVersion() || '2.9.0';
   }
 
   async checkForUpdates(): Promise<UpdateCheckResult> {

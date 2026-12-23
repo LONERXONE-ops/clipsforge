@@ -5,12 +5,30 @@ import type { YtDlpService } from './ytdlp';
 import { parseSubtitleFile, type ClipDetectorService } from './clipDetector';
 import type { VideoRendererService } from './renderer';
 import type { SecretVault } from './vault';
-import type { ClipItem, FramingMode, CaptionStyle, PipelineEvent, SourceVideo } from '../../src/types/cliforge';
+import type {
+  ClipItem,
+  FramingMode,
+  CaptionStyle,
+  PipelineEvent,
+  SourcePhase,
+  SourceVideo,
+} from '../../src/types/cliforge';
 
 export type EventEmitterFn = (event: PipelineEvent) => void;
 
+interface LiveSourceTelemetry {
+  phase: SourcePhase;
+  phaseLabel: string;
+  progress: number;
+  downloadedBytes: number;
+  totalBytes: number;
+  speedBytesPerSec: number;
+  etaSec: number | null;
+}
+
 export class PipelineOrchestrator {
   private renderingClips = new Set<string>();
+  private liveTelemetry = new Map<string, LiveSourceTelemetry>();
 
   constructor(
     private db: CliforgeDatabase,
@@ -32,6 +50,58 @@ export class PipelineOrchestrator {
     return dir;
   }
 
+  getActiveSourceIds(): Set<string> {
+    const ids = new Set<string>(this.liveTelemetry.keys());
+    for (const id of this.ytdlp.getActiveDownloadIds()) ids.add(id);
+    return ids;
+  }
+
+  /**
+   * Merges high-frequency live download telemetry (downloaded MB, total MB, speed, ETA, exact phase)
+   * onto SQLite source rows without hammering disk writes on every chunk.
+   */
+  enrichSourcesWithTelemetry(sources: SourceVideo[]): SourceVideo[] {
+    return sources.map((src) => {
+      const live = this.liveTelemetry.get(src.id);
+      let fileSizeBytes = src.fileSizeBytes ?? 0;
+      if (!fileSizeBytes && src.localVideoPath && src.status === 'ready') {
+        try {
+          if (fs.existsSync(src.localVideoPath)) fileSizeBytes = fs.statSync(src.localVideoPath).size;
+        } catch {
+          /* ignore */
+        }
+      }
+      if (!live) return { ...src, fileSizeBytes };
+      return {
+        ...src,
+        phase: live.phase,
+        phaseLabel: live.phaseLabel,
+        progress: live.progress,
+        downloadedBytes: live.downloadedBytes,
+        totalBytes: live.totalBytes,
+        speedBytesPerSec: live.speedBytesPerSec,
+        etaSec: live.etaSec,
+        fileSizeBytes: fileSizeBytes || live.totalBytes,
+      };
+    });
+  }
+
+  cancelSource(sourceId: string): boolean {
+    const killed = this.ytdlp.cancelDownload(sourceId);
+    this.liveTelemetry.delete(sourceId);
+    const existing = this.db.getSource(sourceId);
+    if (existing && (existing.status === 'downloading' || existing.status === 'analyzing' || existing.status === 'queued')) {
+      this.db.updateSource(sourceId, {
+        status: 'error',
+        phase: 'error',
+        phaseLabel: 'Cancelled',
+        errorMessage: 'Download cancelled by user. Click Retry to download again.',
+      });
+      this.emit({ type: 'source_update', id: sourceId, timestamp: new Date().toISOString() });
+    }
+    return killed;
+  }
+
   async ingestUrl(params: {
     url: string;
     autoMode?: boolean;
@@ -40,6 +110,7 @@ export class PipelineOrchestrator {
     minViralScore?: number;
     maxClips?: number;
     targetAccountIds?: string[];
+    fromWatchlist?: boolean;
   }): Promise<SourceVideo> {
     const settings = this.db.getSettings(this.defaultOutputDir);
     const cleanUrl = params.url.trim();
@@ -48,7 +119,7 @@ export class PipelineOrchestrator {
     const initial = this.db.createSource({
       url: cleanUrl,
       platform: this.ytdlp.detectPlatform(cleanUrl),
-      title: 'Fetching video metadata...',
+      title: 'Finding video...',
       channelName: '',
       channelUrl: '',
       durationSec: 0,
@@ -56,16 +127,28 @@ export class PipelineOrchestrator {
       localVideoPath: null,
       transcriptPath: null,
       status: 'downloading',
-      progress: 3,
+      phase: 'finding_video',
+      phaseLabel: 'Finding Video & Formats',
+      progress: 2,
+      fileSizeBytes: 0,
       errorMessage: null,
       autoMode: Boolean(params.autoMode),
     });
 
-    this.emit({ type: 'source_update', id: initial.id, progress: 3, timestamp: new Date().toISOString() });
+    this.liveTelemetry.set(initial.id, {
+      phase: 'finding_video',
+      phaseLabel: 'Finding Video & Formats',
+      progress: 2,
+      downloadedBytes: 0,
+      totalBytes: 0,
+      speedBytesPerSec: 0,
+      etaSec: null,
+    });
 
-    // Run async pipeline so UI immediately shows the active download card
+    this.emit({ type: 'source_update', id: initial.id, progress: 2, timestamp: new Date().toISOString() });
+
     void this.runUrlPipeline(initial.id, params, settings.defaultFraming, settings.defaultCaptionStyle);
-    return initial;
+    return this.enrichSourcesWithTelemetry([initial])[0];
   }
 
   private async runUrlPipeline(
@@ -78,32 +161,52 @@ export class PipelineOrchestrator {
       minViralScore?: number;
       maxClips?: number;
       targetAccountIds?: string[];
+      fromWatchlist?: boolean;
     },
     fallbackFraming: FramingMode,
     fallbackCaption: CaptionStyle,
   ): Promise<void> {
     try {
       const rootDir = this.getOutputRoot();
-      this.log(`Connecting to source via yt-dlp (single-pass download): ${params.url}`, 'info', sourceId);
-      let lastMappedPct = -1;
+      const settings = this.db.getSettings(this.defaultOutputDir);
+      this.log(`Finding video via yt-dlp: ${params.url}`, 'info', sourceId);
       let lastEmitTs = 0;
+      let lastDbPhase: SourcePhase = 'finding_video';
 
       const downloaded = await this.ytdlp.downloadSource(
         params.url,
         sourceId,
         rootDir,
-        (pct) => {
-          const mapped = Math.round(10 + pct * 0.55);
+        (info) => {
+          const mappedPct = Math.round(2 + info.pct * 0.66); // 2%..68% covers download+merge+captions
           const now = Date.now();
-          if (mapped !== lastMappedPct && (now - lastEmitTs >= 300 || mapped >= 65)) {
-            lastMappedPct = mapped;
+          this.liveTelemetry.set(sourceId, {
+            phase: info.phase,
+            phaseLabel: info.phaseLabel,
+            progress: mappedPct,
+            downloadedBytes: info.downloadedBytes,
+            totalBytes: info.totalBytes,
+            speedBytesPerSec: info.speedBytesPerSec,
+            etaSec: info.etaSec,
+          });
+
+          const phaseChanged = info.phase !== lastDbPhase;
+          if (phaseChanged || now - lastEmitTs >= 350 || mappedPct >= 68) {
             lastEmitTs = now;
-            this.db.updateSource(sourceId, { progress: mapped });
-            this.emit({ type: 'source_update', id: sourceId, progress: mapped, timestamp: new Date().toISOString() });
+            if (phaseChanged) {
+              lastDbPhase = info.phase;
+              this.db.updateSource(sourceId, {
+                phase: info.phase,
+                phaseLabel: info.phaseLabel,
+                progress: mappedPct,
+              });
+            }
+            this.emit({ type: 'source_update', id: sourceId, progress: mappedPct, timestamp: new Date().toISOString() });
           }
         },
         (msg, lvl) => this.log(msg, lvl ?? 'info', sourceId),
         (meta) => {
+          const prev = this.liveTelemetry.get(sourceId);
           this.db.updateSource(sourceId, {
             platform: meta.platform,
             title: meta.title,
@@ -112,12 +215,30 @@ export class PipelineOrchestrator {
             durationSec: meta.durationSec,
             thumbnailUrl: meta.thumbnailUrl,
             status: 'downloading',
-            progress: Math.max(10, lastMappedPct),
+            phase: prev?.phase ?? 'finding_video',
+            phaseLabel: prev?.phaseLabel ?? 'Starting Download',
+            progress: Math.max(5, prev?.progress ?? 5),
           });
-          this.emit({ type: 'source_update', id: sourceId, progress: Math.max(10, lastMappedPct), timestamp: new Date().toISOString() });
-          this.log(`Downloading "${meta.title}"...`, 'info', sourceId);
+          this.emit({ type: 'source_update', id: sourceId, progress: Math.max(5, prev?.progress ?? 5), timestamp: new Date().toISOString() });
+          this.log(`Found "${meta.title}" — starting download...`, 'info', sourceId);
         },
       );
+
+      // Source may have been deleted while downloading
+      if (!this.db.getSource(sourceId)) {
+        this.liveTelemetry.delete(sourceId);
+        return;
+      }
+
+      this.liveTelemetry.set(sourceId, {
+        phase: 'analyzing',
+        phaseLabel: 'Detecting Viral Moments',
+        progress: 72,
+        downloadedBytes: downloaded.fileSizeBytes,
+        totalBytes: downloaded.fileSizeBytes,
+        speedBytesPerSec: 0,
+        etaSec: null,
+      });
 
       this.db.updateSource(sourceId, {
         ...(downloaded.meta
@@ -132,24 +253,32 @@ export class PipelineOrchestrator {
           : {}),
         localVideoPath: downloaded.videoPath,
         transcriptPath: downloaded.transcriptPath,
+        fileSizeBytes: downloaded.fileSizeBytes,
         status: 'analyzing',
-        progress: 70,
+        phase: 'analyzing',
+        phaseLabel: 'Detecting Viral Moments',
+        progress: 72,
       });
-      this.emit({ type: 'source_update', id: sourceId, progress: 70, timestamp: new Date().toISOString() });
+      this.emit({ type: 'source_update', id: sourceId, progress: 72, timestamp: new Date().toISOString() });
 
       await this.analyzeAndSaveClips(sourceId, {
         autoMode: Boolean(params.autoMode),
         framingMode: params.framingMode ?? fallbackFraming,
         captionStyle: params.captionStyle ?? fallbackCaption,
-        minViralScore: params.minViralScore ?? 70,
+        minViralScore: params.minViralScore ?? settings.autopilotMinViralScore ?? 65,
         maxClips: params.maxClips,
         targetAccountIds: params.targetAccountIds,
+        fallbackToTopClipIfNoneQualify: !params.fromWatchlist,
       });
     } catch (err: any) {
+      this.liveTelemetry.delete(sourceId);
+      if (!this.db.getSource(sourceId)) return;
       const rawMsg = String(err?.message || 'Failed to ingest video');
       const shortLog = rawMsg.length > 220 ? `${rawMsg.slice(0, 217)}...` : rawMsg;
       this.db.updateSource(sourceId, {
         status: 'error',
+        phase: 'error',
+        phaseLabel: /cancelled by user/i.test(rawMsg) ? 'Cancelled' : 'Failed',
         errorMessage: rawMsg,
       });
       this.log(`Ingest failed: ${shortLog}`, 'error', sourceId);
@@ -167,12 +296,24 @@ export class PipelineOrchestrator {
       return this.db.getSource(sourceId)!;
     }
 
+    this.liveTelemetry.set(sourceId, {
+      phase: 'finding_video',
+      phaseLabel: 'Finding Video & Formats',
+      progress: 2,
+      downloadedBytes: 0,
+      totalBytes: 0,
+      speedBytesPerSec: 0,
+      etaSec: null,
+    });
+
     const reset = this.db.updateSource(sourceId, {
       status: 'downloading',
-      progress: 3,
+      phase: 'finding_video',
+      phaseLabel: 'Finding Video & Formats',
+      progress: 2,
       errorMessage: null,
     })!;
-    this.emit({ type: 'source_update', id: sourceId, progress: 3, timestamp: new Date().toISOString() });
+    this.emit({ type: 'source_update', id: sourceId, progress: 2, timestamp: new Date().toISOString() });
 
     void this.runUrlPipeline(
       sourceId,
@@ -181,11 +322,12 @@ export class PipelineOrchestrator {
         autoMode: source.autoMode,
         framingMode: settings.defaultFraming,
         captionStyle: settings.defaultCaptionStyle,
+        minViralScore: settings.autopilotMinViralScore ?? 65,
       },
       settings.defaultFraming,
       settings.defaultCaptionStyle,
     );
-    return reset;
+    return this.enrichSourcesWithTelemetry([reset])[0];
   }
 
   async ingestLocalFile(filePath: string, autoMode = false): Promise<SourceVideo> {
@@ -204,9 +346,22 @@ export class PipelineOrchestrator {
       localVideoPath: filePath,
       transcriptPath: null,
       status: 'analyzing',
+      phase: 'analyzing',
+      phaseLabel: 'Detecting Viral Moments',
       progress: 50,
+      fileSizeBytes: meta.fileSizeBytes,
       errorMessage: null,
       autoMode,
+    });
+
+    this.liveTelemetry.set(source.id, {
+      phase: 'analyzing',
+      phaseLabel: 'Detecting Viral Moments',
+      progress: 50,
+      downloadedBytes: meta.fileSizeBytes,
+      totalBytes: meta.fileSizeBytes,
+      speedBytesPerSec: 0,
+      etaSec: null,
     });
 
     const thumbDest = path.join(rootDir, 'sources', source.id, 'thumb.jpg');
@@ -220,10 +375,11 @@ export class PipelineOrchestrator {
       autoMode,
       framingMode: settings.defaultFraming,
       captionStyle: settings.defaultCaptionStyle,
-      minViralScore: 70,
+      minViralScore: settings.autopilotMinViralScore ?? 65,
+      fallbackToTopClipIfNoneQualify: true,
     });
 
-    return this.db.getSource(source.id)!;
+    return this.enrichSourcesWithTelemetry([this.db.getSource(source.id)!])[0];
   }
 
   async reanalyzeSource(sourceId: string): Promise<ClipItem[]> {
@@ -231,13 +387,27 @@ export class PipelineOrchestrator {
     if (!source || !source.localVideoPath) {
       throw new Error('Source video file not found locally.');
     }
-    // Remove previous unrendered clips for fresh detection
     for (const old of this.db.listClips(sourceId)) {
       if (old.status === 'detected' || old.status === 'error') {
         this.db.deleteClip(old.id);
       }
     }
-    this.db.updateSource(sourceId, { status: 'analyzing', progress: 65, errorMessage: null });
+    this.liveTelemetry.set(sourceId, {
+      phase: 'analyzing',
+      phaseLabel: 'Re-Detecting Viral Moments',
+      progress: 65,
+      downloadedBytes: source.fileSizeBytes ?? 0,
+      totalBytes: source.fileSizeBytes ?? 0,
+      speedBytesPerSec: 0,
+      etaSec: null,
+    });
+    this.db.updateSource(sourceId, {
+      status: 'analyzing',
+      phase: 'analyzing',
+      phaseLabel: 'Re-Detecting Viral Moments',
+      progress: 65,
+      errorMessage: null,
+    });
     this.emit({ type: 'source_update', id: sourceId, progress: 65, timestamp: new Date().toISOString() });
 
     const settings = this.db.getSettings(this.defaultOutputDir);
@@ -258,10 +428,14 @@ export class PipelineOrchestrator {
       minViralScore: number;
       maxClips?: number;
       targetAccountIds?: string[];
+      fallbackToTopClipIfNoneQualify?: boolean;
     },
   ): Promise<ClipItem[]> {
     const source = this.db.getSource(sourceId);
-    if (!source || !source.localVideoPath) return [];
+    if (!source || !source.localVideoPath) {
+      this.liveTelemetry.delete(sourceId);
+      return [];
+    }
 
     try {
       const settings = this.db.getSettings(this.defaultOutputDir);
@@ -285,7 +459,6 @@ export class PipelineOrchestrator {
       const createdClips: ClipItem[] = [];
       for (let idx = 0; idx < detected.length; idx++) {
         const cand = detected[idx];
-        // Extract a real frame thumbnail at ~35% into each clip so Clip Library shows real video previews immediately!
         const thumbAt = cand.startSec + Math.max(0.5, (cand.endSec - cand.startSec) * 0.35);
         const draftThumbPath = path.join(rootDir, 'clips', `draft-${sourceId.slice(0, 8)}-${idx + 1}-${Date.now().toString(36)}.jpg`);
         const extractedThumb = await this.renderer.extractSourceThumbnail(source.localVideoPath, draftThumbPath, thumbAt);
@@ -316,22 +489,65 @@ export class PipelineOrchestrator {
         createdClips.push(clip);
       }
 
-      this.db.updateSource(sourceId, { status: 'ready', progress: 100, errorMessage: null });
       this.log(`Found ${createdClips.length} viral clip candidates for "${source.title}".`, 'success', sourceId);
-      this.emit({ type: 'source_update', id: sourceId, progress: 100, timestamp: new Date().toISOString() });
       this.emit({ type: 'clip_update', id: sourceId, timestamp: new Date().toISOString() });
 
-      // Full Autopilot Mode: render qualifying clips and auto-queue across connected accounts!
-      if (opts.autoMode) {
-        const qualifying = createdClips.filter((c) => c.viralScore >= opts.minViralScore);
+      // Full Autopilot Mode: keep active progress visible while rendering & scheduling qualifying clips!
+      if (opts.autoMode && createdClips.length > 0) {
+        const sortedByScore = [...createdClips].sort((a, b) => b.viralScore - a.viralScore);
+        let qualifying = sortedByScore.filter((c) => c.viralScore >= opts.minViralScore);
+
+        if (qualifying.length === 0 && opts.fallbackToTopClipIfNoneQualify) {
+          qualifying = sortedByScore.slice(0, Math.min(2, sortedByScore.length));
+          this.log(
+            `No clip hit score ${opts.minViralScore} (highest was ${sortedByScore[0].viralScore}) — Autopilot auto-selected top ${qualifying.length} clip(s).`,
+            'info',
+            sourceId,
+          );
+        } else if (qualifying.length === 0) {
+          this.log(
+            `Autopilot kept ${createdClips.length} draft clip(s) in Clip Studio (none met Watchlist min score ${opts.minViralScore}; highest was ${sortedByScore[0].viralScore}).`,
+            'warn',
+            sourceId,
+          );
+        }
+
+        // Resolve target accounts: explicit targets first, else auto-publishable OAuth/Postiz accounts, else all connected accounts
+        const allAccounts = this.db.listAccounts();
+        const autoCapable = allAccounts.filter(
+          (a) => a.connectionType === 'oauth_direct' || a.connectionType === 'postiz_bridge',
+        );
         const targets =
           opts.targetAccountIds && opts.targetAccountIds.length > 0
-            ? opts.targetAccountIds
-            : this.db.listAccounts().map((a) => a.id);
+            ? opts.targetAccountIds.filter((id) => allAccounts.some((a) => a.id === id))
+            : (autoCapable.length > 0 ? autoCapable : allAccounts).map((a) => a.id);
 
-        for (const clip of qualifying) {
+        let renderedOk = 0;
+        let scheduledOk = 0;
+        for (let i = 0; i < qualifying.length; i++) {
+          const clip = qualifying[i];
+          const phaseLabel = `Auto-Rendering Clip ${i + 1}/${qualifying.length}`;
+          const pct = Math.min(98, Math.round(78 + (i / Math.max(1, qualifying.length)) * 20));
+          this.liveTelemetry.set(sourceId, {
+            phase: 'auto_rendering',
+            phaseLabel,
+            progress: pct,
+            downloadedBytes: source.fileSizeBytes ?? 0,
+            totalBytes: source.fileSizeBytes ?? 0,
+            speedBytesPerSec: 0,
+            etaSec: null,
+          });
+          this.db.updateSource(sourceId, {
+            status: 'analyzing',
+            phase: 'auto_rendering',
+            phaseLabel,
+            progress: pct,
+          });
+          this.emit({ type: 'source_update', id: sourceId, progress: pct, timestamp: new Date().toISOString() });
+
           try {
             const rendered = await this.renderClip(clip.id);
+            renderedOk++;
             if (targets.length > 0) {
               for (const accountId of targets) {
                 const acc = this.db.getAccountRaw(accountId);
@@ -348,6 +564,7 @@ export class PipelineOrchestrator {
                   scheduledFor: slot,
                 });
                 this.db.updateClip(rendered.id, { status: 'scheduled' });
+                scheduledOk++;
               }
               this.emit({ type: 'post_update', id: rendered.id, timestamp: new Date().toISOString() });
             }
@@ -355,15 +572,39 @@ export class PipelineOrchestrator {
             this.log(`Autopilot render failed for "${clip.title}": ${err.message}`, 'error', clip.id);
           }
         }
-        if (qualifying.length > 0) {
-          this.log(`Autopilot rendered & queued ${qualifying.length} clips automatically.`, 'success', sourceId);
+
+        if (renderedOk > 0) {
+          this.log(
+            scheduledOk > 0
+              ? `Autopilot rendered ${renderedOk} clip(s) and queued ${scheduledOk} scheduled post(s).`
+              : `Autopilot rendered ${renderedOk} clip(s) ready in Clip Studio (connect an account to auto-schedule).`,
+            'success',
+            sourceId,
+          );
         }
       }
 
+      this.liveTelemetry.delete(sourceId);
+      this.db.updateSource(sourceId, {
+        status: 'ready',
+        phase: 'ready',
+        phaseLabel: 'Ready',
+        progress: 100,
+        errorMessage: null,
+      });
+      this.emit({ type: 'source_update', id: sourceId, progress: 100, timestamp: new Date().toISOString() });
+      this.emit({ type: 'clip_update', id: sourceId, timestamp: new Date().toISOString() });
+
       return createdClips;
     } catch (err: any) {
+      this.liveTelemetry.delete(sourceId);
       const msg = String(err?.message || 'Clip analysis failed');
-      this.db.updateSource(sourceId, { status: 'error', errorMessage: msg });
+      this.db.updateSource(sourceId, {
+        status: 'error',
+        phase: 'error',
+        phaseLabel: 'Detection Failed',
+        errorMessage: msg,
+      });
       this.log(`Clip detection failed for "${source.title}": ${msg}`, 'error', sourceId);
       this.emit({ type: 'source_update', id: sourceId, timestamp: new Date().toISOString() });
       return [];

@@ -2,12 +2,28 @@
 
 All notable changes to **Cliforge** are documented here. Every tagged release automatically builds and publishes Windows installers to [GitHub Releases](https://github.com/LONERXONE-ops/clipsforge/releases).
 
-## [Unreleased]
+## [v2.9.0] - 2026-12-23
 
-### Housekeeping & Default Installer Auto-Cleanup
-- **Automatic Old Installer Cleanup (`updater.ts`, `scripts/clean-old-releases.mjs`, `package.json`, `AGENTS.md`):**
-  - Added `cleanupOldInstallers()` to `AppUpdaterService` so Cliforge automatically deletes stale `.part` files and older downloaded Setup/Portable `.exe` installers from `%APPDATA%\cliforge\updates` on startup (once running the newer version) and whenever a new update finishes downloading.
-  - Added `scripts/clean-old-releases.mjs` (wired into `npm run clean:releases` and `npm run pack:win`) plus permanent project rules so every new local release automatically removes older build folders in `release/`.
+### Factual Account Sync, Live MB Download Phases, Overhauled Autopilot & Disk-Synced Cleanup
+- **Factual Real-Account Video Sync & History Reconciliation (`analytics.ts`, `database.ts`, `scheduler.ts`, `SchedulerCalendar.tsx`):**
+  - YouTube OAuth sync now fetches up to 50 uploads + explicitly verifies every tracked `scheduled_posts.external_post_id` via `videos?part=snippet,statistics,contentDetails,status` (including real `Public` / `Private` / `Unlisted` and `uploadStatus` checks).
+  - Prunes deleted/removed videos from `post_performance` automatically after verified live syncs across YouTube, TikTok, and X so deleted or phantom videos never linger in Analytics.
+  - Reconciles `scheduled_posts` and parent `clips` factually against your live channel: legacy failed/Studio phantom `"published"` records or deleted videos are flagged honestly as **`Not Found on Channel`** (`status = 'not_found'`) and their parent clip status reverts cleanly back to `rendered`/`detected`.
+  - Upgraded **Scheduler & Publishing History** with status filter tabs (`All`, `Queued`, `Published`, `Needs Attention`), `Verified Live` / `Verified (Private)` / `Not Found on Channel` badges, **`Verify with Live Accounts`**, and 1-click **`Clear Unverified`**.
+- **Improved Monitoring & Channel Intelligence (`analytics.ts`, `AnalyticsMonitor.tsx`):**
+  - Added a unified **Channel Intelligence & Sync Integrity** 4-column card surfacing real 7D/30D upload velocity, avg views/day, top breakout outlier, Private-video warnings (reminding users when YouTube API uploads default to Private), and history reconciliation status.
+  - Added live `Private` / `Unlisted` badges directly on rows inside the Uploaded Videos & Outlier Explorer.
+- **Live Download Phase Headers, Exact MB Counter & Cancel (`ytdlp.ts`, `pipeline.ts`, `IngestWatchlist.tsx`, `BottomDock.tsx`):**
+  - Upgraded `yt-dlp` with machine-parseable `--progress-template` byte/speed/ETA/stream telemetry and process tracking.
+  - Displays clear live phase progression (**Finding Video & Formats → Downloading Video → Downloading Audio Track → Merging Video & Audio → Fetching Captions → Detecting Viral Moments → Auto-Rendering Clip X/Y**), exact **`MB / Total MB`**, transfer speed (`MB/s`), ETA, and a **`Cancel`** button in both **Ingest & Watchlist** and the **Bottom Dock**.
+- **Overhauled Autopilot Mode & Redesigned Ingest & Watchlist (`scheduler.ts`, `pipeline.ts`, `IngestWatchlist.tsx`):**
+  - Fixed silent Autopilot skips caused by hardcoded `minViralScore = 70`: added configurable **`Autopilot Min Viral Score`** (default `65`, editable in Settings & per Watchlist channel) and smart top-clip fallback on Direct Full Autopilot ingests.
+  - Upgraded Watchlist poller to run 15s after startup + evaluate per-channel intervals every 60s, skip upcoming premieres/livestreams and already-ingested duplicate URLs, prioritize direct auto-post accounts (`oauth_direct`/`postiz_bridge`), handle due Studio posts calmly (`Awaiting Studio Upload`) without hijacking the screen, retry transient network errors automatically, and trigger post-publish verification syncs.
+  - Redesigned **Ingest & Watchlist** into 4 smooth `rounded-2xl` categorized panels: **Direct Video Ingest**, dedicated **Active Downloads & Processing** panel, unified **Autopilot & Channel Watchlist** (with global toggle, `Check All Watchlist`, inline rule editing, and last-checked/last-video/error visibility), and a searchable/filterable **Source Media Library** with disk sizes and clickable **`N Clips → Studio`** shortcuts.
+- **Disk-Synced Deletion, Storage Hygiene & Auto-Cleaned Installers (`storage.ts`, `main.ts`, `SettingsPage.tsx`, `updater.ts`, `scripts/clean-old-releases.mjs`):**
+  - Deleting a **Source** (cancelling active downloads first) or **Clip** (single or batch) inside Cliforge now automatically deletes its managed files/folder from `Cliforge\sources` and `Cliforge\clips`, guarded by `isPathInsideDir()` so external imported files are never touched.
+  - Added **Local Storage & Disk Hygiene** in **Settings → Automation & Storage** showing exact disk usage for Sources, Clips, and Orphaned Leftovers with 1-click **`Clean Orphaned Files`**.
+  - Ships `AppUpdaterService.cleanupOldInstallers()` + `scripts/clean-old-releases.mjs` so older setup `.exe` installers are deleted automatically on every release.
 
 ## [v2.8.1] - 2026-12-22
 

@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type {
   AnalyticsOverview,
   AppSettings,
+  AutopilotStatus,
   BinaryStatus,
   CaptionStyle,
   ClipItem,
@@ -12,6 +13,8 @@ import type {
   SocialAccount,
   SocialPlatform,
   SourceVideo,
+  StorageSummary,
+  SyncAllResult,
   UpdateCheckResult,
   WatchlistChannel,
   YtDlpInstallResult,
@@ -64,7 +67,14 @@ const cliforgeApi = {
       ipcRenderer.invoke('sources:ingestLocal', filePath, autoMode),
     reanalyze: (sourceId: string): Promise<ClipItem[]> => ipcRenderer.invoke('sources:reanalyze', sourceId),
     retry: (sourceId: string): Promise<SourceVideo> => ipcRenderer.invoke('sources:retry', sourceId),
+    cancel: (sourceId: string): Promise<boolean> => ipcRenderer.invoke('sources:cancel', sourceId),
     delete: (sourceId: string): Promise<boolean> => ipcRenderer.invoke('sources:delete', sourceId),
+  },
+  storage: {
+    summary: (): Promise<StorageSummary> => ipcRenderer.invoke('storage:summary'),
+    cleanOrphans: (): Promise<{ freedBytes: number; removedCount: number; summary: StorageSummary }> =>
+      ipcRenderer.invoke('storage:cleanOrphans'),
+    openOutputDir: (): Promise<void> => ipcRenderer.invoke('storage:openOutputDir'),
   },
   clips: {
     list: (sourceId?: string): Promise<ClipItem[]> => ipcRenderer.invoke('clips:list', sourceId),
@@ -97,6 +107,11 @@ const cliforgeApi = {
     delete: (id: string): Promise<boolean> => ipcRenderer.invoke('watchlist:delete', id),
     checkNow: (id: string): Promise<{ foundNew: boolean; videoTitle?: string }> =>
       ipcRenderer.invoke('watchlist:checkNow', id),
+    checkAll: (): Promise<{ checked: number; foundNew: number; errors: string[] }> =>
+      ipcRenderer.invoke('watchlist:checkAll'),
+  },
+  autopilot: {
+    status: (): Promise<AutopilotStatus> => ipcRenderer.invoke('autopilot:status'),
   },
   accounts: {
     list: (): Promise<SocialAccount[]> => ipcRenderer.invoke('accounts:list'),
@@ -140,11 +155,12 @@ const cliforgeApi = {
       privacyLevel: ScheduledPost['privacyLevel'];
     }): Promise<PublishOutcome> => ipcRenderer.invoke('schedule:publishClipNow', input),
     markPublished: (id: string): Promise<boolean> => ipcRenderer.invoke('schedule:markPublished', id),
+    clearFailed: (): Promise<number> => ipcRenderer.invoke('schedule:clearFailed'),
   },
   analytics: {
     overview: (accountId?: string, days?: number): Promise<AnalyticsOverview> =>
       ipcRenderer.invoke('analytics:overview', accountId, days),
-    syncAll: (): Promise<{ synced: number; errors: string[] }> => ipcRenderer.invoke('analytics:syncAll'),
+    syncAll: (): Promise<SyncAllResult> => ipcRenderer.invoke('analytics:syncAll'),
   },
   updates: {
     check: (): Promise<UpdateCheckResult> => ipcRenderer.invoke('updates:check'),

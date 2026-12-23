@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn, execFile } from 'node:child_process';
+import { spawn, execFile, type ChildProcess } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { BinaryManager } from './binaries';
 import { fetchPublicChannelProfile, type ConnectablePlatform } from './profileFetcher';
-import type { SourcePlatform } from '../../src/types/cliforge';
+import type { SourcePhase, SourcePlatform } from '../../src/types/cliforge';
 
 const execFileAsync = promisify(execFile);
 
@@ -24,6 +24,16 @@ export interface ChannelFeedItem {
   title: string;
   url: string;
   durationSec: number;
+}
+
+export interface DownloadProgressInfo {
+  pct: number;
+  phase: SourcePhase;
+  phaseLabel: string;
+  downloadedBytes: number;
+  totalBytes: number;
+  speedBytesPerSec: number;
+  etaSec: number | null;
 }
 
 export interface PublicChannelStatsResult {
@@ -66,8 +76,66 @@ function extractReadableYtDlpError(stderr: string, code: number | null): string 
   return `yt-dlp exited with code ${code ?? 1}: ${stderr.slice(-300).trim()}`;
 }
 
+function parseHumanSizeToBytes(raw: string | undefined): number {
+  if (!raw) return 0;
+  const m = raw.trim().match(/^~?\s*(\d+(?:\.\d+)?)\s*(B|KiB|MiB|GiB|KB|MB|GB)/i);
+  if (!m) return 0;
+  const val = Number(m[1]);
+  if (!Number.isFinite(val)) return 0;
+  const unit = m[2].toLowerCase();
+  if (unit === 'b') return Math.round(val);
+  if (unit === 'kib' || unit === 'kb') return Math.round(val * 1024);
+  if (unit === 'mib' || unit === 'mb') return Math.round(val * 1024 * 1024);
+  if (unit === 'gib' || unit === 'gb') return Math.round(val * 1024 * 1024 * 1024);
+  return 0;
+}
+
+function parseNumOrZero(raw: string | undefined): number {
+  if (!raw) return 0;
+  const s = raw.trim();
+  if (!s || s === 'NA' || s === 'None') return 0;
+  const n = Number(s);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+function killProcessTree(child: ChildProcess): void {
+  try {
+    if (process.platform === 'win32' && child.pid) {
+      spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
+    } else {
+      child.kill('SIGTERM');
+    }
+  } catch {
+    try {
+      child.kill();
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
 export class YtDlpService {
+  private activeDownloads = new Map<string, ChildProcess>();
+  private cancelledIds = new Set<string>();
+
   constructor(private binaries: BinaryManager) {}
+
+  cancelDownload(sourceId: string): boolean {
+    this.cancelledIds.add(sourceId);
+    const child = this.activeDownloads.get(sourceId);
+    if (!child) return false;
+    killProcessTree(child);
+    this.activeDownloads.delete(sourceId);
+    return true;
+  }
+
+  isDownloading(sourceId: string): boolean {
+    return this.activeDownloads.has(sourceId);
+  }
+
+  getActiveDownloadIds(): Set<string> {
+    return new Set(this.activeDownloads.keys());
+  }
 
   private async ensureBinary(): Promise<string> {
     const existing = await this.binaries.resolveYtDlpPath();
@@ -126,9 +194,15 @@ export class YtDlpService {
     }
   }
 
-  async probeLocalFile(filePath: string): Promise<ProbedVideoMeta> {
+  async probeLocalFile(filePath: string): Promise<ProbedVideoMeta & { fileSizeBytes: number }> {
     const ffprobe = this.binaries.getFfprobePath();
     let durationSec = 0;
+    let fileSizeBytes = 0;
+    try {
+      fileSizeBytes = fs.statSync(filePath).size;
+    } catch {
+      fileSizeBytes = 0;
+    }
     try {
       const { stdout } = await execFileAsync(
         ffprobe,
@@ -150,22 +224,23 @@ export class YtDlpService {
       durationSec,
       thumbnailUrl: '',
       videoId: path.basename(filePath),
+      fileSizeBytes,
     };
   }
 
   /**
-   * Downloads video + extracts metadata in ONE single yt-dlp launch (avoiding duplicate PyInstaller startup
-   * and cutting YouTube requests in half), then fetches English captions best-effort in Phase 2 so YouTube
-   * subtitle HTTP 429 rate-limits never abort a video download.
+   * Downloads video + extracts metadata in ONE single yt-dlp launch with structured machine-readable
+   * byte/speed/ETA/phase telemetry, then fetches English captions best-effort in Phase 2.
    */
   async downloadSource(
     url: string,
     sourceId: string,
     workspaceDir: string,
-    onProgress?: (pct: number, detail?: string) => void,
+    onProgress?: (info: DownloadProgressInfo) => void,
     onLog?: (message: string, level?: 'info' | 'warn' | 'success') => void,
     onMeta?: (meta: ProbedVideoMeta) => void,
-  ): Promise<{ videoPath: string; transcriptPath: string | null; meta: ProbedVideoMeta | null }> {
+  ): Promise<{ videoPath: string; transcriptPath: string | null; meta: ProbedVideoMeta | null; fileSizeBytes: number }> {
+    this.cancelledIds.delete(sourceId);
     const bin = await this.ensureBinary();
     const baseArgs = await this.getBaseArgs();
     const targetDir = path.join(workspaceDir, 'sources', sourceId);
@@ -182,6 +257,16 @@ export class YtDlpService {
       /* ignore cleanup errors */
     }
 
+    onProgress?.({
+      pct: 2,
+      phase: 'finding_video',
+      phaseLabel: 'Finding Video & Formats',
+      downloadedBytes: 0,
+      totalBytes: 0,
+      speedBytesPerSec: 0,
+      etaSec: null,
+    });
+
     const outTemplate = path.join(targetDir, 'source.%(ext)s');
     const videoArgs = [
       ...baseArgs,
@@ -190,6 +275,8 @@ export class YtDlpService {
       '--write-info-json',
       '--print',
       'before_dl:CLIFORGE_META:%(id)s\t%(duration)s\t%(channel)s\t%(uploader)s\t%(channel_url)s\t%(thumbnail)s\t%(title)s',
+      '--progress-template',
+      'download:CLIFORGE_DL:%(progress.downloaded_bytes)s\t%(progress.total_bytes)s\t%(progress.total_bytes_estimate)s\t%(progress.speed)s\t%(progress.eta)s\t%(info.vcodec)s\t%(info.acodec)s',
       '--newline',
       '--progress',
       '--retries',
@@ -212,9 +299,16 @@ export class YtDlpService {
       return !s || s === 'NA' || s === 'None' ? '' : s;
     };
 
-    // Phase 1: Single-pass metadata + video download (never crashes on subtitle rate limits)
+    let lastDownloadedBytes = 0;
+    let lastTotalBytes = 0;
+    let lastPct = 2;
+    let streamCount = 0;
+    let currentPhase: SourcePhase = 'finding_video';
+
+    // Phase 1: Single-pass metadata + video/audio download + muxing
     await new Promise<void>((resolve, reject) => {
       const child = spawn(bin, videoArgs, { windowsHide: true });
+      this.activeDownloads.set(sourceId, child);
       let stderr = '';
       let stdoutBuf = '';
 
@@ -241,14 +335,123 @@ export class YtDlpService {
             videoId: vidId,
           };
           onMeta?.(metaState.value);
+          onProgress?.({
+            pct: Math.max(lastPct, 5),
+            phase: 'finding_video',
+            phaseLabel: 'Video Found • Preparing Download',
+            downloadedBytes: 0,
+            totalBytes: 0,
+            speedBytesPerSec: 0,
+            etaSec: null,
+          });
           return;
         }
 
-        const match = line.match(/\[download\]\s+(\d+(?:\.\d+)?)%/);
-        if (match && onProgress) {
-          onProgress(Math.min(92, Number(match[1]) * 0.92), line);
-        } else if (line.includes('[Merger]') && onProgress) {
-          onProgress(94, 'Merging audio & video streams...');
+        if (line.startsWith('CLIFORGE_DL:')) {
+          const parts = line.slice('CLIFORGE_DL:'.length).split('\t');
+          const dlBytes = parseNumOrZero(parts[0]);
+          const exactTotal = parseNumOrZero(parts[1]);
+          const estTotal = parseNumOrZero(parts[2]);
+          const totalBytes = exactTotal || estTotal;
+          const speed = parseNumOrZero(parts[3]);
+          const etaRaw = parseNumOrZero(parts[4]);
+          const vcodec = cleanField(parts[5]).toLowerCase();
+          const acodec = cleanField(parts[6]).toLowerCase();
+
+          const isAudioOnly = (!vcodec || vcodec === 'none') && Boolean(acodec && acodec !== 'none');
+          const phase: SourcePhase = isAudioOnly ? 'downloading_audio' : 'downloading_video';
+          const phaseLabel = isAudioOnly ? 'Downloading Audio Track' : 'Downloading Video';
+          currentPhase = phase;
+
+          const streamPct = totalBytes > 0 ? Math.min(100, (dlBytes / totalBytes) * 100) : lastPct;
+          // Video stream spans 5..82%, Audio stream spans 82..92%
+          const mappedPct = isAudioOnly
+            ? Math.min(92, Math.max(lastPct, 82 + streamPct * 0.1))
+            : Math.min(82, Math.max(5, 5 + streamPct * 0.77));
+
+          lastDownloadedBytes = dlBytes;
+          lastTotalBytes = totalBytes;
+          lastPct = mappedPct;
+
+          onProgress?.({
+            pct: Math.round(mappedPct),
+            phase,
+            phaseLabel,
+            downloadedBytes: Math.round(dlBytes),
+            totalBytes: Math.round(totalBytes),
+            speedBytesPerSec: Math.round(speed),
+            etaSec: etaRaw > 0 ? Math.round(etaRaw) : null,
+          });
+          return;
+        }
+
+        if (/^\[(?:youtube|twitch|generic|info)\]/i.test(line) && currentPhase === 'finding_video') {
+          const isFormats = /Downloading (?:webpage|tv|ios|android|m3u8|player|API)/i.test(line);
+          onProgress?.({
+            pct: Math.max(lastPct, isFormats ? 4 : 3),
+            phase: 'finding_video',
+            phaseLabel: isFormats ? 'Resolving Video Streams' : 'Finding Video',
+            downloadedBytes: 0,
+            totalBytes: 0,
+            speedBytesPerSec: 0,
+            etaSec: null,
+          });
+          return;
+        }
+
+        if (/^\[download\]\s+Destination:/i.test(line)) {
+          streamCount++;
+          const isAudioDest = /\.m4a$|\.webm$|\.opus$|\.f140\./i.test(line) && streamCount > 1;
+          currentPhase = isAudioDest ? 'downloading_audio' : 'downloading_video';
+          onProgress?.({
+            pct: Math.max(lastPct, isAudioDest ? 82 : 6),
+            phase: currentPhase,
+            phaseLabel: isAudioDest ? 'Downloading Audio Track' : 'Downloading Video',
+            downloadedBytes: 0,
+            totalBytes: 0,
+            speedBytesPerSec: 0,
+            etaSec: null,
+          });
+          return;
+        }
+
+        // Fallback parser for standard [download] progress lines if template didn't fire
+        const dlMatch = line.match(
+          /\[download\]\s+(\d+(?:\.\d+)?)%\s+of\s+(~?\s*\d+(?:\.\d+)?\s*(?:B|KiB|MiB|GiB|KB|MB|GB))(?:\s+at\s+(\d+(?:\.\d+)?\s*(?:B|KiB|MiB|GiB|KB|MB|GB))\/s)?/i,
+        );
+        if (dlMatch) {
+          const rawPct = Number(dlMatch[1]);
+          const totalBytes = parseHumanSizeToBytes(dlMatch[2]);
+          const dlBytes = totalBytes > 0 ? Math.round((rawPct / 100) * totalBytes) : lastDownloadedBytes;
+          const speed = parseHumanSizeToBytes(dlMatch[3]);
+          const isAudio = currentPhase === 'downloading_audio';
+          const mappedPct = isAudio ? Math.min(92, 82 + rawPct * 0.1) : Math.min(82, 5 + rawPct * 0.77);
+          lastDownloadedBytes = dlBytes;
+          lastTotalBytes = totalBytes;
+          lastPct = mappedPct;
+          onProgress?.({
+            pct: Math.round(mappedPct),
+            phase: isAudio ? 'downloading_audio' : 'downloading_video',
+            phaseLabel: isAudio ? 'Downloading Audio Track' : 'Downloading Video',
+            downloadedBytes: dlBytes,
+            totalBytes,
+            speedBytesPerSec: speed,
+            etaSec: speed > 0 && totalBytes > dlBytes ? Math.round((totalBytes - dlBytes) / speed) : null,
+          });
+          return;
+        }
+
+        if (/\[Merger\]|Merging formats into|\[Fixup/i.test(line)) {
+          currentPhase = 'merging';
+          onProgress?.({
+            pct: 94,
+            phase: 'merging',
+            phaseLabel: 'Merging Video & Audio',
+            downloadedBytes: lastTotalBytes || lastDownloadedBytes,
+            totalBytes: lastTotalBytes || lastDownloadedBytes,
+            speedBytesPerSec: 0,
+            etaSec: null,
+          });
         }
       };
 
@@ -264,9 +467,18 @@ export class YtDlpService {
         text.split(/\r?\n/).forEach(handleLine);
       });
 
-      child.on('error', reject);
+      child.on('error', (err) => {
+        this.activeDownloads.delete(sourceId);
+        reject(err);
+      });
       child.on('close', (code) => {
+        this.activeDownloads.delete(sourceId);
         if (stdoutBuf.trim()) handleLine(stdoutBuf);
+        if (this.cancelledIds.has(sourceId)) {
+          this.cancelledIds.delete(sourceId);
+          reject(new Error('Download cancelled by user.'));
+          return;
+        }
         if (code === 0) resolve();
         else reject(new Error(extractReadableYtDlpError(stderr, code)));
       });
@@ -313,6 +525,12 @@ export class YtDlpService {
     }
 
     const videoPath = path.join(targetDir, videoFile);
+    let fileSizeBytes = 0;
+    try {
+      fileSizeBytes = fs.statSync(videoPath).size;
+    } catch {
+      fileSizeBytes = lastTotalBytes || lastDownloadedBytes;
+    }
 
     // Ensure accurate duration from local ffprobe if metadata didn't include it
     if (!metaState.value || !metaState.value.durationSec) {
@@ -329,8 +547,16 @@ export class YtDlpService {
       onMeta?.(metaState.value);
     }
 
-    // Phase 2: Best-effort single-track English captions (non-fatal if YouTube returns HTTP 429 or no subs exist)
-    if (onProgress) onProgress(96, 'Fetching English captions (optional)...');
+    // Phase 2: Best-effort English captions (non-fatal if YouTube returns HTTP 429 or no subs exist)
+    onProgress?.({
+      pct: 96,
+      phase: 'fetching_captions',
+      phaseLabel: 'Fetching Captions',
+      downloadedBytes: fileSizeBytes,
+      totalBytes: fileSizeBytes,
+      speedBytesPerSec: 0,
+      etaSec: null,
+    });
     let subtitleFile: string | null = null;
     try {
       const captionTemplate = path.join(targetDir, 'captions.%(ext)s');
@@ -358,7 +584,6 @@ export class YtDlpService {
       );
 
       const filesAfterSubs = fs.readdirSync(targetDir);
-      // Prefer en-orig or en VTT/SRT
       subtitleFile =
         filesAfterSubs.find((f) => /\.en-orig\.(vtt|srt|json3)$/i.test(f)) ??
         filesAfterSubs.find((f) => /\.en\.(vtt|srt|json3)$/i.test(f)) ??
@@ -377,21 +602,29 @@ export class YtDlpService {
           'info',
         );
       }
-      // Check if a partial/valid subtitle file was still written before exit
       const filesAfterSubs = fs.readdirSync(targetDir);
       subtitleFile = filesAfterSubs.find((f) => /\.(vtt|srt|json3)$/i.test(f)) ?? null;
     }
 
-    if (onProgress) onProgress(100, 'Download complete');
+    onProgress?.({
+      pct: 100,
+      phase: 'analyzing',
+      phaseLabel: 'Download Complete • Detecting Viral Moments',
+      downloadedBytes: fileSizeBytes,
+      totalBytes: fileSizeBytes,
+      speedBytesPerSec: 0,
+      etaSec: null,
+    });
 
     return {
       videoPath,
       transcriptPath: subtitleFile ? path.join(targetDir, subtitleFile) : null,
       meta: metaState.value,
+      fileSizeBytes,
     };
   }
 
-  async fetchChannelLatestVideos(channelUrl: string, limit = 3): Promise<ChannelFeedItem[]> {
+  async fetchChannelLatestVideos(channelUrl: string, limit = 5): Promise<ChannelFeedItem[]> {
     const bin = await this.ensureBinary();
     const baseArgs = await this.getBaseArgs();
     let normalizedUrl = channelUrl.trim();
@@ -419,11 +652,20 @@ export class YtDlpService {
     const parsed = JSON.parse(stdout);
     const entries: any[] = Array.isArray(parsed.entries) ? parsed.entries : [];
     return entries
-      .filter((e) => e && (e.id || e.url))
+      .filter((e) => {
+        if (!e || !(e.id || e.url)) return false;
+        // Skip upcoming premieres or active livestreams that cannot be clipped yet
+        const liveStatus = String(e.live_status || '').toLowerCase();
+        if (liveStatus === 'is_upcoming' || liveStatus === 'is_live') return false;
+        return true;
+      })
       .map((e) => ({
         id: String(e.id || e.url),
         title: String(e.title || 'New Video'),
-        url: e.webpage_url || e.url || (normalizedUrl.includes('youtube.com') ? `https://www.youtube.com/watch?v=${e.id}` : ''),
+        url:
+          e.webpage_url ||
+          e.url ||
+          (normalizedUrl.includes('youtube.com') ? `https://www.youtube.com/watch?v=${e.id}` : ''),
         durationSec: Number(e.duration ?? 0),
       }))
       .filter((e) => Boolean(e.url));
@@ -455,7 +697,7 @@ export class YtDlpService {
           try {
             const { stdout } = await execFileAsync(
               bin,
-              [...baseArgs, '--flat-playlist', '--dump-single-json', '--playlist-end', '10', '--no-warnings', listUrl],
+              [...baseArgs, '--flat-playlist', '--dump-single-json', '--playlist-end', '15', '--no-warnings', listUrl],
               { timeout: 45_000, maxBuffer: 15 * 1024 * 1024, windowsHide: true },
             );
             const parsed = JSON.parse(stdout);

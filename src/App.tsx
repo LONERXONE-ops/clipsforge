@@ -285,13 +285,20 @@ export default function App() {
     try {
       const res = await window.cliforge.analytics.syncAll();
       await refreshAll();
+      const details: string[] = [];
+      if (res.verifiedPosts > 0) details.push(`${res.verifiedPosts} live post(s) verified`);
+      if (res.prunedStaleVideos > 0) details.push(`removed ${res.prunedStaleVideos} deleted video(s) from cache`);
+      if (res.reconciledPosts > 0) details.push(`flagged ${res.reconciledPosts} unverified history record(s)`);
       if (res.errors.length > 0) {
         pushToast(`Synced ${res.synced} account(s) with notices`, {
           detail: cleanErrorMessage(res.errors[0]),
           tone: 'info',
         });
       } else {
-        pushToast(`Synced ${res.synced} social account(s)`, { tone: 'success' });
+        pushToast(`Synced ${res.synced} social account(s)`, {
+          detail: details.length > 0 ? details.join(' • ') : 'All live metrics & history are up to date.',
+          tone: 'success',
+        });
       }
     } catch (err) {
       pushToast('Sync failed', { detail: cleanErrorMessage(err), tone: 'error' });
@@ -446,7 +453,7 @@ export default function App() {
         binaries={binaries}
         binaryDownloadPct={binaryDownloadProgress?.pct ?? null}
         updateAvailable={Boolean(updateInfo?.updateAvailable)}
-        currentVersion={updateInfo?.currentVersion ?? '2.8.1'}
+        currentVersion={updateInfo?.currentVersion ?? '2.9.0'}
       />
 
       {/* Inset Rounded Solid Main Canvas */}
@@ -481,8 +488,14 @@ export default function App() {
             {activeTab === 'ingest' && (
               <IngestWatchlist
                 sources={sources}
+                clips={clips}
                 watchlist={watchlist}
                 accounts={accounts}
+                autopilotEnabled={settings?.autopilotEnabled ?? true}
+                autopilotMinViralScore={settings?.autopilotMinViralScore ?? 65}
+                onToggleAutopilot={() =>
+                  handleSaveSettings({ autopilotEnabled: !(settings?.autopilotEnabled ?? true) }, false)
+                }
                 onIngestUrl={handleIngestUrl}
                 onPickLocalVideo={handlePickLocalVideo}
                 onReanalyzeSource={async (id) => {
@@ -499,22 +512,34 @@ export default function App() {
                     await window.cliforge.sources.retry(id);
                     setSources(await window.cliforge.sources.list());
                     pushToast('Retrying video download', {
-                      detail: 'Downloading video cleanly via yt-dlp.',
+                      detail: 'Finding video & streaming cleanly via yt-dlp.',
                       tone: 'info',
                     });
                   } catch (err) {
                     pushToast('Retry failed', { detail: cleanErrorMessage(err), tone: 'error' });
                   }
                 }}
+                onCancelSource={async (id) => {
+                  await window.cliforge.sources.cancel(id);
+                  setSources(await window.cliforge.sources.list());
+                  pushToast('Download cancelled', { tone: 'info' });
+                }}
                 onDeleteSource={async (id) => {
                   await window.cliforge.sources.delete(id);
                   await refreshAll();
+                  pushToast('Deleted source & local media folder', { tone: 'info' });
                 }}
                 onCreateManualCutForSource={handleOpenManualCutForSource}
+                onOpenClipInStudio={handleOpenClipDeepLink}
                 onCreateWatchlist={async (input) => {
                   await window.cliforge.watchlist.create(input);
                   setWatchlist(await window.cliforge.watchlist.list());
-                  pushToast(`Added ${input.name} to Watchlist`, { tone: 'success' });
+                  pushToast(`Added ${input.name} to Autopilot Watchlist`, { tone: 'success' });
+                }}
+                onUpdateWatchlist={async (id, patch) => {
+                  await window.cliforge.watchlist.update(id, patch);
+                  setWatchlist(await window.cliforge.watchlist.list());
+                  pushToast('Watchlist rule updated', { tone: 'success' });
                 }}
                 onToggleWatchlist={async (id, enabled) => {
                   await window.cliforge.watchlist.update(id, { enabled });
@@ -530,6 +555,23 @@ export default function App() {
                     );
                   } catch (err) {
                     pushToast('Watchlist check failed', { detail: cleanErrorMessage(err), tone: 'error' });
+                  }
+                }}
+                onCheckAllWatchlist={async () => {
+                  try {
+                    const res = await window.cliforge.watchlist.checkAll();
+                    await refreshAll();
+                    pushToast(
+                      res.foundNew > 0
+                        ? `Autopilot found ${res.foundNew} new upload(s)`
+                        : `Checked ${res.checked} watchlist channel(s) — all caught up`,
+                      {
+                        detail: res.errors.length > 0 ? res.errors[0] : undefined,
+                        tone: res.foundNew > 0 ? 'success' : 'info',
+                      },
+                    );
+                  } catch (err) {
+                    pushToast('Watchlist scan failed', { detail: cleanErrorMessage(err), tone: 'error' });
                   }
                 }}
                 onDeleteWatchlist={async (id) => {
@@ -668,6 +710,7 @@ export default function App() {
               <SchedulerCalendar
                 posts={posts}
                 autoSlots={settings?.autoScheduleSlots ?? ['09:00', '14:00', '19:30']}
+                syncing={syncing}
                 onPublishNow={async (id) => {
                   try {
                     const outcome = await window.cliforge.schedule.publishNow(id);
@@ -700,6 +743,12 @@ export default function App() {
                 onDeletePost={async (id) => {
                   await window.cliforge.schedule.delete(id);
                   await refreshAll();
+                }}
+                onVerifyWithAccounts={handleSyncAnalytics}
+                onClearFailedPosts={async () => {
+                  const removed = await window.cliforge.schedule.clearFailed();
+                  await refreshAll();
+                  pushToast(`Cleared ${removed} unverified / failed history item(s)`, { tone: 'info' });
                 }}
                 onOpenStudio={() => setActiveTab('studio')}
               />
@@ -760,6 +809,7 @@ export default function App() {
                 onRefreshAccount={handleRefreshSingleAccount}
                 onIngestVideo={(url) => handleIngestUrl({ url, autoMode: false })}
                 onGoToAccounts={() => setActiveTab('accounts')}
+                onGoToScheduler={() => setActiveTab('calendar')}
                 onNotify={(title, detail, tone) => pushToast(title, { detail, tone })}
                 syncing={syncing}
                 refreshToken={analyticsTick}

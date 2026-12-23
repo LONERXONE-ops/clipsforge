@@ -1,6 +1,17 @@
 export type SocialPlatform = 'youtube' | 'tiktok' | 'x' | 'postiz';
 export type SourcePlatform = 'youtube' | 'twitch' | 'local';
 export type SourceStatus = 'queued' | 'downloading' | 'analyzing' | 'ready' | 'error';
+export type SourcePhase =
+  | 'queued'
+  | 'finding_video'
+  | 'downloading_video'
+  | 'downloading_audio'
+  | 'merging'
+  | 'fetching_captions'
+  | 'analyzing'
+  | 'auto_rendering'
+  | 'ready'
+  | 'error';
 export type ClipStatus = 'detected' | 'rendering' | 'rendered' | 'scheduled' | 'published' | 'error';
 export type FramingMode = 'smart_vertical' | 'split_gaming' | 'blur_pad' | 'original';
 export type CaptionStyle = 'royal_solid' | 'monochrome_bold' | 'hormozi_gold' | 'clean_minimal' | 'none';
@@ -27,7 +38,14 @@ export interface SourceVideo {
   localVideoPath: string | null;
   transcriptPath: string | null;
   status: SourceStatus;
+  phase?: SourcePhase;
+  phaseLabel?: string;
   progress: number;
+  downloadedBytes?: number;
+  totalBytes?: number;
+  speedBytesPerSec?: number;
+  etaSec?: number | null;
+  fileSizeBytes?: number;
   errorMessage: string | null;
   autoMode: boolean;
   createdAt: string;
@@ -81,6 +99,8 @@ export interface WatchlistChannel {
   targetAccountIds: string[];
   lastCheckedAt: string | null;
   lastVideoId: string | null;
+  lastVideoTitle?: string | null;
+  lastError?: string | null;
   createdAt: string;
 }
 
@@ -120,7 +140,10 @@ export interface ScheduledPost {
   publishedAt: string | null;
   externalPostId: string | null;
   externalPostUrl: string | null;
-  status: 'scheduled' | 'publishing' | 'published' | 'failed' | 'draft_inbox' | 'awaiting_upload';
+  status: 'scheduled' | 'publishing' | 'published' | 'failed' | 'draft_inbox' | 'awaiting_upload' | 'not_found';
+  verifiedOnPlatform?: boolean;
+  verificationNote?: string | null;
+  lastVerifiedAt?: string | null;
   retryCount: number;
   errorMessage: string | null;
   createdAt: string;
@@ -167,6 +190,8 @@ export interface PostPerformance {
   postUrl?: string;
   contentType?: 'short' | 'video' | 'post';
   durationSec?: number;
+  privacyStatus?: 'public' | 'private' | 'unlisted' | 'unknown';
+  uploadStatus?: string;
   publishedAt: string;
   views: number;
   likes: number;
@@ -191,6 +216,19 @@ export interface AnalyticsOverview {
   totalVideosTracked: number;
   snapshotDaysCount: number;
   hasExactTimestamps: boolean;
+  uploadsLast7d: number;
+  uploadsLast30d: number;
+  avgViewsPerDay: number;
+  privateVideosCount: number;
+  unverifiedPostsCount: number;
+  verifiedLivePostsCount: number;
+  insights: Array<{
+    id: string;
+    label: string;
+    value: string;
+    detail: string;
+    tone: 'royal' | 'success' | 'warn' | 'neutral';
+  }>;
   byPlatform: Array<{
     platform: SocialPlatform;
     accounts: number;
@@ -262,9 +300,39 @@ export interface AppSettings {
   maxClipsPerVideo: number;
   autoScheduleSlots: string[];
   autopilotEnabled: boolean;
+  autopilotMinViralScore: number;
   analyticsPollIntervalMin: number;
   minimizeToTray: boolean;
   outputDirectory: string;
+}
+
+export interface StorageSummary {
+  outputDirectory: string;
+  sourcesBytes: number;
+  sourcesCount: number;
+  clipsBytes: number;
+  clipsCount: number;
+  orphanBytes: number;
+  orphanCount: number;
+  totalBytes: number;
+}
+
+export interface SyncAllResult {
+  synced: number;
+  errors: string[];
+  prunedStaleVideos: number;
+  reconciledPosts: number;
+  verifiedPosts: number;
+}
+
+export interface AutopilotStatus {
+  enabled: boolean;
+  activeChannels: number;
+  totalChannels: number;
+  duePostsCount: number;
+  autoPostAccountsCount: number;
+  lastCheckAt: string | null;
+  checkingNow: boolean;
 }
 
 export interface BinaryDiagnostic {

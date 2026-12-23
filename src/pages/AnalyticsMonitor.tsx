@@ -12,8 +12,10 @@ import {
   YAxis,
 } from 'recharts';
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
+  BadgeCheck,
   BarChart3,
   ChevronDown,
   ChevronUp,
@@ -25,6 +27,7 @@ import {
   Flame,
   Heart,
   Layers,
+  Lock,
   Play,
   RefreshCw,
   Scissors,
@@ -46,6 +49,7 @@ interface AnalyticsMonitorProps {
   onRefreshAccount: (id: string) => Promise<void>;
   onIngestVideo: (url: string) => Promise<void>;
   onGoToAccounts: () => void;
+  onGoToScheduler?: () => void;
   onNotify: (title: string, detail?: string, tone?: 'info' | 'success' | 'error') => void;
   syncing: boolean;
   refreshToken: number;
@@ -77,6 +81,7 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
   onRefreshAccount,
   onIngestVideo,
   onGoToAccounts,
+  onGoToScheduler,
   onNotify,
   syncing,
   refreshToken,
@@ -440,6 +445,38 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
               </p>
             </div>
           </div>
+
+          {/* Factual Channel Intelligence & Sync Integrity Strip (Single Unified Smooth Card) */}
+          {overview && overview.insights && overview.insights.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 border border-[var(--cf-border)] rounded-2xl bg-[var(--cf-surface)] divide-y sm:divide-y-0 sm:divide-x divide-[var(--cf-border)] overflow-hidden">
+              {overview.insights.map((ins) => (
+                <div
+                  key={ins.id}
+                  onClick={ins.id === 'reconciliation' && onGoToScheduler ? onGoToScheduler : undefined}
+                  className={`p-4 space-y-1.5 ${
+                    ins.id === 'reconciliation' && onGoToScheduler ? 'hover:bg-[var(--cf-surface-hover)] cursor-pointer transition-colors' : ''
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-[var(--cf-text-muted)] uppercase tracking-wider">
+                      {ins.label}
+                    </span>
+                    {ins.tone === 'warn' ? (
+                      <AlertTriangle className="w-3.5 h-3.5 text-[#f59e0b] shrink-0" />
+                    ) : ins.tone === 'success' ? (
+                      <BadgeCheck className="w-3.5 h-3.5 text-[#22c55e] shrink-0" />
+                    ) : (
+                      <TrendingUp className="w-3.5 h-3.5 text-[#3b82f6] shrink-0" />
+                    )}
+                  </div>
+                  <div className="font-display text-lg font-bold text-[var(--cf-text)] tabular-nums truncate">
+                    {ins.value}
+                  </div>
+                  <p className="text-[11px] text-[var(--cf-text-muted)] leading-snug line-clamp-2">{ins.detail}</p>
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* Per-Account Breakdown Strip */}
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 cf-grid-gap">
@@ -1023,10 +1060,21 @@ export const AnalyticsMonitor: React.FC<AnalyticsMonitorProps> = ({
                                     <div className="flex items-center gap-1.5">
                                       <span className="font-semibold text-[var(--cf-text)] truncate">{post.title}</span>
                                     </div>
-                                    <div className="flex items-center gap-1.5 mt-1">
+                                    <div className="flex flex-wrap items-center gap-1.5 mt-1">
                                       <span className="px-2 py-px rounded-full bg-[var(--cf-surface-2)] border border-[var(--cf-border)] text-[9px] font-mono-code uppercase text-[var(--cf-text-muted)]">
                                         {post.platform === 'x' ? 'Post' : isShort ? 'Short' : 'Video'}
                                       </span>
+                                      {post.privacyStatus === 'private' && (
+                                        <span className="inline-flex items-center gap-0.5 px-2 py-px rounded-full bg-[#451a03] border border-[#b45309] text-[#fde68a] text-[9px] font-mono-code font-bold">
+                                          <Lock className="w-2.5 h-2.5" />
+                                          Private
+                                        </span>
+                                      )}
+                                      {post.privacyStatus === 'unlisted' && (
+                                        <span className="px-2 py-px rounded-full bg-[var(--cf-surface-2)] border border-[var(--cf-border)] text-[9px] font-mono-code text-[var(--cf-text-2)]">
+                                          Unlisted
+                                        </span>
+                                      )}
                                       {isOutlier && (
                                         <span className="inline-flex items-center gap-0.5 px-2 py-px rounded-full bg-[#1d4ed8] text-white text-[9px] font-mono-code font-bold">
                                           <Flame className="w-2.5 h-2.5" />

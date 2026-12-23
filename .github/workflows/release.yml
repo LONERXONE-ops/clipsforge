@@ -82,10 +82,10 @@ jobs:
             - **`Cliforge-Portable-*.exe`** — Single-file portable app you can run or share immediately without installing.
 
             ### Highlights
-            - **Smooth Rounded Aesthetic + Single-Card Category Grouping:** Restores Cliforge's signature smooth `rounded-2xl`/`rounded-xl` modern look and pill hashtag bubbles while grouping related KPIs, watchlists, source libraries, and connectors inside unified divided cards instead of scattered mini-boxes.
-            - **Upgraded Spacious 2-Column Clip Studio:** Brings back the breathable 2-column Clip Studio with a smoothly sticky left Clip Library (no empty left void), ONE cohesive categorized `rounded-2xl` Editor card, quick top `Publish` shortcut, and spacious single-row footer bar.
-            - **Viewport-Centered Modals Everywhere (`<ModalPortal>`):** Clicking **Publish Now**, **Schedule**, **+ New Cut**, or **Delete** anywhere on the page now opens dead-center in the viewport without needing to scroll up.
-            - **Reliable `yt-dlp` Engine (`v2.7.1`+):** Single-pass metadata + download over IPv4, instant cached version probing, smart GitHub version checking (`Up to date` instead of endless re-downloads), and accurate error diagnostics pointing to **Settings → System & Binaries**.
+            - **Factual Account Sync & History Reconciliation:** Verifies published clips directly against your live YouTube, TikTok & X channels (including real Public/Private status), prunes deleted videos from Analytics, and flags failed/legacy phantom publishes honestly as `Not Found on Channel`.
+            - **Live Download Phase Headers, Exact MB Counter & Cancel:** Real-time phase progression (`Finding Video → Downloading Video → Merging Streams → Detecting Viral Moments → Auto-Rendering`), exact `MB / Total MB`, transfer speed (`MB/s`), ETA, and 1-click `Cancel` in both Ingest & Watchlist and the Bottom Dock.
+            - **Overhauled Autopilot & Redesigned Ingest Workspace:** Dedicated Active Downloads view, unified Autopilot & Watchlist card with inline editing & `Check All Watchlist`, configurable `Autopilot Min Viral Score`, duplicate/premiere skipping, transient publish retries, and searchable Source Media Library with disk sizes & clip shortcuts.
+            - **Disk-Synced Deletion & Auto-Cleaned Installers:** Deleting a Source or Clip in Cliforge deletes its managed files from disk too, **Settings → Automation & Storage** adds 1-click `Clean Orphaned Files`, and old downloaded update `.exe` installers auto-clean automatically.
           files: |
             release/Cliforge-Setup-*.exe
             release/Cliforge-Portable-*.exe

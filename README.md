@@ -13,7 +13,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/LONERXONE-ops/clipsforge/ci.yml?branch=main&style=for-the-badge&label=CI%20Build)](https://github.com/LONERXONE-ops/clipsforge/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-172554?style=for-the-badge)](LICENSE)
 
-[**Download Latest Windows App (v2.8.1)**](https://github.com/LONERXONE-ops/clipsforge/releases/latest) · [**Changelog**](CHANGELOG.md) · [**OAuth Sharing Relay**](relay/README.md) · [**Contributing**](CONTRIBUTING.md)
+[**Download Latest Windows App (v2.9.0)**](https://github.com/LONERXONE-ops/clipsforge/releases/latest) · [**Changelog**](CHANGELOG.md) · [**OAuth Sharing Relay**](relay/README.md) · [**Contributing**](CONTRIBUTING.md)
 
 </div>
 
@@ -35,19 +35,19 @@ flowchart LR
 
 ---
 
-## Key Features (`v2.8.1`)
+## Key Features (`v2.9.0`)
 
 | Module | What It Does |
 | :--- | :--- |
-| **Upgraded 2-Column Clip Studio & Viewport-Centered Modals** | Restores the spacious, breathable 2-column Clip Studio layout (`xl:grid-cols-12`) with a **smoothly sticky left Clip Library** (zero dead black void while scrolling), **ONE unified categorized `rounded-2xl` Editor card** on the right (Review & Trim → 9:16 Framing & Captions → Post Details, Descriptions & Hashtags) instead of stacked mini-boxes, quick **`Publish`** at the top + full single-row action bar at the bottom, and **`<ModalPortal>`** so Publish, Schedule, Manual Cut, and Delete pop-ups ALWAYS open dead-center in the viewport without scrolling up. |
-| **Smooth Solid Palette & Unified Category Grouping** | Deep pure-black workspace (`#000000` canvas, `#08090D` surfaces) paired with **Royal Dark Blue (`#172554` / `#1D4ED8`)** and **Crisp White (`#FFFFFF`)**. Keeps smooth modern rounded cards (`rounded-2xl`), controls (`rounded-xl`), and pill hashtag bubbles while consolidating related metrics, watchlists, source libraries, and connectors into **single divided cards** instead of scattered tiny floating boxes. |
+| **Factual Live Account Sync & History Reconciliation** | Verifies every published record directly against your live **YouTube**, **TikTok**, and **X** uploads (up to 50 YouTube videos + explicit ID verification including real `Public` / `Private` / `Unlisted` status). Automatically prunes deleted videos from Analytics, flags legacy failed/phantom publishes as **`Not Found on Channel`** (reverting clip status cleanly), and adds **`Verify with Live Accounts`** + **`Clear Unverified`** controls in Scheduler. |
+| **Live Download Phases, Exact MB Counter & Cancel** | Upgraded `yt-dlp` streaming telemetry shows real-time phase headers (**Finding Video → Downloading Video → Downloading Audio → Merging Streams → Fetching Captions → Detecting Viral Moments → Auto-Rendering Clips**), exact **`MB / Total MB`** counter, transfer speed (`MB/s`), ETA, and 1-click **`Cancel`** across both **Ingest & Watchlist** and the **Bottom Dock**. |
+| **Overhauled Autopilot & Redesigned Ingest Workspace** | Unified **Direct Ingest**, **Active Downloads**, **Autopilot & Channel Watchlist** (with global ON/OFF, **`Check All Watchlist`**, inline rule editing, livestream/duplicate skipping, configurable **`Autopilot Min Viral Score`**, prioritized OAuth/Postiz targeting, transient retry backoff, and calm Studio due-handoffs), and a filterable **Source Media Library** with disk sizes and clickable **`N Clips → Studio`** shortcuts. |
+| **Disk-Synced Deletion & Storage Hygiene** | Deleting a **Source** or **Clip** (single or batch) inside Cliforge automatically removes its managed files/folders from `Cliforge\sources` and `Cliforge\clips` (never touching external imported videos). Includes live disk usage & 1-click **`Clean Orphaned Files`** in **Settings → Automation & Storage**, plus automatic cleanup of old update `.exe` installers. |
+| **Upgraded Analytics Monitor & Channel Intelligence** | Adds a unified **Channel Intelligence & Sync Integrity** strip (7D/30D upload cadence, avg views/day velocity, top breakout outlier, Private-video warnings, and sync verification status) alongside live `Private`/`Unlisted` badges, Day-1 `By Upload` charts, `Best Days / 24h Blocks / Shorts vs Long-Form`, 1-click `Clip`, and `Export CSV`. |
+| **Upgraded 2-Column Clip Studio & Viewport-Centered Modals** | Breathable 2-column Clip Studio with sticky left Clip Library, ONE cohesive smooth `rounded-2xl` Editor card, manual cuts (`+ New Cut`), A/B variants, custom cover frames, and `<ModalPortal>` so all pop-ups open dead-center in view. |
 | **Reliable `yt-dlp` Engine, Instant Cached Probing & Diagnostics** | Solves Windows cold-start timeouts (`30s` probe + metadata caching in `yt-dlp.meta.json`), forces IPv4-preferred resilient downloads with retry + live `%`/MB progress, auto-cleans stale `.download` files, detects WinGet/Scoop/Chocolatey installs, supports manual **`Locate yt-dlp.exe`** import, and surfaces actionable per-tool diagnostics & 1-click fixes in **Settings → System & Binaries**. |
-| **Categorized Settings Workspace** | Clean horizontal underline tabs (**Appearance**, **Clipping & AI**, **Automation & Storage**, **System & Binaries**) with context-aware header controls — `Save Changes` only appears on form-based customization tabs, Appearance applies live, and System & Binaries groups **Core Pipeline Tools (Required)** separately from **Optional AI & GPU Acceleration**. |
-| **Redesigned Analytics Monitor & Outlier Explorer** | Smart Day-1 **`By Upload`** hero bar chart alongside multi-day **`Views Trend`** and **`Followers`** trajectories, tabbed **`Best Days` / `24h Time Blocks` / `Shorts vs Long-Form`** intelligence card, accurate multi-account summing & views-weighted engagement rate, **Outlier detection (`× avg`)**, clickable row expansion with daily velocity, **1-click `Clip`** on YouTube videos, and **Export CSV**. |
-| **Pro Clip Studio: Manual Cuts, Playhead Markers & A/B Variants** | Create custom clips manually (**`+ New Cut`** with live video scrubber, `Mark IN (I)` / `Mark OUT (O)`, and `+15s/+30s/+45s/+60s` presets), capture any frame as cover thumbnail, **Duplicate** A/B variants, **Save MP4 Copy**, **Render Selected (N)** in batch, and edit faster with Studio hotkeys (`Space`, `←/→`, `↑/↓`, `I/O`, `Ctrl+Enter`) and debounced zero-jitter inputs. |
-| **Global Command Palette (`Ctrl+K`) & Creator Shortcuts** | Instant pure-black fuzzy-search palette jumping straight to any clip, page, source, account, or quick action (`Ctrl+K`, `Ctrl+B`, `Ctrl+L`, `Ctrl+1..8`), plus direct clip deep-linking from Dashboard. |
-| **Hardened Social Connectors & Publishing** | Collapsible step-by-step setup guides for **YouTube (Google Auth Platform)**, **TikTok (HTTPS Relay + compliant API v2 chunking)**, **X (OAuth 2.0 PKCE + safe video polling)**, and **Postiz**. Scopes HTTPS relay strictly to TikTok, preserves OAuth metadata, enforces single-instance lock, and separates TikTok Drafts Inbox from Studio upload handoffs. |
-| **Built-In Updates Section** | Checks `LONERXONE-ops/clipsforge` GitHub Releases automatically, preserves download progress across tab switches, verifies full download integrity, and installs updated Windows `.exe` builds in 1 click. |
+| **Categorized Settings Workspace** | Clean horizontal underline tabs (**Appearance**, **Clipping & AI**, **Automation & Storage**, **System & Binaries**) with context-aware header controls and live storage telemetry. |
+| **Global Command Palette (`Ctrl+K`) & Built-In Auto-Updates** | Instant pure-black fuzzy-search palette (`Ctrl+K`, `Ctrl+B`, `Ctrl+L`, `Ctrl+1..8`), hardened Social Connectors, and GitHub Releases auto-updater that automatically cleans up previous setup `.exe` files after updating. |
 
 ---
 
@@ -65,8 +65,8 @@ flowchart LR
 
 Download directly from the [**Latest GitHub Release**](https://github.com/LONERXONE-ops/clipsforge/releases/latest):
 
-1. **`Cliforge-Setup-2.8.1.exe`** — Standard Windows Installer (recommended for daily use; creates Desktop & Start Menu shortcuts and upgrades cleanly).
-2. **`Cliforge-Portable-2.8.1.exe`** — Zero-install Portable App (double-click to run immediately or share easily without installing).
+1. **`Cliforge-Setup-2.9.0.exe`** — Standard Windows Installer (recommended for daily use; creates Desktop & Start Menu shortcuts and upgrades cleanly).
+2. **`Cliforge-Portable-2.9.0.exe`** — Zero-install Portable App (double-click to run immediately or share easily without installing).
 
 ---
 

@@ -16,6 +16,13 @@ interface BottomDockProps {
   onOpenBinaries: () => void;
 }
 
+function formatMBCompact(bytes?: number): string {
+  if (!bytes || bytes <= 0) return '';
+  const mb = bytes / (1024 * 1024);
+  if (mb >= 1024) return `${(mb / 1024).toFixed(2)} GB`;
+  return `${mb.toFixed(1)} MB`;
+}
+
 export const BottomDock: React.FC<BottomDockProps> = ({
   sources,
   clips,
@@ -36,19 +43,34 @@ export const BottomDock: React.FC<BottomDockProps> = ({
       : clipEngine === 'hybrid_cloud'
         ? 'Hybrid AI'
         : 'Local Fast';
-  const activeSource = sources.find((s) => s.status === 'downloading' || s.status === 'analyzing');
+  const activeSource = sources.find((s) => s.status === 'downloading' || s.status === 'analyzing' || s.status === 'queued');
   const renderingClip = clips.find((c) => c.status === 'rendering');
   const latestRendered = clips.find((c) => c.status === 'rendered');
   const scheduledCount = posts.filter((p) => p.status === 'scheduled').length;
 
+  const activePhaseText = activeSource
+    ? activeSource.phaseLabel ||
+      (activeSource.status === 'downloading' ? 'Downloading Video' : 'Detecting Clips')
+    : '';
+  const activeBytesText =
+    activeSource && ((activeSource.downloadedBytes ?? 0) > 0 || (activeSource.totalBytes ?? 0) > 0)
+      ? `${formatMBCompact(activeSource.downloadedBytes)}${
+          activeSource.totalBytes && activeSource.totalBytes > 0 ? ` / ${formatMBCompact(activeSource.totalBytes)}` : ''
+        }`
+      : '';
+  const activeSpeedText =
+    activeSource && activeSource.speedBytesPerSec && activeSource.speedBytesPerSec > 0
+      ? `${(activeSource.speedBytesPerSec / (1024 * 1024)).toFixed(1)} MB/s`
+      : '';
+
   return (
     <footer className="h-12 shrink-0 border-t border-[var(--cf-border)] bg-[var(--cf-surface)] px-6 flex items-center justify-between gap-6 text-xs select-none">
-      {/* Left: Live Engine / Active Job Status */}
+      {/* Left: Live Engine / Active Job Status with Exact Phase & MB Counter */}
       <div className="flex items-center gap-3 min-w-0 flex-1">
         {binaryDownloadProgress ? (
           <button
             onClick={onOpenBinaries}
-            className="flex items-center gap-3 min-w-0 flex-1 max-w-md text-left cursor-pointer"
+            className="flex items-center gap-3 min-w-0 flex-1 max-w-lg text-left cursor-pointer"
           >
             <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2563eb] shrink-0" />
             <div className="min-w-0 flex-1">
@@ -69,22 +91,29 @@ export const BottomDock: React.FC<BottomDockProps> = ({
         ) : activeSource ? (
           <button
             onClick={() => onNavigate('ingest')}
-            className="flex items-center gap-3 min-w-0 flex-1 max-w-md text-left cursor-pointer group"
+            className="flex items-center gap-3 min-w-0 flex-1 max-w-xl text-left cursor-pointer group"
           >
             <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2563eb] shrink-0" />
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between gap-2 text-[11px]">
-                <span className="font-semibold text-[var(--cf-text)] truncate group-hover:text-[#3b82f6] transition-colors">
-                  {activeSource.status === 'downloading' ? 'Downloading' : 'Analyzing'}: {activeSource.title}
+                <span className="truncate flex items-center gap-1.5 min-w-0">
+                  <span className="px-1.5 py-px rounded bg-[#172554] text-[#93c5fd] font-mono-code text-[10px] font-bold shrink-0">
+                    {activePhaseText}
+                  </span>
+                  <span className="font-semibold text-[var(--cf-text)] truncate group-hover:text-[#3b82f6] transition-colors">
+                    {activeSource.title}
+                  </span>
                 </span>
-                <span className="font-mono-code text-[var(--cf-text-2)] font-semibold shrink-0">
-                  {activeSource.progress}%
+                <span className="font-mono-code text-[var(--cf-text-2)] font-semibold shrink-0 flex items-center gap-2 tabular-nums">
+                  {activeBytesText && <span className="text-[#3b82f6]">{activeBytesText}</span>}
+                  {activeSpeedText && <span className="hidden xl:inline text-[var(--cf-text-muted)]">{activeSpeedText}</span>}
+                  <span>{Math.round(activeSource.progress)}%</span>
                 </span>
               </div>
               <div className="h-1 rounded-full bg-[var(--cf-surface-2)] mt-1 overflow-hidden">
                 <div
                   className="h-full cf-progress-active transition-all duration-300"
-                  style={{ width: `${Math.max(6, activeSource.progress)}%` }}
+                  style={{ width: `${Math.max(5, activeSource.progress)}%` }}
                 />
               </div>
             </div>
@@ -191,7 +220,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
           role="switch"
           aria-checked={autopilotEnabled}
           onClick={() => void onToggleAutopilot()}
-          className="flex items-center gap-2.5 pl-3 pr-2 py-1 rounded-lg border border-[var(--cf-border)] bg-[var(--cf-surface-2)] hover:border-[var(--cf-border-strong)] transition-colors cursor-pointer"
+          className="flex items-center gap-2.5 pl-3 pr-2 py-1 rounded-xl border border-[var(--cf-border)] bg-[var(--cf-surface-2)] hover:border-[var(--cf-border-strong)] transition-colors cursor-pointer"
         >
           <Radio className={`w-3.5 h-3.5 shrink-0 ${autopilotEnabled ? 'text-[#2563eb]' : 'text-[var(--cf-text-muted)]'}`} />
           <span className="text-[11px] font-semibold text-[var(--cf-text)]">Autopilot</span>

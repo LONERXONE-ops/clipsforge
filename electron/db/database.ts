@@ -253,6 +253,42 @@ export class CliforgeDatabase {
     if (!ppCols.includes('duration_sec')) {
       this.db.run('ALTER TABLE post_performance ADD COLUMN duration_sec REAL NOT NULL DEFAULT 0');
     }
+    if (!ppCols.includes('privacy_status')) {
+      this.db.run("ALTER TABLE post_performance ADD COLUMN privacy_status TEXT NOT NULL DEFAULT 'unknown'");
+    }
+    if (!ppCols.includes('upload_status')) {
+      this.db.run("ALTER TABLE post_performance ADD COLUMN upload_status TEXT NOT NULL DEFAULT 'processed'");
+    }
+
+    const srcCols = this.queryAll<{ name: string }>('PRAGMA table_info(sources)').map((c) => c.name);
+    if (!srcCols.includes('phase')) {
+      this.db.run("ALTER TABLE sources ADD COLUMN phase TEXT NOT NULL DEFAULT 'queued'");
+    }
+    if (!srcCols.includes('phase_label')) {
+      this.db.run("ALTER TABLE sources ADD COLUMN phase_label TEXT NOT NULL DEFAULT ''");
+    }
+    if (!srcCols.includes('file_size_bytes')) {
+      this.db.run('ALTER TABLE sources ADD COLUMN file_size_bytes INTEGER NOT NULL DEFAULT 0');
+    }
+
+    const wlCols = this.queryAll<{ name: string }>('PRAGMA table_info(watchlist)').map((c) => c.name);
+    if (!wlCols.includes('last_video_title')) {
+      this.db.run('ALTER TABLE watchlist ADD COLUMN last_video_title TEXT');
+    }
+    if (!wlCols.includes('last_error')) {
+      this.db.run('ALTER TABLE watchlist ADD COLUMN last_error TEXT');
+    }
+
+    const spCols = this.queryAll<{ name: string }>('PRAGMA table_info(scheduled_posts)').map((c) => c.name);
+    if (!spCols.includes('verified_on_platform')) {
+      this.db.run('ALTER TABLE scheduled_posts ADD COLUMN verified_on_platform INTEGER NOT NULL DEFAULT 0');
+    }
+    if (!spCols.includes('verification_note')) {
+      this.db.run('ALTER TABLE scheduled_posts ADD COLUMN verification_note TEXT');
+    }
+    if (!spCols.includes('last_verified_at')) {
+      this.db.run('ALTER TABLE scheduled_posts ADD COLUMN last_verified_at TEXT');
+    }
   }
 
   private queryAll<T = Record<string, SqlValue>>(sql: string, params: SqlValue[] = []): T[] {
@@ -340,6 +376,10 @@ export class CliforgeDatabase {
       maxClipsPerVideo: parsed.maxClipsPerVideo ?? 5,
       autoScheduleSlots: parsed.autoScheduleSlots ?? ['09:00', '14:00', '19:30'],
       autopilotEnabled: parsed.autopilotEnabled ?? true,
+      autopilotMinViralScore:
+        typeof parsed.autopilotMinViralScore === 'number' && Number.isFinite(parsed.autopilotMinViralScore)
+          ? Math.max(40, Math.min(95, Math.round(parsed.autopilotMinViralScore)))
+          : 65,
       analyticsPollIntervalMin: parsed.analyticsPollIntervalMin ?? 30,
       minimizeToTray: parsed.minimizeToTray ?? true,
       outputDirectory: parsed.outputDirectory ?? defaultOutputDir,
@@ -380,8 +420,9 @@ export class CliforgeDatabase {
     this.exec(
       `INSERT INTO sources (
         id, url, platform, title, channel_name, channel_url, duration_sec, thumbnail_url,
-        local_video_path, transcript_path, status, progress, error_message, auto_mode, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        local_video_path, transcript_path, status, phase, phase_label, progress, file_size_bytes,
+        error_message, auto_mode, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         input.url,
@@ -394,7 +435,10 @@ export class CliforgeDatabase {
         input.localVideoPath,
         input.transcriptPath,
         input.status,
+        input.phase ?? (input.status === 'ready' ? 'ready' : input.status === 'error' ? 'error' : 'finding_video'),
+        input.phaseLabel ?? '',
         input.progress,
+        input.fileSizeBytes ?? 0,
         input.errorMessage,
         input.autoMode ? 1 : 0,
         now,
@@ -411,8 +455,8 @@ export class CliforgeDatabase {
     this.exec(
       `UPDATE sources SET
         url = ?, platform = ?, title = ?, channel_name = ?, channel_url = ?, duration_sec = ?,
-        thumbnail_url = ?, local_video_path = ?, transcript_path = ?, status = ?, progress = ?,
-        error_message = ?, auto_mode = ?, updated_at = ?
+        thumbnail_url = ?, local_video_path = ?, transcript_path = ?, status = ?, phase = ?,
+        phase_label = ?, progress = ?, file_size_bytes = ?, error_message = ?, auto_mode = ?, updated_at = ?
       WHERE id = ?`,
       [
         merged.url,
@@ -425,7 +469,10 @@ export class CliforgeDatabase {
         merged.localVideoPath,
         merged.transcriptPath,
         merged.status,
+        merged.phase ?? 'queued',
+        merged.phaseLabel ?? '',
         merged.progress,
+        merged.fileSizeBytes ?? 0,
         merged.errorMessage,
         merged.autoMode ? 1 : 0,
         merged.updatedAt,
@@ -442,6 +489,8 @@ export class CliforgeDatabase {
   }
 
   private mapSource(r: Record<string, any>): SourceVideo {
+    const status = r.status as SourceVideo['status'];
+    const phase = (r.phase as SourceVideo['phase']) || (status === 'ready' ? 'ready' : status === 'error' ? 'error' : 'queued');
     return {
       id: r.id,
       url: r.url,
@@ -453,8 +502,11 @@ export class CliforgeDatabase {
       thumbnailUrl: r.thumbnail_url ?? '',
       localVideoPath: r.local_video_path ?? null,
       transcriptPath: r.transcript_path ?? null,
-      status: r.status,
+      status,
+      phase,
+      phaseLabel: r.phase_label ?? '',
       progress: Number(r.progress ?? 0),
+      fileSizeBytes: Number(r.file_size_bytes ?? 0),
       errorMessage: r.error_message ?? null,
       autoMode: Boolean(r.auto_mode),
       createdAt: r.created_at,
@@ -665,7 +717,8 @@ export class CliforgeDatabase {
       `UPDATE watchlist SET
         name = ?, platform = ?, channel_url = ?, enabled = ?, poll_interval_min = ?,
         min_viral_score = ?, max_clips_per_video = ?, default_framing = ?, default_caption_style = ?,
-        auto_schedule = ?, target_account_ids_json = ?, last_checked_at = ?, last_video_id = ?
+        auto_schedule = ?, target_account_ids_json = ?, last_checked_at = ?, last_video_id = ?,
+        last_video_title = ?, last_error = ?
       WHERE id = ?`,
       [
         merged.name,
@@ -681,6 +734,8 @@ export class CliforgeDatabase {
         JSON.stringify(merged.targetAccountIds),
         merged.lastCheckedAt,
         merged.lastVideoId,
+        merged.lastVideoTitle ?? null,
+        merged.lastError ?? null,
         id,
       ],
     );
@@ -716,6 +771,8 @@ export class CliforgeDatabase {
       targetAccountIds: targets,
       lastCheckedAt: r.last_checked_at ?? null,
       lastVideoId: r.last_video_id ?? null,
+      lastVideoTitle: r.last_video_title ?? null,
+      lastError: r.last_error ?? null,
       createdAt: r.created_at,
     };
   }
@@ -935,16 +992,26 @@ export class CliforgeDatabase {
     }
   }
 
-  private reconcileClipScheduleStatus(clipId: string): void {
+  reconcileClipScheduleStatus(clipId: string): void {
     const clip = this.getClip(clipId);
-    if (!clip || clip.status !== 'scheduled') return;
-    const remaining = this.queryOne<{ cnt: number }>(
-      "SELECT COUNT(*) as cnt FROM scheduled_posts WHERE clip_id = ? AND status IN ('scheduled', 'publishing', 'awaiting_upload', 'draft_inbox', 'published')",
+    if (!clip || (clip.status !== 'scheduled' && clip.status !== 'published')) return;
+    const published = this.queryOne<{ cnt: number }>(
+      "SELECT COUNT(*) as cnt FROM scheduled_posts WHERE clip_id = ? AND status = 'published'",
       [clipId],
     );
-    if (!remaining || Number(remaining.cnt) === 0) {
-      this.updateClip(clipId, { status: clip.outputPath ? 'rendered' : 'detected' });
+    if (published && Number(published.cnt) > 0) {
+      if (clip.status !== 'published') this.updateClip(clipId, { status: 'published' });
+      return;
     }
+    const active = this.queryOne<{ cnt: number }>(
+      "SELECT COUNT(*) as cnt FROM scheduled_posts WHERE clip_id = ? AND status IN ('scheduled', 'publishing', 'awaiting_upload', 'draft_inbox')",
+      [clipId],
+    );
+    if (active && Number(active.cnt) > 0) {
+      if (clip.status !== 'scheduled') this.updateClip(clipId, { status: 'scheduled' });
+      return;
+    }
+    this.updateClip(clipId, { status: clip.outputPath ? 'rendered' : 'detected' });
   }
 
   /**
@@ -1086,6 +1153,7 @@ export class CliforgeDatabase {
       `UPDATE scheduled_posts SET
         title = ?, description = ?, hashtags = ?, privacy_level = ?, scheduled_for = ?,
         published_at = ?, external_post_id = ?, external_post_url = ?, status = ?,
+        verified_on_platform = ?, verification_note = ?, last_verified_at = ?,
         retry_count = ?, error_message = ?
       WHERE id = ?`,
       [
@@ -1098,11 +1166,17 @@ export class CliforgeDatabase {
         merged.externalPostId,
         merged.externalPostUrl,
         merged.status,
+        merged.verifiedOnPlatform ? 1 : 0,
+        merged.verificationNote ?? null,
+        merged.lastVerifiedAt ?? null,
         merged.retryCount,
         merged.errorMessage,
         id,
       ],
     );
+    if (patch.status && existing.clipId) {
+      this.reconcileClipScheduleStatus(existing.clipId);
+    }
     return this.getScheduledPost(id);
   }
 
@@ -1112,6 +1186,17 @@ export class CliforgeDatabase {
     if (existing?.clipId) {
       this.reconcileClipScheduleStatus(existing.clipId);
     }
+  }
+
+  clearUnverifiedOrFailedPosts(): number {
+    const targets = this.queryAll<{ id: string; clip_id: string }>(
+      "SELECT id, clip_id FROM scheduled_posts WHERE status IN ('failed', 'not_found')",
+    );
+    for (const row of targets) {
+      this.exec('DELETE FROM scheduled_posts WHERE id = ?', [row.id]);
+      if (row.clip_id) this.reconcileClipScheduleStatus(row.clip_id);
+    }
+    return targets.length;
   }
 
   private mapScheduledPost(r: Record<string, any>): ScheduledPost {
@@ -1133,6 +1218,9 @@ export class CliforgeDatabase {
       externalPostId: r.external_post_id ?? null,
       externalPostUrl: r.external_post_url ?? null,
       status: r.status,
+      verifiedOnPlatform: Boolean(r.verified_on_platform),
+      verificationNote: r.verification_note ?? null,
+      lastVerifiedAt: r.last_verified_at ?? null,
       retryCount: Number(r.retry_count ?? 0),
       errorMessage: r.error_message ?? null,
       createdAt: r.created_at,
@@ -1192,21 +1280,32 @@ export class CliforgeDatabase {
     );
     const contentType = item.contentType || (item.platform === 'x' ? 'post' : 'short');
     const durationSec = Number.isFinite(Number(item.durationSec)) ? Number(item.durationSec) : 0;
+    const privacyStatus = item.privacyStatus || 'unknown';
+    const uploadStatus = item.uploadStatus || 'processed';
 
     if (existing) {
       this.exec(
         `UPDATE post_performance SET
+          scheduled_post_id = COALESCE(?, scheduled_post_id),
           title = ?, thumbnail_url = COALESCE(NULLIF(?, ''), thumbnail_url), post_url = COALESCE(NULLIF(?, ''), post_url),
           content_type = COALESCE(NULLIF(?, ''), content_type), duration_sec = CASE WHEN ? > 0 THEN ? ELSE duration_sec END,
+          privacy_status = CASE WHEN ? != 'unknown' THEN ? ELSE privacy_status END,
+          upload_status = COALESCE(NULLIF(?, ''), upload_status),
+          published_at = COALESCE(NULLIF(?, ''), published_at),
           views = ?, likes = ?, comments = ?, shares = ?, avg_watch_sec = ?, engagement_rate = ?, synced_at = ?
         WHERE id = ?`,
         [
+          item.scheduledPostId,
           item.title,
           item.thumbnailUrl ?? '',
           item.postUrl ?? '',
           contentType,
           durationSec,
           durationSec,
+          privacyStatus,
+          privacyStatus,
+          uploadStatus,
+          item.publishedAt,
           item.views,
           item.likes,
           item.comments,
@@ -1220,9 +1319,9 @@ export class CliforgeDatabase {
     } else {
       this.exec(
         `INSERT INTO post_performance (
-          id, scheduled_post_id, account_id, platform, external_post_id, title, thumbnail_url, post_url, content_type, duration_sec, published_at,
-          views, likes, comments, shares, avg_watch_sec, engagement_rate, synced_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          id, scheduled_post_id, account_id, platform, external_post_id, title, thumbnail_url, post_url, content_type, duration_sec,
+          privacy_status, upload_status, published_at, views, likes, comments, shares, avg_watch_sec, engagement_rate, synced_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           crypto.randomUUID(),
           item.scheduledPostId,
@@ -1234,6 +1333,8 @@ export class CliforgeDatabase {
           item.postUrl ?? '',
           contentType,
           durationSec,
+          privacyStatus,
+          uploadStatus,
           item.publishedAt,
           item.views,
           item.likes,
@@ -1245,6 +1346,25 @@ export class CliforgeDatabase {
         ],
       );
     }
+  }
+
+  /**
+   * Prunes stale/deleted post_performance rows for an account after a verified live sync so deleted
+   * or phantom videos never linger in Analytics.
+   */
+  pruneAccountPostPerformance(accountId: string, liveExternalIds: Set<string>): number {
+    const existing = this.queryAll<{ id: string; external_post_id: string }>(
+      'SELECT id, external_post_id FROM post_performance WHERE account_id = ?',
+      [accountId],
+    );
+    let pruned = 0;
+    for (const row of existing) {
+      if (!liveExternalIds.has(String(row.external_post_id))) {
+        this.exec('DELETE FROM post_performance WHERE id = ?', [row.id]);
+        pruned++;
+      }
+    }
+    return pruned;
   }
 
   listPostPerformance(accountId?: string): PostPerformance[] {
@@ -1263,6 +1383,8 @@ export class CliforgeDatabase {
       postUrl: r.post_url ?? '',
       contentType: (r.content_type as PostPerformance['contentType']) || (r.platform === 'x' ? 'post' : 'short'),
       durationSec: Number(r.duration_sec ?? 0),
+      privacyStatus: (r.privacy_status as PostPerformance['privacyStatus']) || 'unknown',
+      uploadStatus: r.upload_status ?? 'processed',
       publishedAt: r.published_at,
       views: Number(r.views ?? 0),
       likes: Number(r.likes ?? 0),

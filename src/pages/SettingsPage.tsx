@@ -6,6 +6,7 @@ import {
   Download,
   FolderOpen,
   FolderSearch,
+  HardDrive,
   LayoutGrid,
   Loader2,
   Moon,
@@ -14,9 +15,10 @@ import {
   Settings,
   Sliders,
   Sun,
+  Trash2,
   Wrench,
 } from 'lucide-react';
-import type { AppSettings, BinaryStatus, CaptionStyle, ClipEngineMode, FramingMode } from '../types/cliforge';
+import type { AppSettings, BinaryStatus, CaptionStyle, ClipEngineMode, FramingMode, StorageSummary } from '../types/cliforge';
 import { InlineErrorCard } from '../components/FeedbackUI';
 import { PageHeader, PanelHeader } from '../components/SectionHeader';
 import { SelectDropdown, StatusBadge, ToggleSwitch, type DropdownOption } from '../components/SelectDropdown';
@@ -103,6 +105,22 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [hfToken, setHfToken] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [storageSummary, setStorageSummary] = useState<StorageSummary | null>(null);
+  const [cleaningOrphans, setCleaningOrphans] = useState(false);
+  const [storageNotice, setStorageNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (section === 'automation') {
+      void window.cliforge.storage.summary().then(setStorageSummary).catch(() => {});
+    }
+  }, [section]);
+
+  const formatStorageSize = (bytes: number): string => {
+    if (!bytes || bytes <= 0) return '0 MB';
+    const mb = bytes / (1024 * 1024);
+    if (mb >= 1024) return `${(mb / 1024).toFixed(2)} GB`;
+    return `${mb.toFixed(1)} MB`;
+  };
 
   useEffect(() => {
     if (initialSection) {
@@ -744,10 +762,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               subtitle="Configure daily peak auto-schedule slots and analytics sync cadence"
             />
             <div className="p-6 space-y-5">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                   <div className="text-xs font-medium text-[var(--cf-text-muted)] mb-1.5">
-                    Daily Auto-Schedule Time Slots (24h, comma separated)
+                    Daily Auto-Schedule Time Slots (24h)
                   </div>
                   <input
                     value={slotsText}
@@ -756,12 +774,25 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       setSlotsText(e.target.value);
                     }}
                     placeholder="09:00, 14:00, 19:30"
-                    className="cf-input w-full h-10 px-3.5 rounded-lg text-xs font-mono-code"
+                    className="cf-input w-full h-10 px-3.5 rounded-xl text-xs font-mono-code"
                   />
                 </div>
                 <div>
                   <div className="text-xs font-medium text-[var(--cf-text-muted)] mb-1.5">
-                    Analytics Auto-Sync Interval (minutes)
+                    Autopilot Min Viral Score (40–95)
+                  </div>
+                  <input
+                    type="number"
+                    min={40}
+                    max={95}
+                    value={form.autopilotMinViralScore ?? 65}
+                    onChange={(e) => patchForm({ autopilotMinViralScore: Number(e.target.value) })}
+                    className="cf-input w-full h-10 px-3.5 rounded-xl text-xs font-mono-code"
+                  />
+                </div>
+                <div>
+                  <div className="text-xs font-medium text-[var(--cf-text-muted)] mb-1.5">
+                    Analytics Auto-Sync Interval (min)
                   </div>
                   <input
                     type="number"
@@ -769,7 +800,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     max={720}
                     value={form.analyticsPollIntervalMin}
                     onChange={(e) => patchForm({ analyticsPollIntervalMin: Number(e.target.value) })}
-                    className="cf-input w-full h-10 px-3.5 rounded-lg text-xs font-mono-code"
+                    className="cf-input w-full h-10 px-3.5 rounded-xl text-xs font-mono-code"
                   />
                 </div>
               </div>
@@ -793,24 +824,113 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
           <div className="cf-card rounded-2xl overflow-hidden">
             <PanelHeader
-              icon={FolderOpen}
-              title="Local Storage Folder"
-              subtitle="Where downloaded source videos, rendered 9:16 MP4 clips, and thumbnails are stored"
+              icon={HardDrive}
+              title="Local Storage & Disk Hygiene"
+              subtitle="Deleting sources or clips in Cliforge now automatically removes their managed files from disk"
+              actions={
+                <button
+                  type="button"
+                  onClick={() => void window.cliforge.storage.openOutputDir()}
+                  className="cf-btn-secondary h-8 px-3 rounded-xl text-xs flex items-center gap-1.5 cursor-pointer"
+                >
+                  <FolderOpen className="w-3.5 h-3.5" />
+                  <span>Open Folder</span>
+                </button>
+              }
             />
-            <div className="p-6 flex items-center gap-3">
-              <input
-                value={form.outputDirectory}
-                onChange={(e) => patchForm({ outputDirectory: e.target.value })}
-                className="cf-input flex-1 h-10 px-3.5 rounded-lg text-xs font-mono-code"
-              />
-              <button
-                type="button"
-                onClick={() => void handlePickOutputFolder()}
-                className="cf-btn-secondary h-10 px-4 rounded-lg text-xs flex items-center gap-2 cursor-pointer shrink-0"
-              >
-                <FolderOpen className="w-4 h-4 shrink-0" />
-                <span>Browse</span>
-              </button>
+            <div className="p-6 space-y-5">
+              <div className="flex items-center gap-3">
+                <input
+                  value={form.outputDirectory}
+                  onChange={(e) => patchForm({ outputDirectory: e.target.value })}
+                  className="cf-input flex-1 h-10 px-3.5 rounded-xl text-xs font-mono-code"
+                />
+                <button
+                  type="button"
+                  onClick={() => void handlePickOutputFolder()}
+                  className="cf-btn-secondary h-10 px-4 rounded-xl text-xs flex items-center gap-2 cursor-pointer shrink-0"
+                >
+                  <FolderOpen className="w-4 h-4 shrink-0" />
+                  <span>Browse</span>
+                </button>
+              </div>
+
+              {storageSummary && (
+                <div className="space-y-3 pt-4 border-t border-[var(--cf-border)]">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 border border-[var(--cf-border)] rounded-xl bg-[var(--cf-surface-2)] divide-y sm:divide-y-0 sm:divide-x divide-[var(--cf-border)] overflow-hidden">
+                    <div className="p-3.5">
+                      <div className="text-[10px] uppercase tracking-wider text-[var(--cf-text-muted)]">Sources Folder</div>
+                      <div className="font-mono-code text-base font-bold text-[var(--cf-text)] mt-1">
+                        {formatStorageSize(storageSummary.sourcesBytes)}
+                      </div>
+                      <div className="text-[11px] text-[var(--cf-text-muted)]">
+                        {storageSummary.sourcesCount} item{storageSummary.sourcesCount === 1 ? '' : 's'}
+                      </div>
+                    </div>
+                    <div className="p-3.5">
+                      <div className="text-[10px] uppercase tracking-wider text-[var(--cf-text-muted)]">Clips Folder</div>
+                      <div className="font-mono-code text-base font-bold text-[var(--cf-text)] mt-1">
+                        {formatStorageSize(storageSummary.clipsBytes)}
+                      </div>
+                      <div className="text-[11px] text-[var(--cf-text-muted)]">
+                        {storageSummary.clipsCount} file{storageSummary.clipsCount === 1 ? '' : 's'}
+                      </div>
+                    </div>
+                    <div className="p-3.5">
+                      <div className="text-[10px] uppercase tracking-wider text-[var(--cf-text-muted)]">Orphaned Leftovers</div>
+                      <div className={`font-mono-code text-base font-bold mt-1 ${storageSummary.orphanCount > 0 ? 'text-[#f59e0b]' : 'text-[#22c55e]'}`}>
+                        {formatStorageSize(storageSummary.orphanBytes)}
+                      </div>
+                      <div className="text-[11px] text-[var(--cf-text-muted)]">
+                        {storageSummary.orphanCount} unused item{storageSummary.orphanCount === 1 ? '' : 's'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span className="text-xs text-[var(--cf-text-muted)]">
+                      {storageNotice
+                        ? storageNotice
+                        : storageSummary.orphanCount > 0
+                          ? `Found ${storageSummary.orphanCount} old unreferenced file/folder(s) from previous versions safe to remove.`
+                          : 'Your Cliforge storage folder is clean — zero orphaned leftovers.'}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void window.cliforge.storage.summary().then(setStorageSummary)}
+                        className="cf-btn-secondary h-8 px-3 rounded-xl text-xs flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        <span>Rescan</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={cleaningOrphans || storageSummary.orphanCount === 0}
+                        onClick={async () => {
+                          setCleaningOrphans(true);
+                          setStorageNotice(null);
+                          try {
+                            const res = await window.cliforge.storage.cleanOrphans();
+                            setStorageSummary(res.summary);
+                            setStorageNotice(
+                              res.removedCount > 0
+                                ? `Removed ${res.removedCount} orphaned item(s) and freed ${formatStorageSize(res.freedBytes)}.`
+                                : 'Nothing to clean.',
+                            );
+                          } finally {
+                            setCleaningOrphans(false);
+                          }
+                        }}
+                        className="cf-btn-primary h-8 px-3.5 rounded-xl text-xs flex items-center gap-1.5 cursor-pointer"
+                      >
+                        {cleaningOrphans ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                        <span>Clean Orphaned Files</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
