@@ -2,6 +2,16 @@
 
 All notable changes to **Cliforge** are documented here. Every tagged release automatically builds and publishes Windows installers to [GitHub Releases](https://github.com/LONERXONE-ops/clipsforge/releases).
 
+## [v2.9.1] - 2026-12-26
+
+### Expired OAuth Session Fix & 1-Click Reconnect
+- **Fixed Stale `"OAuth Connected"` / `"Synced just now"` Display on Expired Tokens (`AccountAvatar.tsx`, `database.ts`, `analytics.ts`, `main.ts`):**
+  - Previously, when Google expired a Testing-mode refresh token after 7 days (`HTTP 400: Token has been expired or revoked`), Cliforge overwrote `last_synced_at` to `"Synced just now"` and `AccountAvatar` ignored `status === 'expired'`, leaving the card green.
+  - `updateAccountProfile()` now preserves the last real sync time when setting `expired`/`error` status, `analytics.ts` marks accounts `expired` on HTTP `401` responses too, and `accounts:refreshProfile` emits an immediate state refresh on failure so the card accurately shows amber **`Session Expired`**.
+- **1-Click `Reconnect` Without Re-Pasting Keys (`AccountsHub.tsx`, `App.tsx`, `errors.ts`):**
+  - Added a primary **`Reconnect YouTube`** (or TikTok/X) button directly on expired OAuth account cards and a **`Reconnect Now`** button inside the error toast, reusing your already-saved encrypted OAuth keys immediately.
+  - Added clear plain-English diagnostics and an inline shortcut to **`Google Auth Platform → Audience → Publish app`** (plus Step 6 in the YouTube OAuth setup guide) explaining how to permanently stop Google's 7-day Testing-mode refresh-token expiry.
+
 ## [v2.9.0] - 2026-12-23
 
 ### Factual Account Sync, Live MB Download Phases, Overhauled Autopilot & Disk-Synced Cleanup

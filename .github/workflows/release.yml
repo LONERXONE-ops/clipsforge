@@ -82,10 +82,10 @@ jobs:
             - **`Cliforge-Portable-*.exe`** — Single-file portable app you can run or share immediately without installing.
 
             ### Highlights
-            - **Factual Account Sync & History Reconciliation:** Verifies published clips directly against your live YouTube, TikTok & X channels (including real Public/Private status), prunes deleted videos from Analytics, and flags failed/legacy phantom publishes honestly as `Not Found on Channel`.
-            - **Live Download Phase Headers, Exact MB Counter & Cancel:** Real-time phase progression (`Finding Video → Downloading Video → Merging Streams → Detecting Viral Moments → Auto-Rendering`), exact `MB / Total MB`, transfer speed (`MB/s`), ETA, and 1-click `Cancel` in both Ingest & Watchlist and the Bottom Dock.
-            - **Overhauled Autopilot & Redesigned Ingest Workspace:** Dedicated Active Downloads view, unified Autopilot & Watchlist card with inline editing & `Check All Watchlist`, configurable `Autopilot Min Viral Score`, duplicate/premiere skipping, transient publish retries, and searchable Source Media Library with disk sizes & clip shortcuts.
-            - **Disk-Synced Deletion & Auto-Cleaned Installers:** Deleting a Source or Clip in Cliforge deletes its managed files from disk too, **Settings → Automation & Storage** adds 1-click `Clean Orphaned Files`, and old downloaded update `.exe` installers auto-clean automatically.
+            - **1-Click OAuth Reconnect & Accurate Expired-Session Status:** Fixes expired Google/YouTube tokens falsely showing green `OAuth Connected` / `Synced just now`, adds 1-click **Reconnect** directly on expired cards & error toasts (reusing saved keys), and explains how to stop Google's 7-day Testing-mode expiry permanently via `Google Auth Platform → Audience → Publish app`.
+            - **Factual Account Sync & History Reconciliation (`v2.9.0`+):** Verifies published clips directly against your live YouTube, TikTok & X channels (including real Public/Private status), prunes deleted videos from Analytics, and flags failed/legacy phantom publishes honestly as `Not Found on Channel`.
+            - **Live Download Phase Headers, Exact MB Counter & Cancel:** Real-time phase progression (`Finding Video → Downloading Video → Merging Streams → Detecting Viral Moments → Auto-Rendering`), exact `MB / Total MB`, transfer speed (`MB/s`), ETA, and 1-click `Cancel`.
+            - **Overhauled Autopilot, Disk-Synced Deletion & Auto-Cleaned Installers:** Unified Autopilot & Watchlist workspace, disk-synced deletion of Sources & Clips, `Clean Orphaned Files` in Settings, and automatic cleanup of older downloaded `.exe` installers.
           files: |
             release/Cliforge-Setup-*.exe
             release/Cliforge-Portable-*.exe

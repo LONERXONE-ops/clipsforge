@@ -934,12 +934,18 @@ function registerIpcHandlers(): void {
   ipcMain.handle('accounts:refreshProfile', async (_e, id: string) => {
     const existing = db.getAccountRaw(id);
     if (!existing) throw new Error('Social account not found.');
-    const updated = await analytics.syncAccount(existing);
-    const now = new Date().toISOString();
-    emitToRenderer({ type: 'analytics_update', timestamp: now });
-    emitToRenderer({ type: 'post_update', timestamp: now });
-    emitToRenderer({ type: 'clip_update', timestamp: now });
-    return updated;
+    try {
+      const updated = await analytics.syncAccount(existing);
+      const now = new Date().toISOString();
+      emitToRenderer({ type: 'analytics_update', timestamp: now });
+      emitToRenderer({ type: 'post_update', timestamp: now });
+      emitToRenderer({ type: 'clip_update', timestamp: now });
+      return updated;
+    } catch (err) {
+      // Ensure renderer immediately reflects status changes like 'expired' even when refresh fails
+      emitToRenderer({ type: 'analytics_update', timestamp: new Date().toISOString() });
+      throw err;
+    }
   });
   ipcMain.handle('accounts:connectPostiz', (_e, apiKey: string, baseUrl: string) =>
     oauth.connectPostizBridge(apiKey, baseUrl),

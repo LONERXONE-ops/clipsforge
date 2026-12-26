@@ -75,6 +75,15 @@ export function getAccountConnectionSummary(acc: SocialAccount): AccountConnecti
   const studioSignedIn = Boolean(acc.metadata?.studioSignedIn);
 
   if (acc.connectionType === 'oauth_direct') {
+    if (acc.status === 'expired' || acc.status === 'error') {
+      return {
+        badgeLabel: 'Session Expired',
+        capabilityText: 'Sign-in expired — click Reconnect below (saved keys reused)',
+        tone: 'warn',
+        isVerified: true,
+        platformName,
+      };
+    }
     return {
       badgeLabel: 'OAuth Connected',
       capabilityText: 'Auto-upload & live API analytics enabled',
@@ -85,6 +94,15 @@ export function getAccountConnectionSummary(acc: SocialAccount): AccountConnecti
   }
 
   if (acc.connectionType === 'postiz_bridge') {
+    if (acc.status === 'expired' || acc.status === 'error') {
+      return {
+        badgeLabel: 'Postiz Reconnect Needed',
+        capabilityText: 'Update your Postiz API key in Accounts to resume posting',
+        tone: 'warn',
+        isVerified: true,
+        platformName,
+      };
+    }
     return {
       badgeLabel: 'Postiz Connected',
       capabilityText: 'Auto-scheduled posting via Postiz Bridge',

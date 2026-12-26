@@ -13,7 +13,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/LONERXONE-ops/clipsforge/ci.yml?branch=main&style=for-the-badge&label=CI%20Build)](https://github.com/LONERXONE-ops/clipsforge/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-172554?style=for-the-badge)](LICENSE)
 
-[**Download Latest Windows App (v2.9.0)**](https://github.com/LONERXONE-ops/clipsforge/releases/latest) · [**Changelog**](CHANGELOG.md) · [**OAuth Sharing Relay**](relay/README.md) · [**Contributing**](CONTRIBUTING.md)
+[**Download Latest Windows App (v2.9.1)**](https://github.com/LONERXONE-ops/clipsforge/releases/latest) · [**Changelog**](CHANGELOG.md) · [**OAuth Sharing Relay**](relay/README.md) · [**Contributing**](CONTRIBUTING.md)
 
 </div>
 
@@ -35,7 +35,7 @@ flowchart LR
 
 ---
 
-## Key Features (`v2.9.0`)
+## Key Features (`v2.9.1`)
 
 | Module | What It Does |
 | :--- | :--- |
@@ -65,8 +65,8 @@ flowchart LR
 
 Download directly from the [**Latest GitHub Release**](https://github.com/LONERXONE-ops/clipsforge/releases/latest):
 
-1. **`Cliforge-Setup-2.9.0.exe`** — Standard Windows Installer (recommended for daily use; creates Desktop & Start Menu shortcuts and upgrades cleanly).
-2. **`Cliforge-Portable-2.9.0.exe`** — Zero-install Portable App (double-click to run immediately or share easily without installing).
+1. **`Cliforge-Setup-2.9.1.exe`** — Standard Windows Installer (recommended for daily use; creates Desktop & Start Menu shortcuts and upgrades cleanly).
+2. **`Cliforge-Portable-2.9.1.exe`** — Zero-install Portable App (double-click to run immediately or share easily without installing).
 
 ---
 

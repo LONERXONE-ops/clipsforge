@@ -247,10 +247,36 @@ export default function App() {
           tone: 'success',
         });
       } catch (err) {
-        pushToast('Profile refresh failed', { detail: cleanErrorMessage(err), tone: 'error' });
+        await refreshAll();
+        const detail = cleanErrorMessage(err);
+        const isExpired = /expired|revoked|invalid_grant|reconnect/i.test(detail);
+        const acc = accounts.find((a) => a.id === id);
+        pushToast(isExpired ? 'Account sign-in expired' : 'Profile refresh failed', {
+          detail,
+          tone: 'error',
+          actionLabel: isExpired && acc && acc.platform !== 'postiz' ? 'Reconnect Now' : undefined,
+          onAction:
+            isExpired && acc && acc.platform !== 'postiz'
+              ? () => {
+                  const pf = acc.platform as 'youtube' | 'tiktok' | 'x';
+                  void window.cliforge.accounts
+                    .connectOAuth(pf)
+                    .then(async (reconnected) => {
+                      await refreshAll();
+                      pushToast(`Reconnected ${reconnected.displayName}`, {
+                        detail: `${reconnected.handle} is signed in and synced.`,
+                        tone: 'success',
+                      });
+                    })
+                    .catch((reErr) => {
+                      pushToast('Reconnect failed', { detail: cleanErrorMessage(reErr), tone: 'error' });
+                    });
+                }
+              : undefined,
+        });
       }
     },
-    [refreshAll, pushToast],
+    [refreshAll, pushToast, accounts],
   );
 
   const handleIngestUrl = async (params: Parameters<typeof window.cliforge.sources.ingestUrl>[0]) => {
@@ -290,9 +316,13 @@ export default function App() {
       if (res.prunedStaleVideos > 0) details.push(`removed ${res.prunedStaleVideos} deleted video(s) from cache`);
       if (res.reconciledPosts > 0) details.push(`flagged ${res.reconciledPosts} unverified history record(s)`);
       if (res.errors.length > 0) {
-        pushToast(`Synced ${res.synced} account(s) with notices`, {
-          detail: cleanErrorMessage(res.errors[0]),
-          tone: 'info',
+        const firstErr = cleanErrorMessage(res.errors[0]);
+        const isExpired = /expired|revoked|invalid_grant|reconnect/i.test(firstErr);
+        pushToast(isExpired ? 'Account sign-in expired' : `Synced ${res.synced} account(s) with notices`, {
+          detail: firstErr,
+          tone: isExpired ? 'error' : 'info',
+          actionLabel: isExpired ? 'Open Accounts' : undefined,
+          onAction: isExpired ? () => setActiveTab('accounts') : undefined,
         });
       } else {
         pushToast(`Synced ${res.synced} social account(s)`, {
@@ -453,7 +483,7 @@ export default function App() {
         binaries={binaries}
         binaryDownloadPct={binaryDownloadProgress?.pct ?? null}
         updateAvailable={Boolean(updateInfo?.updateAvailable)}
-        currentVersion={updateInfo?.currentVersion ?? '2.9.0'}
+        currentVersion={updateInfo?.currentVersion ?? '2.9.1'}
       />
 
       {/* Inset Rounded Solid Main Canvas */}

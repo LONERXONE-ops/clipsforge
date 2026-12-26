@@ -455,6 +455,10 @@ export class AnalyticsMonitorService {
         'https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics,contentDetails&mine=true',
         { headers: { Authorization: `Bearer ${token}` } },
       );
+      if (chanRes.status === 401) {
+        this.db.updateAccountProfile(account.id, { status: 'expired' });
+        throw new Error('YouTube session expired (401): Token has been expired or revoked.');
+      }
       const chanJson: any = await chanRes.json();
       const ch = chanJson?.items?.[0];
       if (!ch) throw new Error('Unable to fetch YouTube channel statistics');
@@ -644,6 +648,10 @@ export class AnalyticsMonitorService {
         'https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,username,avatar_url,follower_count,likes_count,video_count',
         { headers: { Authorization: `Bearer ${token}` } },
       );
+      if (userRes.status === 401) {
+        this.db.updateAccountProfile(account.id, { status: 'expired' });
+        throw new Error('TikTok session expired (401): Token has been expired or revoked.');
+      }
       const userJson: any = await userRes.json();
       const user = userJson?.data?.user;
       if (!user) throw new Error('Unable to fetch TikTok profile metrics');
@@ -767,6 +775,10 @@ export class AnalyticsMonitorService {
       const meRes = await fetch('https://api.x.com/2/users/me?user.fields=public_metrics', {
         headers: { Authorization: `Bearer ${token}` },
       });
+      if (meRes.status === 401) {
+        this.db.updateAccountProfile(account.id, { status: 'expired' });
+        throw new Error('X session expired (401): Token has been expired or revoked.');
+      }
       const meJson: any = await meRes.json();
       const user = meJson?.data;
       if (!user) throw new Error('Unable to fetch X user metrics');

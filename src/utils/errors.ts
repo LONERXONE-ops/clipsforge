@@ -138,7 +138,27 @@ export function parseStructuredError(
     };
   }
 
-  // 9. OAuth Client ID Not Configured
+  // 9. OAuth Expired / Revoked Refresh Token (e.g. Google Cloud 7-day "Testing" mode expiry)
+  if (
+    lower.includes('token has been expired or revoked') ||
+    lower.includes('invalid_grant') ||
+    lower.includes('token refresh failed') ||
+    lower.includes('session expired')
+  ) {
+    const isGoogle = lower.includes('youtube') || lower.includes('google');
+    return {
+      title: isGoogle ? 'YouTube sign-in expired (Google 7-day Testing limit)' : 'Account sign-in expired',
+      summary: isGoogle
+        ? 'Google automatically expires OAuth tokens every 7 days while your Google Cloud app is in "Testing" mode.'
+        : 'Your saved OAuth access token was expired or revoked by the platform.',
+      fixHint: isGoogle
+        ? 'Click "Reconnect" on your YouTube card (no re-pasting keys). To stop 7-day expiries permanently, open Google Auth Platform → Audience and click "Publish app".'
+        : 'Click "Reconnect" on your account card in Social Accounts to sign in again.',
+      rawDetail: cleaned,
+    };
+  }
+
+  // 10. OAuth Client ID Not Configured
   if (lower.includes('client id not configured') || lower.includes('client key not configured')) {
     return {
       title: 'OAuth API credentials not configured yet',

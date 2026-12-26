@@ -103,7 +103,7 @@ export const UpdatesPage: React.FC<UpdatesPageProps> = ({
               <div className="flex items-center gap-3">
                 <h2 className="font-display text-lg font-bold text-[var(--cf-text)]">Cliforge Desktop</h2>
                 <span className="font-mono-code text-xs font-bold px-2.5 py-0.5 rounded-md bg-[#172554] text-white">
-                  v{updateInfo?.currentVersion ?? '2.9.0'}
+                  v{updateInfo?.currentVersion ?? '2.9.1'}
                 </span>
               </div>
 

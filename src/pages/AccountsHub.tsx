@@ -107,7 +107,12 @@ const PLATFORM_META: Record<ConnectPlatform, PlatformGuideSpec> = {
       },
       {
         title: 'Paste Keys & Sign In (Leave Relay Blank)',
-        detail: 'Copy your Client ID and Client Secret into the fields below, leave Optional HTTPS Relay URL blank, and click "Save & Sign In". When Google shows "Google hasn\'t verified this app", click Continue (normal for your own personal project) and check the YouTube permissions.',
+        detail: 'Copy your Client ID and Client Secret into the fields below, leave Optional HTTPS Relay URL blank, and click "Save & Sign In". When Google shows "Google hasn\'t verified this app", click Advanced → Continue (normal for your own personal project) and check the YouTube permissions.',
+      },
+      {
+        title: 'Stop 7-Day Sign-In Expiries Permanently (Recommended)',
+        badge: 'No Re-Login',
+        detail: 'Google expires OAuth tokens every 7 days while Publishing Status is "Testing". To stay signed in permanently, open Google Auth Platform → Audience → click "Publish app" → Confirm (no verification review required for personal use — it switches status to "In Production" immediately).',
       },
     ],
     postizSteps: [
@@ -298,6 +303,7 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
   const [postizError, setPostizError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [refreshingId, setRefreshingId] = useState<string | null>(null);
+  const [reconnectingId, setReconnectingId] = useState<string | null>(null);
   const [confirmDisconnect, setConfirmDisconnect] = useState<SocialAccount | null>(null);
 
   const [handleInput, setHandleInput] = useState('');
@@ -526,12 +532,16 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                 const channelUrl = typeof acc.metadata?.channelUrl === 'string' ? acc.metadata.channelUrl : '';
                 const videoCount = Number(acc.metadata?.videoCount ?? 0);
                 const isRefreshing = refreshingId === acc.id;
+                const isReconnecting = reconnectingId === acc.id;
                 const isDirectApi = acc.connectionType === 'oauth_direct' || acc.connectionType === 'postiz_bridge';
+                const isExpiredOAuth = acc.connectionType === 'oauth_direct' && (acc.status === 'expired' || acc.status === 'error');
 
                 return (
                   <div
                     key={acc.id}
-                    className={`cf-stagger-${Math.min(4, idx + 1)} rounded-2xl bg-[var(--cf-surface-2)] border border-[var(--cf-border)] hover:border-[var(--cf-border-strong)] p-5 flex flex-col justify-between gap-4 transition-colors`}
+                    className={`cf-stagger-${Math.min(4, idx + 1)} rounded-2xl bg-[var(--cf-surface-2)] border ${
+                      isExpiredOAuth ? 'border-[#b45309]' : 'border-[var(--cf-border)] hover:border-[var(--cf-border-strong)]'
+                    } p-5 flex flex-col justify-between gap-4 transition-colors`}
                   >
                     <div className="space-y-3.5">
                       {/* Identity Row */}
@@ -598,6 +608,21 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                         <p className="text-[11px] text-[var(--cf-text-muted)] leading-snug">
                           {summary.capabilityText}
                         </p>
+                        {isExpiredOAuth && acc.platform === 'youtube' && (
+                          <div className="rounded-xl bg-[#1c1408] border border-[#78350f] px-3 py-2 text-[11px] text-[#fde68a] leading-snug space-y-1">
+                            <div>
+                              Google expires tokens every <strong>7 days</strong> in Testing mode. Click <strong>Reconnect</strong> below (your saved keys are reused).
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => void window.cliforge.shell.openExternal('https://console.cloud.google.com/auth/audience')}
+                              className="text-[11px] font-bold text-[#60a5fa] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <span>Fix permanently: Google Auth Platform → Audience → Publish app</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </button>
+                          </div>
+                        )}
                       </div>
 
                       {/* 4-Stat Live Metrics Bar */}
@@ -646,7 +671,32 @@ export const AccountsHub: React.FC<AccountsHubProps> = ({
                         <span />
                       )}
 
-                      {acc.platform !== 'postiz' && !isDirectApi ? (
+                      {acc.platform !== 'postiz' && isExpiredOAuth ? (
+                        <button
+                          type="button"
+                          disabled={isReconnecting}
+                          onClick={async () => {
+                            setReconnectingId(acc.id);
+                            setPostizError(null);
+                            try {
+                              await onConnectOAuth(acc.platform as ConnectPlatform);
+                            } catch (err) {
+                              setPostizError(cleanErrorMessage(err));
+                            } finally {
+                              setReconnectingId(null);
+                            }
+                          }}
+                          className="cf-btn-primary h-8 px-3.5 rounded-xl text-[11px] flex items-center gap-1.5 cursor-pointer"
+                          title="Sign in again with saved OAuth keys"
+                        >
+                          {isReconnecting ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <KeyRound className="w-3 h-3" />
+                          )}
+                          <span>{isReconnecting ? 'Signing In...' : `Reconnect ${summary.platformName}`}</span>
+                        </button>
+                      ) : acc.platform !== 'postiz' && !isDirectApi ? (
                         <button
                           type="button"
                           onClick={() => openConnector(acc.platform as ConnectPlatform, 'direct_oauth')}

@@ -932,7 +932,8 @@ export class CliforgeDatabase {
   ): SocialAccount | null {
     const existing = this.getAccountRaw(id);
     if (!existing) return null;
-    const now = new Date().toISOString();
+    const isFailureStatus = patch.status === 'expired' || patch.status === 'error';
+    const nextSyncedAt = isFailureStatus ? existing.lastSyncedAt : new Date().toISOString();
     const mergedMeta = patch.metadata ? { ...existing.metadata, ...patch.metadata } : existing.metadata;
 
     this.exec(
@@ -951,7 +952,7 @@ export class CliforgeDatabase {
         patch.totalViews ?? existing.totalViews,
         patch.totalLikes ?? existing.totalLikes,
         patch.engagementRate ?? existing.engagementRate,
-        now,
+        nextSyncedAt,
         JSON.stringify(mergedMeta),
         id,
       ],
